@@ -9,7 +9,7 @@ from zlib import crc32
 from bleak.backends.characteristic import BleakGATTCharacteristic
 import pytest
 
-from aiobmsble import BMSConfig, BMSSample, TempSensor as TS
+from aiobmsble import BMSConfig, BMSSample, TempSensor as TS, TSKind
 from aiobmsble.bms.saftkiste_bms import BMS
 from aiobmsble.exceptions import BMSAuthError
 from tests.bluetooth import generate_ble_device
@@ -67,7 +67,7 @@ _RESULT_DEFS: Final[BMSSample] = {
     "balancer": False,
     "heater": False,
     "problem_code": 0,
-    "temperature": [TS(6.89, TS.T.CELL), TS(7.66, TS.T.PCB)],
+    "temperature": [TS(6.89, TSKind.CELL), TS(7.66, TSKind.PCB)],
 }
 
 
@@ -189,6 +189,20 @@ async def test_invalid_secret(
         result = await bms.update()
 
     assert not result
+    await bms.disconnect()
+
+
+async def test_device_info(patch_bleak_client) -> None:
+    """Test that the hardware/software version is reported."""
+
+    patch_bleak_client(MockSaftkisteBleakClient)
+
+    bms = BMS(generate_ble_device(), BMSConfig(secret="123456"))
+
+    assert await bms.device_info() == MockBleakClient.default_info | {
+        "hw_version": "0.4",
+        "sw_version": "1.4",
+    }
     await bms.disconnect()
 
 
