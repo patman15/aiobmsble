@@ -1049,8 +1049,8 @@ async def test_lost_fragment(
     result: BMSSample = await bms.update()
     assert result.get("current") == current, "misaligned frame decoded"
     assert result == ref
-    assert [msg[msg.index("discarding") :] for msg in caplog.messages if "discarding" in msg] == [
-        f"discarding incomplete frame ({size} bytes)" for size in discarded
+    assert [msg[msg.index("incomplete") :] for msg in caplog.messages if "incomplete" in msg] == [
+        f"incomplete frame ({size} bytes)" for size in discarded
     ]
 
     await bms.disconnect()

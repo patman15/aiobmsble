@@ -196,20 +196,9 @@ class BMS(BaseBMS):
             if not (data := data.removeprefix(BMS._BT_MODULE_MSG)):
                 return
 
-        # a response header always starts a new frame (previous one might have lost a fragment)
-        if (
-            data.startswith(BMS._HEAD_RSP)
-            and self._frame.startswith(BMS._HEAD_RSP)
-            and len(self._frame) < BMS._INFO_LEN
-        ):
-            self._log.debug("discarding incomplete frame (%i bytes)", len(self._frame))
-
-        # start over on a new header, after a complete (processed) frame, or without a valid start
-        if (
-            data.startswith(BMS._HEAD_RSP)
-            or len(self._frame) >= BMS._INFO_LEN
-            or not self._frame.startswith(BMS._HEAD_RSP)
-        ):
+        if data.startswith(BMS._HEAD_RSP) or not self._frame.startswith(BMS._HEAD_RSP):
+            if self._frame:
+                self._log.debug("incomplete frame (%i bytes)", len(self._frame))
             self._frame.clear()
 
         self._frame.extend(data)
@@ -248,6 +237,7 @@ class BMS(BaseBMS):
             return
 
         self._msg = bytes(self._frame)
+        self._frame.clear()
         self._msg_event.set()
 
     @staticmethod
