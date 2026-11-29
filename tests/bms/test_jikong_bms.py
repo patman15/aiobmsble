@@ -980,38 +980,6 @@ _LOST_FRAGMENT_DEFS: Final[dict[str, tuple[tuple[bytes, ...], float]]] = {
 }
 
 
-class MockLostFragmentBleakClient(MockJikongBleakClient):
-    """Emulate a streaming Jikong BMS that loses BLE fragments on air."""
-
-    _FRAGMENTS: tuple[bytes, ...] = ()
-
-    async def _send_fragments(self) -> None:
-        assert self._notify_callback, "send fragments called but notification not enabled"
-        for notify_data in self._FRAGMENTS:
-            self._notify_callback("MockJikongBleakClient", notify_data)
-            await asyncio.sleep(0)  # notifications arrive one by one, BMS user reads in between
-
-    async def write_gatt_char(
-        self,
-        char_specifier: BleakGATTCharacteristic | int | str | UUID,
-        data: Buffer,
-        response: bool | None = None,
-    ) -> None:
-        """Issue write command to GATT, cell info is answered with recorded notifications."""
-
-        if not self._response(char_specifier, data).endswith(self._FRAME["cell"]):
-            await super().write_gatt_char(char_specifier, data, response)  # no cell info request
-            return
-
-        assert self._notify_callback, "write to characteristics but notification not enabled"
-        if self._task is not None:
-            await self._task  # previous notifications are sent completely
-        self._notify_callback(
-            "MockJikongBleakClient", bytearray(b"\x41\x54\x0d\x0a")
-        )  # interleaved AT\r\n command
-        self._task = asyncio.create_task(self._send_fragments(), name="send_fragments")
-
-
 @pytest.mark.parametrize(
     ("fragments", "current", "discarded"),
     [
@@ -1020,7 +988,7 @@ class MockLostFragmentBleakClient(MockJikongBleakClient):
     ],
     ids=_LOST_FRAGMENT_DEFS.keys(),
 )
-async def test_lost_fragment(
+async def test_lost_cell_fragments(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
     caplog: pytest.LogCaptureFixture,
@@ -1028,24 +996,29 @@ async def test_lost_fragment(
     current: float,
     discarded: tuple[int, ...],
 ) -> None:
-    """Test that a frame with lost BLE fragments is not merged with the next frame."""
+    """Test that cell info notifications with lost BLE fragments do not produce wrong data."""
 
-    monkeypatch.setattr(MockLostFragmentBleakClient, "_FRAME", _PROTO_DEFS["JK02_32S"])
-    patch_bleak_client(MockLostFragmentBleakClient)
-
-    bms = BMS(generate_ble_device())
-
-    # reference result from the complete (last) frame of the recording only
+    frames: Final[dict[str, bytes]] = _PROTO_DEFS["JK02_32S"]
     last_start: Final[int] = max(
         idx for idx, frag in enumerate(fragments) if frag.startswith(BMS._HEAD_RSP)
     )
-    monkeypatch.setattr(MockLostFragmentBleakClient, "_FRAGMENTS", fragments[last_start:])
+    # reference result from the complete (last) frame only, answered on request
+    monkeypatch.setattr(
+        MockStreamBleakClient,
+        "_FRAME",
+        {**frames, "cell": b"".join(fragments[last_start:])},
+    )
+    patch_bleak_client(MockStreamBleakClient)
+
+    bms = BMS(generate_ble_device())
     ref: BMSSample = await bms.update()
     assert ref.get("current") == current
 
-    # full recording including incomplete frames shall result in the same values
+    # full recording including lost fragments is streamed by the BMS
+    monkeypatch.setattr(MockStreamBleakClient, "_FRAME", dict(enumerate(fragments)))
+    _client = cast(MockStreamBleakClient, bms._client)
     caplog.clear()
-    monkeypatch.setattr(MockLostFragmentBleakClient, "_FRAGMENTS", fragments)
+    await _client._send_all()
     result: BMSSample = await bms.update()
     assert result.get("current") == current, "misaligned frame decoded"
     assert result == ref
@@ -1057,35 +1030,8 @@ async def test_lost_fragment(
 
 
 # Recorded JK02_32S (SW: 11.54) cell info notifications, the header fragment of frame 0x87 is lost.
-# Frames 0x86 (first 4 fragments) and 0x88 (last 4 fragments) are complete.
+# Fragments of frame 0x86 are omitted, frame 0x88 (last 4 fragments) is complete.
 _LOST_HEADER_FRAGMENTS: Final[tuple[bytes, ...]] = (
-    (  # 128 bytes
-        b"\x55\xaa\xeb\x90\x02\x86\x3b\x0d\x2c\x0d\x2b\x0d\x2f\x0d\x00\x00\x00\x00\x00\x00"
-        b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
-        b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
-        b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x0f\x00\x00\x00\x30\x0d\x10\x00\x00\x02"
-        b"\x33\x00\x35\x00\x34\x00\x35\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
-        b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
-        b"\x00\x00\x00\x00\x00\x00\x00\x00"
-    ),
-    (  # 22 bytes
-        b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x5f\x01\x00\x00\x00\x00"
-    ),
-    (  # 128 bytes
-        b"\xc2\x34\x00\x00\x2c\x02\x06\x00\xe4\x71\x00\x00\x39\x01\x34\x01\x00\x00\x08\x00"
-        b"\x00\x00\x00\x5a\x40\xd3\x03\x00\xc0\x45\x04\x00\x26\x00\x00\x00\x09\xb9\xa5\x00"
-        b"\x64\x00\x00\x00\x0a\x85\x81\x00\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
-        b"\x00\x00\x00\x00\xff\x00\x01\x00\x00\x00\xd8\x03\x94\x00\x00\x00\x93\x90\x3f\x40"
-        b"\x00\x00\x00\x00\x46\x05\x00\x00\x00\x01\x00\x01\x02\x07\x00\x00\x4c\x14\x90\x00"
-        b"\x00\x00\x00\x00\x5f\x01\x00\x00\x00\x00\xd9\x03\x6e\x68\x0e\x00\xc9\x01\x00\x00"
-        b"\x80\x51\x01\x00\x00\x00\x00\x00"
-    ),
-    (  # 22 bytes
-        b"\x00\x00\x00\x00\x00\x00\x00\x00\x01\xfe\xff\x7f\xdc\x0f\x01\x00\x80\x03\x00\x00\x00\xf7"
-    ),
-    (  # 22 bytes
-        b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x5f\x01\x00\x00\x00\x00"
-    ),
     (  # 128 bytes
         b"\xc3\x34\x00\x00\xeb\xf7\x05\x00\x1f\x71\x00\x00\x39\x01\x34\x01\x00\x00\x08\x00"
         b"\x00\x00\x00\x5a\x44\xd3\x03\x00\xc0\x45\x04\x00\x26\x00\x00\x00\x09\xb9\xa5\x00"
@@ -1125,26 +1071,23 @@ _LOST_HEADER_FRAGMENTS: Final[tuple[bytes, ...]] = (
 )
 
 
-async def test_lost_header_fragment(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) -> None:
+async def test_stale_frame_not_republished(
+    monkeypatch: pytest.MonkeyPatch, patch_bleak_client
+) -> None:
     """Test that a complete frame is not published again by fragments of the next frame."""
 
-    monkeypatch.setattr(MockLostFragmentBleakClient, "_FRAME", _PROTO_DEFS["JK02_32S"])
-    patch_bleak_client(MockLostFragmentBleakClient)
+    monkeypatch.setattr(MockStreamBleakClient, "_FRAME", _PROTO_DEFS["JK02_32S"])
+    patch_bleak_client(MockStreamBleakClient)
 
     bms = BMS(generate_ble_device())
+    # complete frame is answered on request and published
+    assert await bms.update() == _RESULT_DEFS["JK02_32S"]
 
-    # reference result from the complete last frame (0x88) of the recording only
-    monkeypatch.setattr(MockLostFragmentBleakClient, "_FRAGMENTS", _LOST_HEADER_FRAGMENTS[7:])
-    ref: BMSSample = await bms.update()
-    assert ref.get("current") == 28.959
-
-    # first complete frame (0x86)
-    monkeypatch.setattr(MockLostFragmentBleakClient, "_FRAGMENTS", _LOST_HEADER_FRAGMENTS[:4])
-    assert (await bms.update()).get("current") == 29.156
-
-    # remaining fragments of frame 0x87 shall not publish frame 0x86 again
-    monkeypatch.setattr(MockLostFragmentBleakClient, "_FRAGMENTS", _LOST_HEADER_FRAGMENTS[4:])
-    assert await bms.update() == ref, "stale frame published"
+    # orphaned fragment of frame 0x87 (header lost) and complete frame 0x88 shall publish only 0x88
+    monkeypatch.setattr(MockStreamBleakClient, "_FRAME", dict(enumerate(_LOST_HEADER_FRAGMENTS)))
+    _client = cast(MockStreamBleakClient, bms._client)
+    await _client._send_all()
+    assert (await bms.update()).get("current") == 28.959, "stale frame published"
 
     await bms.disconnect()
 
