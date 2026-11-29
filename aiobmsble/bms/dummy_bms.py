@@ -44,12 +44,12 @@ class BMS(BaseBMS):
 
     @staticmethod
     def matcher_dict_list() -> list[MatcherPattern]:
-        """Return the advertisement patterns used to identify the BMS."""
+        """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return [{"local_name": "dummy", "connectable": True}]  # TODO: define matcher
 
     @staticmethod
     def uuid_services() -> tuple[str, ...]:
-        """Return UUIDs of services required by BMS."""
+        """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("0000"),)  # TODO: change service UUID here!
 
     @staticmethod
