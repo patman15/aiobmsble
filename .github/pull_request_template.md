@@ -14,6 +14,7 @@
 ### [Code Requirements][coding-guide]
 - [ ] There is no commented out code in this PR.
 - [ ] The code passes quality checks. (`pre-commit run --all-files`)
+- [ ] The runtime code passes `mypy aiobmsble --strict`
 
 ### [Architecture][architecture-guide] for new BMS types
 - [ ] The `BMSSample` structure is being filled with all available BMS data.
@@ -22,8 +23,8 @@
 - [ ] The code does not require persistent values.
 
 ### Testing
-- [ ] Local tests pass and coverage is 100% branch.
 - [ ] Tests have been added to verify that the new code works.
+- [ ] Local tests (`pytest`) pass and coverage is 100% branch.
 - [ ] Tests use recorded data from the BMS, i.e. test data shall not be generated.
 
 ### Contributing
