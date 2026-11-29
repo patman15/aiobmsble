@@ -73,7 +73,7 @@ For the fuzz test specifically, use the CI-compatible command:
 python -m pytest tests/test_fuzzing.py --no-cov
 ```
 
-The test configuration supports `--max-examples`; the scheduled fuzzing workflow supplies up to 25,000 examples with a time-derived Hypothesis seed.
+The test configuration supports `--max-examples`; the scheduled fuzzing workflow supplies a lot of examples with a time-derived Hypothesis seed.
 
 ### CLI and documentation
 
@@ -90,10 +90,10 @@ To regenerate the data table and API documentation as the documentation workflow
 
 ```bash
 python scripts/bms_data_table.py
-pdoc -d google aiobmsble aiobmsble.basebms aiobmsble.exceptions aiobmsble.utils aiobmsble.plugin aiobmsble.test_data aiobmsble.bms -o docs
+pdoc -d google aiobmsble aiobmsble.basebms aiobmsble.exceptions aiobmsble.utils aiobmsble.plugin aiobmsble.test_data aiobmsble.bms -o docs/api
 ```
 
-The documentation workflow runs those commands on pushes to `main`; generated output should be reviewed rather than hand-editing generated API pages.
+The documentation workflow runs the pdoc command with `-o docs` on pushes to `main`; local generation uses `docs/api`, which is git-ignored. Generated output should be reviewed rather than hand-editing generated API pages.
 
 ## Architecture and coding conventions
 

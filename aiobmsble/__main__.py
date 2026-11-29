@@ -36,7 +36,7 @@ _MIN_RSSI: Final[int] = -75
 logger: logging.Logger = logging.getLogger(__package__)
 
 
-async def scan_devices() -> dict[str, tuple[BLEDevice, AdvertisementData]]:
+async def _scan_devices() -> dict[str, tuple[BLEDevice, AdvertisementData]]:
     """Scan for BLE devices and return results."""
     logger.info("starting scan ...")
     try:
@@ -82,7 +82,7 @@ async def _try_query(bms_cls: type[BaseBMS], ble_dev: BLEDevice, secret: str = "
     return True
 
 
-async def log_advertisement_issues(adv_dict: dict[str, Any]) -> None:
+async def _log_advertisement_issues(adv_dict: dict[str, Any]) -> None:
     """Log potential issues with the advertisement data that may affect BMS detection.
 
     Args:
@@ -110,7 +110,7 @@ async def log_advertisement_issues(adv_dict: dict[str, Any]) -> None:
         )
 
 
-async def identify_bms_from_json(json_str: str) -> None:
+async def _identify_bms_from_json(json_str: str) -> None:
     """Identify BMS type from advertisement data provided as JSON string.
 
     Args:
@@ -138,7 +138,7 @@ async def identify_bms_from_json(json_str: str) -> None:
         logger.error("Failed to convert advertisement data: %s", exc)
         return
 
-    await log_advertisement_issues(adv_dict)  # Log any potential issues
+    await _log_advertisement_issues(adv_dict)  # Log any potential issues
 
     # Identify BMS
     if bms_classes := await identify(adv_data, adv_dict.get("address", "")):
@@ -149,10 +149,10 @@ async def identify_bms_from_json(json_str: str) -> None:
     logger.info("No matching BMS type found for the given advertisement data")
 
 
-async def detect_bms() -> None:
+async def _detect_bms() -> None:
     """Scan for BLE devices and query each one identified as a supported BMS."""
 
-    scan_result: dict[str, tuple[BLEDevice, AdvertisementData]] = await scan_devices()
+    scan_result: dict[str, tuple[BLEDevice, AdvertisementData]] = await _scan_devices()
     for ble_dev, advertisement in scan_result.values():
         logger.info(
             "%s\nBT device '%s' (%s)\n\t%s",
@@ -173,7 +173,7 @@ async def detect_bms() -> None:
     logger.info("done.")
 
 
-def setup_logging(args: argparse.Namespace) -> None:
+def _setup_logging(args: argparse.Namespace) -> None:
     """Configure logging based on command line arguments."""
     logging.basicConfig(
         format="%(levelname)s: %(message)s",
@@ -207,12 +207,12 @@ def main() -> None:
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
 
     args: argparse.Namespace = parser.parse_args()
-    setup_logging(args)
+    _setup_logging(args)
 
     if args.json:
-        asyncio.run(identify_bms_from_json(args.json))
+        asyncio.run(_identify_bms_from_json(args.json))
     else:
-        asyncio.run(detect_bms())
+        asyncio.run(_detect_bms())
 
 
 if __name__ == "__main__":

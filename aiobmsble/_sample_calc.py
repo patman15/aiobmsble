@@ -1,4 +1,4 @@
-"""BMSSample helper functions to complete data set.
+"""Private BMSSample helper functions to complete data set.
 
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/

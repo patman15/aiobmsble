@@ -41,6 +41,17 @@ Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
 
+__all__: list[str] = [
+    "BMSAuthError",
+    "BMSCommandRejectedError",
+    "BMSConfigError",
+    "BMSConnectionError",
+    "BMSDataError",
+    "BMSError",
+    "BMSTimeoutError",
+    "BMSUnsupportedError",
+]
+
 
 class BMSError(Exception):
     """Base class for all aiobmsble errors.

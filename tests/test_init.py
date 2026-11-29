@@ -5,7 +5,19 @@ from typing import Final
 import pytest
 
 import aiobmsble
-from aiobmsble import TempSensor as TS, TSKind
+from aiobmsble import BMSConfig, TempSensor as TS, TSKind
+
+
+@pytest.mark.parametrize(
+    ("secret", "expected"),
+    [("sensitive", True), ("", False)],
+    ids=["secret-set", "secret-empty"],
+)
+def test_BMSConfig_repr_hides_secret(secret: str, expected: bool) -> None:
+    """Indicate whether a secret is set without exposing its value."""
+    config = BMSConfig(secret=secret)
+
+    assert repr(config) == f"BMSConfig(keep_alive=True, secret_set={expected})"
 
 
 def test_dropped_re_exports() -> None:
@@ -71,6 +83,15 @@ def test_TempSensor_conversion() -> None:
     assert round(TS(21.6)) == 22
     assert round(TS(2.5)) == 2
     assert round(TS(21.66), 1) == 21.7
+
+
+def test_TempSensor_format() -> None:
+    """Test format() delegates to the value of TS."""
+    assert f"{TS(21.66):.1f}" == "21.7"
+    assert f"{TS(-2.5, TSKind.CELL):06.2f}" == "-02.50"
+    assert f"{TS(25, TSKind.PCB):d}" == "25"
+    assert f"{TS(3.14)}" == "3.14"
+    assert format(TS(7.0), "") == "7.0"
 
 
 def test_TempSensor_ordering() -> None:

@@ -56,7 +56,7 @@ def adv_dict_to_advdata(adv_dict: Mapping[str, Any]) -> AdvertisementData:
         Advertisement usable with `identify()`.
 
     Raises:
-        BMSConfigError if the dictionary is malformed.
+        BMSConfigError: If the dictionary is malformed.
 
     """
     advertisement_data_defaults: Final[dict[str, Any]] = {
