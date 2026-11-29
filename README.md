@@ -40,9 +40,9 @@ For details about the supported data per BMS, please have a look at [BMS data ta
 ### [API documentation](https://patman15.github.io/aiobmsble/)
 The project uses [pdoc](https://pdoc.dev/) to generate the [API documentation](https://patman15.github.io/aiobmsble/). You can generate it locally using the [installation for development](#for-development) and then running the command
 ```bash
-pdoc -d google aiobmsble aiobmsble.basebms aiobmsble.exceptions aiobmsble.utils aiobmsble.plugin aiobmsble.test_data aiobmsble.bms -o docs
+pdoc -d google aiobmsble aiobmsble.basebms aiobmsble.exceptions aiobmsble.utils aiobmsble.plugin aiobmsble.test_data aiobmsble.bms -o docs/api
 ```
-which will generate the documentation locally in the `/docs` folder.
+which will generate the documentation locally in the `/docs/api` folder (ignored by git).
 
 
 ## Usage
@@ -120,7 +120,7 @@ pip3 install "aiobmsble[cli]"
 ```bash
 git clone https://github.com/patman15/aiobmsble.git
 cd aiobmsble
-pip3 install -e .[dev]
+pip3 install -e ".[dev]"
 pre-commit install
 ```
 This gives you the latest library code from the main branch. `pre-commit install` enables the automatic checks on each commit.

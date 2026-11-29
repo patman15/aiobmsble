@@ -3,7 +3,7 @@
 ## Setting Up the Development Environment
 
 ```bash
-pip install -e ".[dev]"
+pip3 install -e ".[dev]"
 ```
 
 This installs all dependencies needed for linting, type checking, and testing.
