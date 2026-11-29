@@ -284,7 +284,11 @@ class BaseBMS(ABC):
     @staticmethod
     @abstractmethod
     def uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
+        """Return the UUID (16/32/128-bit) of the characteristic used to send commands.
+
+        Raises:
+            NotImplementedError: if the BMS is receive-only and has no write characteristic.
+        """
 
     @final
     async def device_info(self, *, raw: bool = False) -> BMSInfo:
