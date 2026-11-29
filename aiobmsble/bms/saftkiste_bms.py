@@ -92,13 +92,6 @@ class BMS(BaseBMS):
         await super()._init_connection(char_notify)
         if self._cfg.secret:
             self._log.debug("sending password")
-            if len(self._cfg.secret) != 6 or any(
-                c not in (ascii_uppercase + digits) for c in self._cfg.secret
-            ):
-                self._log.error(
-                    "Secret needs to be 6 characters, uppercase letters and digits only!"
-                )
-                raise BMSConfigError("Invalid secret format.")
             auth_cmd: bytes = (
                 BMS._cmd(0x10)
                 + self._cfg.secret[:6].encode("ASCII")
@@ -138,6 +131,20 @@ class BMS(BaseBMS):
         """Assemble a Saftkiste BMS command."""
         assert cmd in (0x2, 0x3, 0x4, 0x5, 0x10, 0x43)
         return BMS._HEAD + cmd.to_bytes(1)
+
+    def _check_secret(self) -> None:
+        """Validate the secret format (6 uppercase letters or digits) before connecting."""
+        super()._check_secret()
+        if self._cfg.secret and (
+            len(self._cfg.secret) != 6
+            or any(c not in (ascii_uppercase + digits) for c in self._cfg.secret)
+        ):
+            self._log.error("Secret needs to be 6 characters, uppercase letters and digits only!")
+            raise BMSConfigError(
+                "Invalid secret format.",
+                bms_type=self.bms_type(),
+                address=self._ble_device.address,
+            )
 
     async def _update(self) -> BMSSample:
         """Update battery status information."""

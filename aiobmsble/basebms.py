@@ -69,6 +69,8 @@ __all__: list[str] = ["BaseBMS"]
 
 # errors caused by malformed or incomplete BMS data (UnicodeDecodeError is a ValueError)
 _PARSE_ERRORS: Final = (BufferError, LookupError, OverflowError, ValueError, struct.error)
+# maximum secret length in bytes, the length is sent as a single byte by several protocols
+_SECRET_MAX_LEN: Final[int] = 0xFF
 
 
 class BaseBMS(ABC):
@@ -505,10 +507,41 @@ class BaseBMS(ABC):
         """
         raise NotImplementedError
 
+    def _check_secret(self) -> None:
+        """Validate the configured secret before any BLE traffic.
+
+        Plugins with stricter secret formats extend this method and call `super()` first.
+
+        Raises:
+            BMSConfigError: the secret cannot be encoded for the device protocol
+
+        """
+        if not self.ACCEPT_SECRET or not self._cfg.secret:
+            return
+
+        try:
+            encoded: bytes = self._cfg.secret.encode("ascii")
+        except UnicodeEncodeError as exc:
+            self._log.error("Secret must contain ASCII characters only.")
+            raise BMSConfigError(
+                "Secret must contain ASCII characters only.",
+                bms_type=self.bms_type(),
+                address=self._ble_device.address,
+            ) from exc
+
+        if len(encoded) > _SECRET_MAX_LEN:
+            self._log.error("Secret exceeds %i bytes.", _SECRET_MAX_LEN)
+            raise BMSConfigError(
+                f"Secret exceeds {_SECRET_MAX_LEN} bytes.",
+                bms_type=self.bms_type(),
+                address=self._ble_device.address,
+            )
+
     @final
     async def _connect(self) -> None:
         """Connect to the BMS and setup notification if not connected."""
 
+        self._check_secret()
         async with self._connect_lock:
             if self._client.is_connected:
                 self._log.debug("BMS already connected")

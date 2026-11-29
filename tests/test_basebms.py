@@ -39,6 +39,7 @@ from aiobmsble.bms.dummy_bms import BMS as DummyBMS
 from aiobmsble.exceptions import (
     BMSAuthError,
     BMSCommandRejectedError,
+    BMSConfigError,
     BMSConnectionError,
     BMSDataError,
     BMSError,
@@ -1849,3 +1850,53 @@ def test_decode_limits() -> None:
         Limit.CELL_OVP: Threshold(trip=3.649, release=3.642),
         Limit.CHARGE_UTP: Threshold(trip=-20.0, release=-15.0),
     }
+
+
+class SecretTestBMS(MinTestBMS):
+    """Minimal test BMS that accepts a secret."""
+
+    ACCEPT_SECRET: bool = True
+
+
+@pytest.mark.parametrize(
+    ("secret", "reason"),
+    [
+        ("non\u00e9", "ASCII"),
+        ("x" * 256, "exceeds 255"),
+    ],
+    ids=["non_ascii", "too_long"],
+)
+async def test_invalid_secret_config_error(
+    patch_bleak_client: Callable[..., None], secret: str, reason: str
+) -> None:
+    """Check that an unencodable secret raises a non-retryable BMSConfigError before connecting."""
+
+    patch_bleak_client(MockBleakClient)
+    bms = SecretTestBMS(generate_ble_device(), BMSConfig(secret=secret))
+
+    with pytest.raises(BMSConfigError, match=reason) as exc_info:
+        await bms.update()
+
+    assert exc_info.value.retryable is False
+    assert not bms._client.is_connected
+    await bms.disconnect()
+
+
+async def test_secret_max_length_accepted(patch_bleak_client: Callable[..., None]) -> None:
+    """Check that a 255-byte ASCII secret passes validation."""
+
+    patch_bleak_client(MockBleakClient)
+    bms = SecretTestBMS(generate_ble_device(), BMSConfig(secret="x" * 255))
+
+    bms._check_secret()  # must not raise
+    await bms.disconnect()
+
+
+async def test_secret_ignored_without_accept(patch_bleak_client: Callable[..., None]) -> None:
+    """Check that a secret is not validated for plugins that do not accept one."""
+
+    patch_bleak_client(MockBleakClient)
+    bms = MinTestBMS(generate_ble_device(), BMSConfig(secret="non\u00e9" * 100))
+
+    bms._check_secret()  # must not raise
+    await bms.disconnect()
