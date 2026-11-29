@@ -130,6 +130,8 @@ In case you have problems with the library, please enable debug logging. You can
 
 ### In case you have troubles you'd like to have help with 
 
+**Before sharing a debug log publicly, review it for sensitive information and redact anything you do not want to disclose.** MAC addresses can be anonymized by masking the last three bytes, i.e. `AA:BB:CC:11:22:33` -> `AA:BB:CC:00:00:00`
+
 - please record a debug log using `aiobmsble -v -l debug.log`,
 - [open an issue](https://github.com/patman15/aiobmsble/issues/new?assignees=&labels=question&projects=&template=support.yml) with a good description of what your question/issue is and attach the log, or
 - [open a bug](https://github.com/patman15/aiobmsble/issues/new?assignees=&labels=Bug&projects=&template=bug.yml) if you think the behaviour you see is misbehaviour of the library, including a good description of what happened, your expectations,
