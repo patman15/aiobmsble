@@ -85,6 +85,15 @@ def test_TempSensor_conversion() -> None:
     assert round(TS(21.66), 1) == 21.7
 
 
+def test_TempSensor_format() -> None:
+    """Test format() delegates to the value of TS."""
+    assert f"{TS(21.66):.1f}" == "21.7"
+    assert f"{TS(-2.5, TSKind.CELL):06.2f}" == "-02.50"
+    assert f"{TS(25, TSKind.PCB):d}" == "25"
+    assert f"{TS(3.14)}" == "3.14"
+    assert format(TS(7.0), "") == "7.0"
+
+
 def test_TempSensor_ordering() -> None:
     """Test ordering of TS by value with TS, int and float."""
     assert TS(1.0, TSKind.CELL) < TS(2.0)

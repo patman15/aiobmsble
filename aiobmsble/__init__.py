@@ -145,6 +145,10 @@ class TempSensor:
             return round(self.value)
         return round(self.value, ndigits)
 
+    def __format__(self, format_spec: str) -> str:
+        """Format the temperature value, delegating to the underlying number."""
+        return format(self.value, format_spec)
+
     @staticmethod
     def _cmp_value(other: object) -> float | None:
         if isinstance(other, TempSensor):
