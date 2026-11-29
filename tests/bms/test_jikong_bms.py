@@ -1083,11 +1083,20 @@ async def test_stale_frame_not_republished(
     # complete frame is answered on request and published
     assert await bms.update() == _RESULT_DEFS["JK02_32S"]
 
-    # orphaned fragment of frame 0x87 (header lost) and complete frame 0x88 shall publish only 0x88
-    monkeypatch.setattr(MockStreamBleakClient, "_FRAME", dict(enumerate(_LOST_HEADER_FRAGMENTS)))
     _client = cast(MockStreamBleakClient, bms._client)
+    # orphaned fragments of frame 0x87 (header lost) shall not publish the previous frame again
+    monkeypatch.setattr(
+        MockStreamBleakClient, "_FRAME", dict(enumerate(_LOST_HEADER_FRAGMENTS[:2]))
+    )
     await _client._send_all()
-    assert (await bms.update()).get("current") == 28.959, "stale frame published"
+    assert bms._msg_event.is_set() is False, "stale frame published"
+
+    # complete frame 0x88 shall be published
+    monkeypatch.setattr(
+        MockStreamBleakClient, "_FRAME", dict(enumerate(_LOST_HEADER_FRAGMENTS[2:]))
+    )
+    await _client._send_all()
+    assert (await bms.update()).get("current") == 28.959
 
     await bms.disconnect()
 
