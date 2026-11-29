@@ -5,7 +5,19 @@ from typing import Final
 import pytest
 
 import aiobmsble
-from aiobmsble import TempSensor as TS, TSKind
+from aiobmsble import BMSConfig, TempSensor as TS, TSKind
+
+
+@pytest.mark.parametrize(
+    ("secret", "expected"),
+    [("sensitive", True), ("", False)],
+    ids=["secret-set", "secret-empty"],
+)
+def test_BMSConfig_repr_hides_secret(secret: str, expected: bool) -> None:
+    """Indicate whether a secret is set without exposing its value."""
+    config = BMSConfig(secret=secret)
+
+    assert repr(config) == f"BMSConfig(keep_alive=True, secret_set={expected})"
 
 
 def test_dropped_re_exports() -> None:

@@ -362,6 +362,10 @@ class BMSConfig:
     secret: str = ""
     """Application level secret/PIN, only used if the BMS class sets `ACCEPT_SECRET`."""
 
+    def __repr__(self) -> str:
+        """Represent the config without exposing the secret value."""
+        return f"BMSConfig(keep_alive={self.keep_alive}, secret_set={self.secret != ''})"
+
 
 class BMSInfo(TypedDict, total=False):
     """Human readable information about the BMS device."""
