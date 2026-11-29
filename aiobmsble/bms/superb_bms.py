@@ -42,22 +42,26 @@ class BMS(BaseBMS):
 
     @staticmethod
     def matcher_dict_list() -> list[MatcherPattern]:
-        """Return the advertisement patterns used to identify the BMS."""
+        """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return [MatcherPattern(local_name="Epsilon-*", connectable=True)]
 
     @staticmethod
     def uuid_services() -> tuple[str, ...]:
-        """Return list of 128-bit UUIDs of services required by BMS."""
+        """Return the UUIDs of the services required by the BMS."""
         return ("74b9c2d1-dc6d-42cf-a2e9-7398b8fc2e70",)
 
     @staticmethod
     def uuid_rx() -> str:
-        """Return 128-bit UUID of characteristic that provides notification/read property."""
+        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "6edadbe4-4f53-4a5a-96ed-02f93db93790"
 
     @staticmethod
     def uuid_tx() -> str:
-        """Not supported, the BMS has no write characteristic."""
+        """Return the UUID (16/32/128-bit) of the characteristic used to send commands.
+
+        Raises:
+            NotImplementedError: if the BMS is receive-only and has no write characteristic.
+        """
         raise NotImplementedError
 
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:

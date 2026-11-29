@@ -26,7 +26,7 @@ class StreamParser:
         result_frame: bytes | None = None
         dle: Final[int] = self.DLE
         stx: Final[int] = self.STX
-        etc: Final[int] = self.ETX
+        etx: Final[int] = self.ETX
         max_size: Final[int] = self.MAX_SIZE
         in_frame: bool = self._in_frame
         escaped: bool = self._escaped
@@ -39,20 +39,20 @@ class StreamParser:
                     buffer.clear()
                     escaped = False
                     continue
-                escaped = b in (dle, stx, etc)
+                escaped = b in (dle, stx, etx)
                 continue
 
             if escaped:
                 escaped = False
                 if b in (dle, stx):
                     buffer.append(b)
-                if b == etc:
+                if b == etx:
                     in_frame = False
                     result_frame = bytes(buffer)
                     buffer.clear()
                 continue
 
-            if b in (dle, etc):
+            if b in (dle, etx):
                 escaped = True
                 continue
 

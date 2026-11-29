@@ -3,7 +3,7 @@
 ## Setting Up the Development Environment
 
 ```bash
-pip install -e ".[dev]"
+pip3 install -e ".[dev]"
 ```
 
 This installs all dependencies needed for linting, type checking, and testing.
@@ -105,8 +105,8 @@ Guidelines closely follow [Home Assistant core integration](https://developers.h
   conversion (`BaseBMS` does not use it); keep it positive and ensure every `_PROBLEMS` mask is
   reachable. Use `1 << n` for bit definitions and keep masks complete for value-coded
   fields. Do not duplicate the `Severity` in vendor `text`; `BMSProblem.__str__()` adds
-  the level automatically. For example, use `"SOC"` or `"MOSFET under-temperature"`
-  rather than `"SOC protection"` or `"MOSFET under-temperature warning"`.
+  the level automatically. For example, use `"SOC"` or `"MOSFET undertemperature"`
+  rather than `"SOC protection"` or `"MOSFET undertemperature warning"`.
 - Omit `level` and `text` in `BMSPrbDef` (and `BMSProblem`) to use the shared
   `PROBLEM_DEFAULTS` kind and severity, unless the protocol specifically establishes a
   different level. `INFO` is for operating-state notices, `WARN` for

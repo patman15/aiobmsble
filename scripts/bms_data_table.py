@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates a markdown table of natively reported data from the BMSs.
+"""Generates a CSV table of natively reported data from the BMSs.
 
 Lines are BMS types (from aiobmsble/bms/*_bms.py)
 Columns are the fields in `BMSSample` directly filled from received data
@@ -29,7 +29,7 @@ INIT: Final[str] = "aiobmsble"
 
 
 def get_bmssample_fields(init_module: str) -> tuple[BMSValue, ...]:
-    """Return the field names of the BMSSample dataclass."""
+    """Return the field names of the BMSSample TypedDict."""
 
     module: ModuleType = import_module(init_module)
     return tuple(module.BMSSample.__annotations__.keys())
