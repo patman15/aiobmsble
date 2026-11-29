@@ -86,7 +86,7 @@ class BMS(BaseBMS):
             try:
                 length: Final[int] = int(data[BMS._LEN_POS : BMS._LEN_POS + 4], 16)
                 self._exp_len = length & 0xFFF
-                if BMS.lencs(length) != length >> 12:
+                if BMS._lencs(length) != length >> 12:
                     self._exp_len = 0
                     self._log.debug("incorrect length checksum")
             except ValueError:
@@ -123,7 +123,7 @@ class BMS(BaseBMS):
         self._msg_event.set()
 
     @staticmethod
-    def lencs(length: int) -> int:
+    def _lencs(length: int) -> int:
         """Calculate the length checksum."""
         return (sum((length >> (i * 4)) & 0xF for i in range(3)) ^ 0xF) + 1 & 0xF
 
@@ -134,7 +134,7 @@ class BMS(BaseBMS):
         assert len(data) <= 0xFFF
         cdat: Final[bytes] = data + int.to_bytes(dev_id)
         frame = bytearray([BMS._CMD_VER, dev_id, 0x46, cmd])
-        frame.extend(int.to_bytes(len(cdat) * 2 + (BMS.lencs(len(cdat) * 2) << 12), 2, "big"))
+        frame.extend(int.to_bytes(len(cdat) * 2 + (BMS._lencs(len(cdat) * 2) << 12), 2, "big"))
         frame.extend(cdat)
         frame.extend(int.to_bytes(lrc_modbus(frame.hex().upper().encode()), 2, "big"))
         return BMS._HEAD + frame.hex().upper().encode() + BMS._TAIL
