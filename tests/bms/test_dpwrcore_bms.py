@@ -1,8 +1,8 @@
 """Test the D-powercore BMS implementation."""
 
-from collections.abc import Buffer
+from collections.abc import Awaitable, Buffer, Callable
 from logging import DEBUG
-from typing import Final
+from typing import Any, Final, cast
 from uuid import UUID
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
@@ -90,20 +90,20 @@ class MockDPwrcoreBleakClient(MockBleakClient):
 
     def _response(
         self, char_specifier: BleakGATTCharacteristic | int | str | UUID, data: Buffer
-    ) -> bytearray:
+    ) -> bytes:
         if isinstance(char_specifier, str) and normalize_uuid_str(
             char_specifier
         ) != normalize_uuid_str("fff3"):
-            return bytearray()
+            return b""
         cmd: int = bytes(data)[5]
 
         if cmd == 0x64:
-            assert bytearray(data)[8:10] == bytes.fromhex("C0FE"), "incorrect password"
-            assert bytearray(data)[0] == 0xE, "incorrect unlock CMD length"
-            resp = bytearray(data)
-            return bytearray(resp[0] | 0x80) + resp[1:]
+            assert bytes(data)[8:10] == bytes.fromhex("C0FE"), "incorrect password"
+            assert bytes(data)[0] == 0xE, "incorrect unlock CMD length"
+            resp = bytes(data)
+            return bytes(resp[0] | 0x80) + resp[1:]
 
-        return bytearray(self._RESP.get(cmd, b""))
+        return self._RESP.get(cmd, b"")
 
     async def write_gatt_char(
         self,
@@ -112,17 +112,16 @@ class MockDPwrcoreBleakClient(MockBleakClient):
         response: bool | None = None,
     ) -> None:
         """Issue write command to GATT."""
-        data_ba = bytearray(data)
+        data_ba = bytes(data)
         await super().write_gatt_char(char_specifier, data, response)
         if data_ba[0] & 0x80:  # ignore ACK messages # TODO: verify those?
             return
+        resp: bytearray = bytearray(self._response(char_specifier, data))
         assert self._notify_callback is not None
-        resp: bytearray = self._response(char_specifier, data)
-        await self._notify_callback(  # send acknowledge
-            "MockPwrcoreBleakClient", bytearray([data_ba[0] | 0x80]) + data_ba[1:]
-        )
+        notify = cast(Callable[[Any, bytearray], Awaitable[None]], self._notify_callback)
+        await notify("MockPwrcoreBleakClient", bytearray([data_ba[0] | 0x80]) + data_ba[1:])
         for pos in range(1 + int((len(resp) - 1) / self.PAGE_LEN)):
-            await self._notify_callback("MockPwrcoreBleakClient", resp[pos * 20 :][: self.PAGE_LEN])
+            await notify("MockPwrcoreBleakClient", resp[pos * 20 :][: self.PAGE_LEN])
 
 
 class MockWrongCRCBleakClient(MockDPwrcoreBleakClient):
@@ -158,13 +157,13 @@ class MockInvalidBleakClient(MockDPwrcoreBleakClient):
 
     def _response(
         self, char_specifier: BleakGATTCharacteristic | int | str | UUID, data: Buffer
-    ) -> bytearray:
+    ) -> bytes:
         if isinstance(char_specifier, str) and normalize_uuid_str(
             char_specifier
         ) == normalize_uuid_str("fff3"):
-            return bytearray(b"invalid_value")
+            return b"invalid_value"
 
-        return bytearray()
+        return b""
 
     async def disconnect(self) -> None:
         """Mock disconnect to raise BleakError."""
@@ -176,13 +175,13 @@ class MockProblemBleakClient(MockDPwrcoreBleakClient):
 
     def _response(
         self, char_specifier: BleakGATTCharacteristic | int | str | UUID, data: Buffer
-    ) -> bytearray:
+    ) -> bytes:
         if isinstance(char_specifier, str) and normalize_uuid_str(
             char_specifier
         ) != normalize_uuid_str("fff3"):
-            return bytearray()
-        if bytearray(data)[5] == 0x60:
-            return bytearray(
+            return b""
+        if bytes(data)[5] == 0x60:
+            return (
                 b"\x12\x12\x3a\x05\x03\x60\x00\x0a\x02\x0d\x00\xeb\xa0\x7e\x48\xee\x2d\xff\x04\xec"
                 b"\x02\x22\x0d\x0a\x03\x60\x00\x0a\x02\x0d\x00\xeb\xa0\x7e\x48\xee\x2d\x00\x04\xec"
             )  # 2nd line only 4 bytes valid!

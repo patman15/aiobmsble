@@ -327,7 +327,7 @@ async def test_invalid_init(
 
     patch_bms_timeout()
     monkeypatch.setattr(MockJBDBleakClient, "REQUIRE_PASS", True)
-    monkeypatch.setattr(MockJBDBleakClient, "ACK_MSG", bytearray(wrong_init))
+    monkeypatch.setattr(MockJBDBleakClient, "ACK_MSG", wrong_init)
     patch_bleak_client(MockJBDBleakClient)
 
     bms = BMS(generate_ble_device(), BMSConfig(secret="000000"))
@@ -376,20 +376,20 @@ async def test_device_info_short(monkeypatch: pytest.MonkeyPatch, patch_bleak_cl
     name="wrong_response",
     params=[
         (
-            bytearray(
+            (
                 b"\xdd\x03\x00\x1d\x06\x18\xfe\xe1\x01\xf2\x01\xf4\x00\x2a\x2c\x7c\x00\x00\x00"
                 b"\x00\x00\x00\x80\x64\x03\x04\x03\x0b\x8b\x0b\x8a\x0b\x84\xf8\x84\xdd"
             ),
             "wrong end",
         ),
-        (bytearray(b"\xdd\x04\x00\x1d" + b"\x00" * 31 + b"\x77"), "wrong CRC"),
-        (bytearray(b"\xdd"), "too short"),
+        (b"\xdd\x04\x00\x1d" + b"\x00" * 31 + b"\x77", "wrong CRC"),
+        (b"\xdd", "too short"),
     ],
     ids=lambda param: param[1],
 )
-def fix_response(request: pytest.FixtureRequest) -> bytearray:
+def fix_response(request: pytest.FixtureRequest) -> bytes:
     """Return faulty response frame."""
-    assert isinstance(request.param[0], bytearray)
+    assert isinstance(request.param[0], bytes)
     return request.param[0]
 
 
@@ -397,7 +397,7 @@ async def test_invalid_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
     patch_bms_timeout,
-    wrong_response: bytearray,
+    wrong_response: bytes,
 ) -> None:
     """Test data update with BMS returning invalid data (wrong CRC)."""
 
@@ -427,7 +427,7 @@ async def test_oversized_response(patch_bleak_client) -> None:
     name="problem_response",
     params=[
         (
-            bytearray(
+            (
                 b"\xdd\x03\x00\x1d\x06\x18\xfe\xe1\x01\xf2\x01\xf4\x00\x2a\x2c\x7c\x00\x00\x00"
                 b"\x00\x00\x01\x80\x64\x03\x04\x03\x0b\x8b\x0b\x8a\x0b\x84\xf8\x83\x77"
             ),
@@ -435,7 +435,7 @@ async def test_oversized_response(patch_bleak_client) -> None:
             BMSProblem(PT.CELL_OV, S.PROTECT, "Cell overvoltage"),
         ),
         (
-            bytearray(
+            (
                 b"\xdd\x03\x00\x1d\x06\x18\xfe\xe1\x01\xf2\x01\xf4\x00\x2a\x2c\x7c\x00\x00\x00"
                 b"\x00\x80\x00\x80\x64\x03\x04\x03\x0b\x8b\x0b\x8a\x0b\x84\xf8\x04\x77"
             ),
@@ -445,7 +445,7 @@ async def test_oversized_response(patch_bleak_client) -> None:
     ],
     ids=lambda param: param[1],
 )
-def prb_response(request: pytest.FixtureRequest) -> tuple[bytearray, str, BMSProblem]:
+def prb_response(request: pytest.FixtureRequest) -> tuple[bytes, str, BMSProblem]:
     """Return faulty response frame."""
     assert isinstance(request.param, tuple)
     return request.param
@@ -454,7 +454,7 @@ def prb_response(request: pytest.FixtureRequest) -> tuple[bytearray, str, BMSPro
 async def test_problem_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
-    problem_response: tuple[bytearray, str, BMSProblem],
+    problem_response: tuple[bytes, str, BMSProblem],
 ) -> None:
     """Test data update with BMS returning invalid data (wrong CRC)."""
 
@@ -462,21 +462,20 @@ async def test_problem_response(
         self,
         char_specifier: BleakGATTCharacteristic | int | str | UUID,
         data: Buffer,
-        resp: bytearray = problem_response[0],
-    ) -> bytearray:
+        resp: bytes = problem_response[0],
+    ) -> bytes:
         if (
             isinstance(char_specifier, str)
             and normalize_uuid_str(char_specifier) == normalize_uuid_str("ff02")
-            and bytearray(data)[0] == self.HEAD_CMD
+            and bytes(data)[0] == self.HEAD_CMD
         ):
-            if bytearray(data)[1:3] == self.CMD_INFO:
+            if bytes(data)[1:3] == self.CMD_INFO:
                 return resp
-            if bytearray(data)[1:3] == self.CMD_CELL:
-                return bytearray(
-                    b"\xdd\x04\x00\x08\x0d\x66\x0d\x61\x0d\x68\x0d\x59\xfe\x3c\x77"
-                )  # {'cell#0': 3.43, 'cell#1': 3.425, 'cell#2': 3.432, 'cell#3': 3.417}
+            if bytes(data)[1:3] == self.CMD_CELL:
+                # {'cell#0': 3.43, 'cell#1': 3.425, 'cell#2': 3.432, 'cell#3': 3.417}
+                return b"\xdd\x04\x00\x08\x0d\x66\x0d\x61\x0d\x68\x0d\x59\xfe\x3c\x77"
 
-        return bytearray()
+        return b""
 
     monkeypatch.setattr(MockJBDBleakClient, "_response", _response)
     patch_bleak_client(MockJBDBleakClient)

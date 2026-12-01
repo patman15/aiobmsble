@@ -311,7 +311,7 @@ async def test_invalid_init(
 
     patch_bms_timeout()
     monkeypatch.setattr(MockDarenBleakClient, "REQUIRE_PASS", True)
-    monkeypatch.setattr(MockDarenBleakClient, "ACK_MSG", bytearray(wrong_init))
+    monkeypatch.setattr(MockDarenBleakClient, "ACK_MSG", wrong_init)
     patch_bleak_client(MockDarenBleakClient)
 
     bms = BMS(generate_ble_device(), BMSConfig(secret="000000"))

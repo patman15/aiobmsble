@@ -334,7 +334,7 @@ class MockTDTBleakClient(MockBleakClient):
 
     def _response(
         self, char_specifier: BleakGATTCharacteristic | int | str | UUID, data: Buffer
-    ) -> bytearray:
+    ) -> bytes:
         if (
             isinstance(char_specifier, str)
             and normalize_uuid_str(char_specifier) == normalize_uuid_str("fff2")
@@ -343,9 +343,9 @@ class MockTDTBleakClient(MockBleakClient):
         ):
             for k, v in self.CMDS.items():
                 if bytes(data)[1:].startswith(v) and (k in self.RESP):
-                    return bytearray(self.RESP[k])
+                    return self.RESP[k]
 
-        return bytearray()
+        return b""
 
     def _handle_auth_char(self, char_specifier, data) -> bool:
         if isinstance(char_specifier, str) and normalize_uuid_str(
@@ -370,11 +370,11 @@ class MockTDTBleakClient(MockBleakClient):
 
         assert self._notify_callback, "write to characteristics but notification not enabled"
 
-        resp: bytearray = self._response(char_specifier, data)
+        resp: bytes = self._response(char_specifier, data)
         for notify_data in [
             resp[i : i + BT_FRAME_SIZE] for i in range(0, len(resp), BT_FRAME_SIZE)
         ]:
-            self._notify_callback("MockTDTBleakClient", notify_data)
+            self._notify_callback("MockTDTBleakClient", bytearray(notify_data))
 
     async def read_gatt_char(
         self,

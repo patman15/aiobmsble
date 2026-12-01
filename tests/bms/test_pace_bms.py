@@ -247,7 +247,7 @@ async def test_invalid_response(
         MockPaceBleakClient,
         "_RESP",
         MockPaceBleakClient._RESP
-        | {b"\x9a\x00\x00\x0a\x00\x00\x00\x00\x19\x51\x9d": bytearray(wrong_response)},
+        | {b"\x9a\x00\x00\x0a\x00\x00\x00\x00\x19\x51\x9d": wrong_response},
     )
     patch_bleak_client(MockPaceBleakClient)
 

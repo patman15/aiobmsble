@@ -171,7 +171,7 @@ class MockECOWStreamBleakClient(MockECOWBleakClient):
         await MockBleakClient.write_gatt_char(self, char_specifier, data, response)
         assert self._notify_callback is not None
         # send any valid response
-        self._notify_callback("MockECOWBleakClient", self.RESP[0xA1])
+        self._notify_callback("MockECOWBleakClient", bytearray(self.RESP[0xA1]))
 
         self._unlock_cmd.update({bytes(data)[-2:]})  # store CRC of received command
         if {b"\x00\x2d", b"\x65\xef"}.issubset(self._unlock_cmd):
@@ -298,7 +298,7 @@ async def test_invalid_response(
     name="problem_response",
     params=[
         (
-            bytearray(
+            (
                 b"\xa1\x00\x00\x00\x65\x00\x00\x00\x00\x00\x18\x01\x03\x44\x00\x18\x00\x48\x00\x64"
                 b"\x05\x31\xff\x8e\x00\x00\x27\x10\x00\x01\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00"
                 b"\x00\x01\x00\x02\x00\x00\xff\xff\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00"
@@ -308,7 +308,7 @@ async def test_invalid_response(
             "first_bit",
         ),
         (
-            bytearray(
+            (
                 b"\xa1\x00\x00\x00\x65\x00\x00\x00\x00\x00\x18\x01\x03\x44\x00\x18\x00\x48\x00\x64"
                 b"\x05\x31\xff\x8e\x00\x00\x27\x10\x00\x01\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00"
                 b"\x00\x01\x00\x02\x00\x00\xff\xff\x00\x00\x00\x80\x00\x00\x00\x00\x00\x00\x00\x00"
@@ -320,7 +320,7 @@ async def test_invalid_response(
     ],
     ids=lambda param: param[1],
 )
-def prb_response(request: pytest.FixtureRequest) -> tuple[bytearray, str]:
+def prb_response(request: pytest.FixtureRequest) -> tuple[bytes, str]:
     """Return faulty response frame."""
     assert isinstance(request.param, tuple)
     return request.param
@@ -329,7 +329,7 @@ def prb_response(request: pytest.FixtureRequest) -> tuple[bytearray, str]:
 async def test_problem_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
-    problem_response: tuple[bytearray, str],
+    problem_response: tuple[bytes, str],
 ) -> None:
     """Test data update with BMS returning error flags."""
 

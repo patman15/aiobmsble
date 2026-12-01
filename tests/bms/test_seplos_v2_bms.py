@@ -124,19 +124,19 @@ class MockSeplosv2BleakClient(MockBleakClient):
 
     def _response(
         self, char_specifier: BleakGATTCharacteristic | int | str | UUID, data: Buffer
-    ) -> bytearray:
+    ) -> bytes:
         if (
             isinstance(char_specifier, str)
             and normalize_uuid_str(char_specifier) == normalize_uuid_str("ff02")
-            and bytearray(data)[0] == self.HEAD_CMD
+            and bytes(data)[0] == self.HEAD_CMD
         ):
             if (
                 bytes([self.HEAD_CMD, self.PROTOCOL]) == bytes(data)[0:2]
                 and bytes(data)[-1] == self.TAIL_CMD
             ):
-                return bytearray(self.RESP.get(bytes(data)[2:-1], b""))
+                return self.RESP.get(bytes(data)[2:-1], b"")
 
-        return bytearray()
+        return b""
 
     async def write_gatt_char(
         self,
@@ -148,11 +148,11 @@ class MockSeplosv2BleakClient(MockBleakClient):
 
         assert self._notify_callback, "write to characteristics but notification not enabled"
 
-        resp: bytearray = self._response(char_specifier, data)
+        resp: bytes = self._response(char_specifier, data)
         for notify_data in [
             resp[i : i + BT_FRAME_SIZE] for i in range(0, len(resp), BT_FRAME_SIZE)
         ]:
-            self._notify_callback("MockSeplosv2BleakClient", notify_data)
+            self._notify_callback("MockSeplosv2BleakClient", bytearray(notify_data))
 
 
 async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:

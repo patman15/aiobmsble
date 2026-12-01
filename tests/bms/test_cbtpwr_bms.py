@@ -155,7 +155,7 @@ async def test_invalid_response(
     monkeypatch.setattr(
         MockCBTpwrBleakClient,
         "RESP",
-        MockCBTpwrBleakClient.RESP | {0x0B: bytearray(wrong_response)},
+        MockCBTpwrBleakClient.RESP | {0x0B: wrong_response},
     )
     patch_bleak_client(MockCBTpwrBleakClient)
 

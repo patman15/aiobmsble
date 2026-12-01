@@ -141,7 +141,7 @@ async def test_invalid_response(
     monkeypatch.setattr(
         MockBuknuwoBleakClient,
         "_RESP",
-        {b"\x01\x03\x00\x00\x00\x0d\x84\x0f": bytearray(wrong_response)},
+        {b"\x01\x03\x00\x00\x00\x0d\x84\x0f": wrong_response},
     )
     patch_bleak_client(MockBuknuwoBleakClient)
 

@@ -28,20 +28,20 @@ class MockEJBleakClient(MockBleakClient):
 
     def _response(
         self, char_specifier: BleakGATTCharacteristic | int | str | UUID, data: Buffer
-    ) -> bytearray:
+    ) -> bytes:
         if isinstance(char_specifier, str) and normalize_uuid_str(
             char_specifier
         ) != normalize_uuid_str("6e400002-b5a3-f393-e0a9-e50e24dcca9e"):
-            return bytearray()
+            return b""
         cmd: int = int(bytes(data)[3:5], 16)
         if cmd == 0x02:
-            return bytearray(
+            return (
                 b":0082310080000101C00000880F540F3C0F510FD70F310F2C0F340F3A0FED0FED0000000000000000"
                 b"000000000000000248424242F0000000000000000001AB~"
             )  # 39.517 V, -0.02 A, 1%, 0 cycles, 10 cells, 32 °C; MOSFETs on
         if cmd == 0x10:
-            return bytearray(b":009031001E00000002000A000AD8~")  # cycle_charge=0.2 Ah
-        return bytearray()
+            return b":009031001E00000002000A000AD8~"  # cycle_charge=0.2 Ah
+        return b""
 
     async def write_gatt_char(
         self,
@@ -58,7 +58,7 @@ class MockEJBleakClient(MockBleakClient):
             self._response(char_specifier, data)[i : i + BT_FRAME_SIZE]
             for i in range(0, len(self._response(char_specifier, data)), BT_FRAME_SIZE)
         ]:
-            self._notify_callback("MockEJBleakClient", notify_data)
+            self._notify_callback("MockEJBleakClient", bytearray(notify_data))
 
 
 class MockEJsfBleakClient(MockEJBleakClient):
@@ -66,18 +66,18 @@ class MockEJsfBleakClient(MockEJBleakClient):
 
     def _response(
         self, char_specifier: BleakGATTCharacteristic | int | str | UUID, data: Buffer
-    ) -> bytearray:
+    ) -> bytes:
         if isinstance(char_specifier, str) and normalize_uuid_str(
             char_specifier
         ) != normalize_uuid_str("6e400002-b5a3-f393-e0a9-e50e24dcca9e"):
-            return bytearray()
+            return b""
 
-        if int(bytearray(data)[3:5], 16) == 0x02:
-            return bytearray(
+        if int(bytes(data)[3:5], 16) == 0x02:
+            return (
                 b":008231008C000000000000000CBF0CC00CEA0CD50000000000000000000000000000000000000000"
                 b"00000000008C000041282828F000000000000100004B044C05DC05DCB2~"
             )
-        return bytearray()
+        return b""
 
     @staticmethod
     def values() -> BMSSample:
@@ -111,10 +111,9 @@ class MockEJsfnoCRCBleakClient(MockEJsfBleakClient):
 
     def _response(
         self, char_specifier: BleakGATTCharacteristic | int | str | UUID, data: Buffer
-    ) -> bytearray:
-        ret: bytearray = MockEJsfBleakClient._response(self, char_specifier, data)
-        ret[-3:-1] = b"00"  # patch to wrong CRC
-        return ret
+    ) -> bytes:
+        resp: bytes = MockEJsfBleakClient._response(self, char_specifier, data)
+        return resp[:-3] + b"00" + resp[-1:]  # patch to wrong CRC
 
 
 class MockEJinvalidBleakClient(MockEJBleakClient):
@@ -122,13 +121,13 @@ class MockEJinvalidBleakClient(MockEJBleakClient):
 
     def _response(
         self, char_specifier: BleakGATTCharacteristic | int | str | UUID, data: Buffer
-    ) -> bytearray:
+    ) -> bytes:
         if isinstance(char_specifier, str) and normalize_uuid_str(
             char_specifier
         ) != normalize_uuid_str("6e400002-b5a3-f393-e0a9-e50e24dcca9e"):
-            return bytearray()
+            return b""
 
-        return bytearray(
+        return (
             b":0082310080000101C00000880F540F3C0F510FD70F310F2C0F340F3A0FED0FED0000000000000000"
             b"000000000000000248424242F0000000000000000001AB~"
         )  # 39.517 V, -0.02 A, 1%, 0 cycles, 10 cells, 32 °C; MOSFETs on
@@ -139,10 +138,10 @@ class MockEJwrongCmdBleakClient(MockEJBleakClient):
 
     def _response(
         self, char_specifier: BleakGATTCharacteristic | int | str | UUID, data: Buffer
-    ) -> bytearray:
+    ) -> bytes:
         if int(bytes(data)[3:5], 16) == 0x02:
-            return bytearray(b":009031001E00000002000A000AD8~")  # CAP reply to RT request
-        return bytearray(b":009131001E00000002000A000AD7~")  # unknown command 0x11
+            return b":009031001E00000002000A000AD8~"  # CAP reply to RT request
+        return b":009131001E00000002000A000AD7~"  # unknown command 0x11
 
 
 async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
@@ -288,14 +287,14 @@ async def test_invalid_response(
     name="problem_response",
     params=[
         (
-            bytearray(
+            (
                 b":008231008C000000000000000CBF0CC00CEA0CD50000000000000000000000000000000000000000"
                 b"00000000008C000041282828F004000000000100004B044C05DC05DCAE~"
             ),
             "first_bit",
         ),
         (
-            bytearray(
+            (
                 b":008231008C000000000000000CBF0CC00CEA0CD50000000000000000000000000000000000000000"
                 b"00000000008C000041282828F800000000000100004B044C05DC05DCAA~"
             ),
@@ -304,11 +303,11 @@ async def test_invalid_response(
     ],
     ids=lambda param: param[1],
 )
-def prb_response(request: pytest.FixtureRequest) -> tuple[bytearray, str]:
+def prb_response(request: pytest.FixtureRequest) -> tuple[bytes, str]:
     """Return faulty response frame."""
     assert (
         isinstance(request.param, tuple)
-        and isinstance(request.param[0], bytearray)
+        and isinstance(request.param[0], bytes)
         and isinstance(request.param[1], str)
     )
     return request.param
@@ -317,7 +316,7 @@ def prb_response(request: pytest.FixtureRequest) -> tuple[bytearray, str]:
 async def test_problem_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
-    problem_response: tuple[bytearray, str],
+    problem_response: tuple[bytes, str],
 ) -> None:
     """Test data update with BMS returning error flags."""
 

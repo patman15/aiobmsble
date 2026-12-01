@@ -71,9 +71,9 @@ class MockOGTBleakClient(MockBleakClient):
         0x3C: b"U' S\x1d\x1a",  # 3.303V
     }
 
-    async def _response(
+    def _response(
         self, char_specifier: BleakGATTCharacteristic | int | str | UUID, data: Buffer
-    ) -> bytearray:
+    ) -> bytes:
         if isinstance(char_specifier, str) and normalize_uuid_str(
             char_specifier
         ) == normalize_uuid_str("fff6"):
@@ -88,22 +88,20 @@ class MockOGTBleakClient(MockBleakClient):
                 )
 
             reg: Final[int] = int(
-                bytearray((bytes(data)[x] ^ self.KEY) for x in range(4, 6)).decode(
-                    encoding="ascii"
-                ),
+                bytes((bytes(data)[x] ^ self.KEY) for x in range(4, 6)).decode(encoding="ascii"),
                 16,
             )
             assert self._ble_device.name is not None
 
             if self._ble_device.name[9] == "A" and reg in self.RESP_TYPE_A:
-                return bytearray(b";BT<" + bytes(data)[4:6] + self.RESP_TYPE_A[reg])
+                return b";BT<" + bytes(data)[4:6] + self.RESP_TYPE_A[reg]
 
             if self._ble_device.name[9] == "B" and reg in self.RESP_TYPE_B:
-                return bytearray(b";BT<" + bytes(data)[4:6] + self.RESP_TYPE_B[reg])
+                return b";BT<" + bytes(data)[4:6] + self.RESP_TYPE_B[reg]
 
-            return bytearray(b";BT<" + b"Ubb\x7f\x10")  # Error
+            return b";BT<" + b"Ubb\x7f\x10"  # Error
 
-        return bytearray()
+        return b""
 
     async def write_gatt_char(
         self,
@@ -113,9 +111,11 @@ class MockOGTBleakClient(MockBleakClient):
     ) -> None:
         """Issue write command to GATT."""
         assert self._notify_callback is not None
-        value: Final[bytearray] = await self._response(char_specifier, data)
-
-        asyncio.get_running_loop().call_soon(self._notify_callback, DefGATTChar(1, "fff4"), value)
+        asyncio.get_running_loop().call_soon(
+            self._notify_callback,
+            DefGATTChar(1, "fff4"),
+            bytearray(self._response(char_specifier, data)),
+        )
 
 
 async def test_update(patch_bleak_client, ogt_bms_name: str, keep_alive_fixture: bool) -> None:
@@ -241,7 +241,7 @@ async def test_invalid_response(
 
     patch_bms_timeout()
 
-    async def patch_resp(
+    def patch_resp(
         _self, char_specifier: BleakGATTCharacteristic | int | str | UUID, _data: Buffer
     ) -> bytearray:
         if isinstance(char_specifier, str) and normalize_uuid_str(

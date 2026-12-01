@@ -165,7 +165,7 @@ class MockDalyBleakClient(MockBleakClient):
 
     def _response(
         self, char_specifier: BleakGATTCharacteristic | int | str | UUID, data: Buffer
-    ) -> bytearray:
+    ) -> bytes:
         if (
             isinstance(char_specifier, str)
             and normalize_uuid_str(char_specifier) == normalize_uuid_str("fff2")
@@ -174,9 +174,9 @@ class MockDalyBleakClient(MockBleakClient):
         ):
             if bytes(data) == FET_INFO and not self.FET_AVAIL:
                 raise TimeoutError
-            return bytearray(MockDalyBleakClient.RESP.get(bytes(data), b""))
+            return MockDalyBleakClient.RESP.get(bytes(data), b"")
 
-        return bytearray()
+        return b""
 
     async def write_gatt_char(
         self,
@@ -187,7 +187,9 @@ class MockDalyBleakClient(MockBleakClient):
         """Issue write command to GATT."""
         await super().write_gatt_char(char_specifier, data, response)
         assert self._notify_callback is not None
-        self._notify_callback("MockDalyBleakClient", self._response(char_specifier, data))
+        self._notify_callback(
+            "MockDalyBleakClient", bytearray(self._response(char_specifier, data))
+        )
 
 
 class MockInvalidBleakClient(MockDalyBleakClient):
@@ -195,16 +197,16 @@ class MockInvalidBleakClient(MockDalyBleakClient):
 
     def _response(
         self, char_specifier: BleakGATTCharacteristic | int | str | UUID, data: Buffer
-    ) -> bytearray:
+    ) -> bytes:
         if isinstance(char_specifier, str) and normalize_uuid_str(
             char_specifier
         ) == normalize_uuid_str("fff2"):
-            return bytearray(
+            return (
                 b"\xd2\x03\x11\x10\x1f\x10\x29\x10\x33\x10\x3d\x00\x00\x00\x00\x00\x00\x00\x00\x00"
                 b"\x5d\x0f"
             )
 
-        return bytearray()
+        return b""
 
     async def disconnect(self) -> None:
         """Mock disconnect to raise BleakError."""
@@ -354,9 +356,7 @@ async def test_invalid_response(
 
     patch_bms_timeout()
 
-    monkeypatch.setattr(
-        MockDalyBleakClient, "_response", lambda _s, _c, _d: bytearray(wrong_response)
-    )
+    monkeypatch.setattr(MockDalyBleakClient, "_response", lambda _s, _c, _d: wrong_response)
 
     patch_bleak_client(MockDalyBleakClient)
 
@@ -414,15 +414,11 @@ def prb_response(request: pytest.FixtureRequest) -> tuple[bytes, str]:
 async def test_problem_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
-    problem_response: tuple[bytearray, str],
+    problem_response: tuple[bytes, str],
 ) -> None:
     """Test data update with BMS returning error flags."""
 
-    monkeypatch.setattr(
-        MockDalyBleakClient,
-        "_response",
-        lambda _s, _c, _d: bytearray(problem_response[0]),
-    )
+    monkeypatch.setattr(MockDalyBleakClient, "_response", lambda _s, _c, _d: problem_response[0])
 
     patch_bleak_client(MockDalyBleakClient)
 

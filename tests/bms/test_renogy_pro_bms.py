@@ -55,30 +55,30 @@ class TestBasicBMS(BMSBasicTests):
 class MockRenogyProBleakClient(MockBleakClient):
     """Emulate a Renogy Pro BMS BleakClient."""
 
-    RESP: dict[bytes, bytearray] = {
-        b"\x30\x03\x13\x88\x00\x22\x45\x5c": bytearray(
+    RESP: dict[bytes, bytes] = {
+        b"\x30\x03\x13\x88\x00\x22\x45\x5c": (
             b"\x30\x03\x44\x00\x04\x00\x21\x00\x21\x00\x21\x00\x21\x00\x00\x00\x00\x00\x00\x00\x00"
             b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x03\x01\x11\x01"
             b"\x0c\x01\x13\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
             b"\x00\x00\x00\x00\x00\x00\x00\x00\x65\x4a"
         ),
-        BASE_VALUE_CMD: bytearray(
+        BASE_VALUE_CMD: (
             b"\x30\x03\x0e\xff\xf4\x00\x85\x00\x03\x30\x42\x00\x03\x3b\xda\x00\x06\x3e\x33"
         ),  # -1.2A, 13.3V, 208.9Ah [mAh], 211.9Ah [mAh], 6 cycles
-        b"\x30\x03\x13\xec\x00\x08\x85\x5c": bytearray(
+        b"\x30\x03\x13\xec\x00\x08\x85\x5c": (
             b"\x30\x03\x10\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x0e\x00\x00\xf7\x62"
         ),
     }
 
     def _response(
         self, char_specifier: BleakGATTCharacteristic | int | str | UUID, cmd: bytes
-    ) -> bytearray:
+    ) -> bytes:
         if isinstance(char_specifier, str) and normalize_uuid_str(
             char_specifier
         ) != normalize_uuid_str("ffd1"):
-            return bytearray()
+            return b""
 
-        return self.RESP.get(cmd, bytearray())
+        return self.RESP.get(cmd, b"")
 
     async def write_gatt_char(
         self,
@@ -91,11 +91,11 @@ class MockRenogyProBleakClient(MockBleakClient):
 
         assert self._notify_callback is not None
 
-        resp: bytearray = self._response(char_specifier, bytes(data))
+        resp: bytes = self._response(char_specifier, bytes(data))
         for notify_data in [
             resp[i : i + BT_FRAME_SIZE] for i in range(0, len(resp), BT_FRAME_SIZE)
         ]:
-            self._notify_callback("MockRenogyProBleakClient", notify_data)
+            self._notify_callback("MockRenogyProBleakClient", bytearray(notify_data))
 
     @property
     def services(self) -> BleakGATTServiceCollection:

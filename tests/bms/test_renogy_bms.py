@@ -87,13 +87,13 @@ class MockRenogyBleakClient(MockBleakClient):
 
     def _response(
         self, char_specifier: BleakGATTCharacteristic | int | str | UUID, cmd: bytes
-    ) -> bytearray:
+    ) -> bytes:
         if isinstance(char_specifier, str) and normalize_uuid_str(
             char_specifier
         ) != normalize_uuid_str("ffd1"):
-            return bytearray()
+            return b""
 
-        return bytearray(self.RESP.get(cmd, b""))
+        return self.RESP.get(cmd, b"")
 
     async def write_gatt_char(
         self,
@@ -106,11 +106,11 @@ class MockRenogyBleakClient(MockBleakClient):
 
         assert self._notify_callback is not None
 
-        resp: bytearray = self._response(char_specifier, bytes(data))
+        resp: bytes = self._response(char_specifier, bytes(data))
         for notify_data in [
             resp[i : i + BT_FRAME_SIZE] for i in range(0, len(resp), BT_FRAME_SIZE)
         ]:
-            self._notify_callback("MockRenogyBleakClient", notify_data)
+            self._notify_callback("MockRenogyBleakClient", bytearray(notify_data))
 
 
 async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:

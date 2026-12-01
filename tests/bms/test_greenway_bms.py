@@ -117,7 +117,7 @@ class MockGreenwayBleakClient(MockBleakClient):
         for notify_data in [
             resp_data[i : i + BT_FRAME_SIZE] for i in range(0, len(resp_data), BT_FRAME_SIZE)
         ]:
-            self._notify_callback("MockGreenwayBleakClient", notify_data)
+            self._notify_callback("MockGreenwayBleakClient", bytearray(notify_data))
 
 
 async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
@@ -217,7 +217,7 @@ async def test_invalid_response(
 async def test_problem_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
-    problem_response: tuple[bytearray, str],
+    problem_response: tuple[bytes, str],
     request: pytest.FixtureRequest,
 ) -> None:
     """Test data update with BMS returning error flags."""
