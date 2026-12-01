@@ -99,7 +99,7 @@ class MockMyVoltaBleakClient(MockBleakClient):
         while True:
             chunk_size: int = self._chunk_sizes[self._iterator]
             self._notify_callback(
-                "MockMyVoltaBleakClient", self._RESP[self._pos : self._pos + chunk_size]
+                "MockMyVoltaBleakClient", bytearray(self._RESP[self._pos : self._pos + chunk_size])
             )
             if len(self._RESP):
                 self._pos += chunk_size

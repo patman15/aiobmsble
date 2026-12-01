@@ -194,7 +194,7 @@ async def test_invalid_response(
     """Test data up date with BMS returning invalid data."""
 
     patch_bms_timeout()
-    monkeypatch.setattr(MockWSNovaBleakClient, "_RESP", bytearray(wrong_response))
+    monkeypatch.setattr(MockWSNovaBleakClient, "_RESP", wrong_response)
     patch_bleak_client(MockWSNovaBleakClient)
 
     bms = BMS(generate_ble_device())

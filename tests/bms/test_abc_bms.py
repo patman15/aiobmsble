@@ -55,43 +55,27 @@ class TestBasicBMS(BMSBasicTests):
 class MockABCBleakClient(MockBleakClient):
     """Emulate a ABC BMS BleakClient."""
 
-    RESP: dict[int, bytearray] = {
-        0xF0: bytearray(
-            b"\xcc\xf0\xa2\x6b\x00\x00\x00\x00\xa0\x86\x01\x40\x9e\x01\x07\x00\x63\x00\x00\x21"
-        ),
-        0xF1: bytearray(
+    RESP: dict[int, bytes] = {
+        0xF0: (b"\xcc\xf0\xa2\x6b\x00\x00\x00\x00\xa0\x86\x01\x40\x9e\x01\x07\x00\x63\x00\x00\x21"),
+        0xF1: (
             b"\xcc\xf1\x53\x4f\x4b\x2d\x42\x4d\x53\x0d\x00\x00\x00\x00\x00\x00\x00\x00\x00\x40"
         ),  # SOK-BMS
-        0xF2: bytearray(
-            b"\xcc\xf2\x01\x01\x01\x14\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00\x00\x00\x7f"
-        ),
-        0xF3: bytearray(
-            b"\xcc\xf3\x17\x03\x12\x00\x64\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x36"
-        ),
-        0xF41: bytearray(
+        0xF2: (b"\xcc\xf2\x01\x01\x01\x14\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00\x00\x00\x7f"),
+        0xF3: (b"\xcc\xf3\x17\x03\x12\x00\x64\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x36"),
+        0xF41: (
             b"\xcc\xf4\x01\x72\x0d\x00\x02\xa8\x0d\x00\x03\x2f\x0d\x00\x04\x88\x0d\x00\x00\x8b"
         ),  #           ^^ 1B idx, 3B voltage
-        0xF45: bytearray(
+        0xF45: (
             b"\xcc\xf4\x05\x81\x0d\x00\x06\x65\x0d\x00\x07\x1f\x0d\x00\x08\x5c\x0d\x00\x00\x33"
         ),
-        0xF5: bytearray(
-            b"\xcc\xf5\x42\x0e\x10\x0e\xc4\x09\xf6\x09\xa0\x86\x01\xa0\x86\x01\x00\x00\x00\x55"
-        ),
-        0xF6: bytearray(
-            b"\xcc\xf6\x10\x72\x00\x80\x70\x00\x37\x00\x32\x00\x00\x00\x05\x00\x00\x00\x00\x23"
-        ),
-        0xF7: bytearray(
-            b"\xcc\xf7\x20\x4e\x00\x40\x51\x00\x4b\x00\x46\x00\xec\xff\xf1\xff\x00\x00\x00\x8f"
-        ),
-        0xF8: bytearray(
-            b"\xcc\xf8\x00\x64\x00\x80\x57\x00\x80\x70\x00\x10\x27\x00\x00\x00\x00\x00\x00\x3e"
-        ),
-        # 0xF9: bytearray(
+        0xF5: (b"\xcc\xf5\x42\x0e\x10\x0e\xc4\x09\xf6\x09\xa0\x86\x01\xa0\x86\x01\x00\x00\x00\x55"),
+        0xF6: (b"\xcc\xf6\x10\x72\x00\x80\x70\x00\x37\x00\x32\x00\x00\x00\x05\x00\x00\x00\x00\x23"),
+        0xF7: (b"\xcc\xf7\x20\x4e\x00\x40\x51\x00\x4b\x00\x46\x00\xec\xff\xf1\xff\x00\x00\x00\x8f"),
+        0xF8: (b"\xcc\xf8\x00\x64\x00\x80\x57\x00\x80\x70\x00\x10\x27\x00\x00\x00\x00\x00\x00\x3e"),
+        # 0xF9: (
         #     b"\xcc\xf9\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xed"
         # ),  # some BMS do not report this, so test without it (separate problem response test)
-        0xFA: bytearray(
-            b"\xcc\xfa\x48\x0d\x14\x00\x0f\x27\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xd6"
-        ),
+        0xFA: (b"\xcc\xfa\x48\x0d\x14\x00\x0f\x27\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xd6"),
     }
 
     def _response(
@@ -102,7 +86,7 @@ class MockABCBleakClient(MockBleakClient):
         ) != normalize_uuid_str("ffe2"):
             return bytearray()
 
-        return self.RESP.get(cmd, bytearray())
+        return bytearray(self.RESP.get(cmd, b""))
 
     async def write_gatt_char(
         self,
@@ -184,38 +168,26 @@ async def test_device_info(patch_bleak_client) -> None:
     await verify_device_info(patch_bleak_client, MockABCBleakClient, BMS, {"model": "SOK-BMS"})
 
 
-@pytest.fixture(
-    name="wrong_response",
-    params=[
-        (
-            b"\xcc\xf0\xa2\x6b\x00\x00\x00\x00\xa0\x86\x01\x40\x9e\x01\x07\x00\x63\x00\x00\x20",
-            "wrong_CRC",
-        ),
-        (
-            b"\xc0\xf0\xa2\x6b\x00\x00\x00\x00\xa0\x86\x01\x40\x9e\x01\x07\x00\x63\x00\x00\x21",
-            "wrong_SOF",
-        ),
-        (
-            b"\xcc\xfe\xa2\x6b\x00\x00\x00\x00\xa0\x86\x01\x40\x9e\x01\x07\x00\x63\x00\x00\x4f",
-            "wrong_CMD",
-        ),
-        (
-            b"\xcc\xf0\xa2\x6b\x00\x00\x00\x00\xa0\x86\x01\x40\x9e\x01\x07\x00\x63\x00\x21",
-            "wrong_length",
-        ),
+@pytest.mark.parametrize(
+    "wrong_response",
+    [
+        b"\xcc\xf0\xa2\x6b\x00\x00\x00\x00\xa0\x86\x01\x40\x9e\x01\x07\x00\x63\x00\x00\x20",
+        b"\xc0\xf0\xa2\x6b\x00\x00\x00\x00\xa0\x86\x01\x40\x9e\x01\x07\x00\x63\x00\x00\x21",
+        b"\xcc\xfe\xa2\x6b\x00\x00\x00\x00\xa0\x86\x01\x40\x9e\x01\x07\x00\x63\x00\x00\x4f",
+        b"\xcc\xf0\xa2\x6b\x00\x00\x00\x00\xa0\x86\x01\x40\x9e\x01\x07\x00\x63\x00\x21",
     ],
-    ids=lambda param: param[1],
+    ids=[
+        "wrong_CRC",
+        "wrong_SOF",
+        "wrong_CMD",
+        "wrong_length",
+    ],
 )
-def fix_response(request: pytest.FixtureRequest) -> bytearray:
-    """Return faulty response frame."""
-    return bytearray(request.param[0])
-
-
 async def test_invalid_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
     patch_bms_timeout,
-    wrong_response: bytearray,
+    wrong_response: bytes,
 ) -> None:
     """Test data up date with BMS returning invalid data."""
 
@@ -237,9 +209,9 @@ async def test_invalid_response(
     await bms.disconnect()
 
 
-@pytest.fixture(
-    name="problem_response",
-    params=[
+@pytest.mark.parametrize(
+    "problem_response",
+    [
         (
             b"\xcc\xf9\x69\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x1d",
             "first_bit",
@@ -251,23 +223,17 @@ async def test_invalid_response(
     ],
     ids=lambda param: param[1],
 )
-def prb_response(request: pytest.FixtureRequest) -> tuple[bytearray, str]:
-    """Return faulty response frame."""
-    assert isinstance(request.param, tuple)
-    return request.param
-
-
 async def test_problem_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
-    problem_response: tuple[bytearray, str],
+    problem_response: tuple[bytes, str],
 ) -> None:
     """Test data update with BMS returning error flags."""
 
     monkeypatch.setattr(
         MockABCBleakClient,
         "RESP",
-        MockABCBleakClient.RESP | {0xF9: bytearray(problem_response[0])},
+        MockABCBleakClient.RESP | {0xF9: bytes(problem_response[0])},
     )
 
     patch_bleak_client(MockABCBleakClient)

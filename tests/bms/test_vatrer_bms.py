@@ -109,23 +109,23 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
     await bms.disconnect()
 
 
-@pytest.fixture(
-    name="wrong_response",
-    params=[
-        (b"\x01\x03\x24" + bytes(36) + b"\x7b\xa1", "wrong_SOF"),
-        (b"\x02\x03\x24" + bytes(36) + b"\x60\x15\x00", "wrong_length"),
-        (b"\x02\x03\x24" + bytes(36) + b"\x60\x16", "wrong_CRC"),
-        (b"\x02\x03\x21" + bytes(33) + b"\xba\x66", "wrong_type"),
-        (b"", "empty_frame"),
+@pytest.mark.parametrize(
+    "wrong_response",
+    [
+        b"\x01\x03\x24" + bytes(36) + b"\x7b\xa1",
+        b"\x02\x03\x24" + bytes(36) + b"\x60\x15\x00",
+        b"\x02\x03\x24" + bytes(36) + b"\x60\x16",
+        b"\x02\x03\x21" + bytes(33) + b"\xba\x66",
+        b"",
     ],
-    ids=lambda param: param[1],
+    ids=[
+        "wrong_SOF",
+        "wrong_length",
+        "wrong_CRC",
+        "wrong_type",
+        "empty_frame",
+    ],
 )
-def fix_response(request: pytest.FixtureRequest) -> bytes:
-    """Return faulty response frame."""
-    assert isinstance(request.param, tuple) and isinstance(request.param[0], bytes)
-    return request.param[0]
-
-
 async def test_invalid_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
@@ -154,47 +154,31 @@ async def test_invalid_response(
     await bms.disconnect()
 
 
-@pytest.fixture(
-    name="problem_response",
-    params=[
+@pytest.mark.parametrize(
+    "problem_response",
+    [
         (
-            bytearray(
-                b"\x02\x03\x24\x00\x04\x00\x12\x00\x14\x00\x13\x00\x14\x00\x14\x00\x14\x80\x00\x00\x00"
-                b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x34\x02\x40\x00\x00\x00\x00\xce\x2b"
-            ),
-            "first_bit",
+            b"\x02\x03\x24\x00\x04\x00\x12\x00\x14\x00\x13\x00\x14\x00\x14\x00\x14\x80\x00\x00\x00"
+            b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x34\x02\x40\x00\x00\x00\x00\xce\x2b"
         ),
         (
-            bytearray(
-                b"\x02\x03\x24\x00\x04\x00\x12\x00\x14\x00\x13\x00\x14\x00\x14\x00\x14\x00\x00\x00\x00"
-                b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01\x34\x02\x40\x00\x00\x00\x00\x87\x8f"
-            ),
-            "last_bit",
+            b"\x02\x03\x24\x00\x04\x00\x12\x00\x14\x00\x13\x00\x14\x00\x14\x00\x14\x00\x00\x00\x00"
+            b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01\x34\x02\x40\x00\x00\x00\x00\x87\x8f"
         ),
     ],
-    ids=lambda param: param[1],
+    ids=["first_bit", "last_bit"],
 )
-def prb_response(request: pytest.FixtureRequest) -> tuple[bytearray, str]:
-    """Return faulty response frame."""
-    assert (
-        isinstance(request.param, tuple)
-        and isinstance(request.param[0], bytearray)
-        and isinstance(request.param[1], str)
-    )
-    return request.param
-
-
 async def test_problem_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
-    problem_response: tuple[bytearray, str],
+    problem_response: bytes,
 ) -> None:
     """Test data update with BMS returning error flags."""
 
     monkeypatch.setattr(
         MockVatrerBleakClient,
         "RESP",
-        MockVatrerBleakClient.RESP | {b"\x02\x03\x00\x34\x00\x12\x84\x3a": problem_response[0]},
+        MockVatrerBleakClient.RESP | {b"\x02\x03\x00\x34\x00\x12\x84\x3a": problem_response},
     )
 
     patch_bleak_client(MockVatrerBleakClient)

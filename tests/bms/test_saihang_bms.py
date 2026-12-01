@@ -85,7 +85,7 @@ class MockSaihangBleakClient(MockBleakClient):
 
         assert self._notify_callback, "write to characteristics but notification not enabled"
 
-        self._notify_callback("MockRoyPowBleakClient", self._RESP)
+        self._notify_callback("MockRoyPowBleakClient", bytearray(self._RESP))
 
 
 async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
@@ -134,7 +134,7 @@ async def test_invalid_response(
     """Test data up date with BMS returning invalid data."""
 
     patch_bms_timeout()
-    monkeypatch.setattr(MockSaihangBleakClient, "_RESP", bytearray(wrong_response))
+    monkeypatch.setattr(MockSaihangBleakClient, "_RESP", wrong_response)
     patch_bleak_client(MockSaihangBleakClient)
 
     bms = BMS(generate_ble_device())

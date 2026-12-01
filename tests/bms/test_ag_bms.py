@@ -26,14 +26,14 @@ class MockAGBleakClient(MockBleakClient):
 
     def _response(
         self, char_specifier: BleakGATTCharacteristic | int | str | UUID, data: Buffer
-    ) -> bytearray:
+    ) -> bytes:
         if isinstance(char_specifier, str) and normalize_uuid_str(
             char_specifier
         ) != normalize_uuid_str("00008001-0000-1000-8000-57616c6b697a"):
-            return bytearray()
-        cmd: int = int(bytearray(data)[3:5], 16)
+            return b""
+        cmd: int = int(bytes(data)[3:5], 16)
         if cmd == 0x02:
-            return bytearray(
+            return (
                 b"\x3a\x30\x30\x38\x32\x35\x30\x30\x30\x38\x30\x30\x30\x30\x31\x30\x31\x43\x30\x30"
                 b"\x30\x30\x30\x38\x38\x30\x43\x45\x30\x30\x43\x45\x31\x30\x43\x44\x46\x30\x43\x45"
                 b"\x31\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30"
@@ -43,11 +43,11 @@ class MockAGBleakClient(MockBleakClient):
                 b"\x30\x33\x46\x33\x43\x30\x32\x7e"
             )  # 63 cycles, -3.3A, 60% battery, 4 cells at 3.29V, delta 0.002, temp 6°C
         if cmd == 0x10:
-            return bytearray(
+            return (
                 b"\x3a\x30\x30\x39\x30\x33\x31\x30\x30\x31\x45\x30\x30\x30\x30\x30\x32\x34\x45\x30"
                 b"\x33\x45\x38\x30\x33\x45\x38\x41\x31\x7e"
             )
-        return bytearray()
+        return b""
 
     async def write_gatt_char(
         self,
@@ -62,7 +62,7 @@ class MockAGBleakClient(MockBleakClient):
             self._response(char_specifier, data)[i : i + BT_FRAME_SIZE]
             for i in range(0, len(self._response(char_specifier, data)), BT_FRAME_SIZE)
         ]:
-            self._notify_callback("MockAGBleakClient", notify_data)
+            self._notify_callback("MockAGBleakClient", bytearray(notify_data))
 
 
 async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
