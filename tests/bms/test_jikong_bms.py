@@ -908,9 +908,9 @@ async def test_non_stale_data(
     assert await bms.update() == _RESULT_DEFS["JK02_32S"]
 
 
-@pytest.fixture(
-    name="problem_response",
-    params=[
+@pytest.mark.parametrize(
+    "problem_response",
+    [
         (b"\x01\x00", "first_bit", BMSProblem(PT.OTHER, SV.WARN, "Wire resistance")),
         (
             b"\x00\x80",
@@ -920,12 +920,6 @@ async def test_non_stale_data(
     ],
     ids=lambda param: param[1],
 )
-def prb_response(request: pytest.FixtureRequest) -> tuple[bytearray, str, BMSProblem]:
-    """Return faulty response frame."""
-    assert isinstance(request.param, tuple)
-    return request.param
-
-
 async def test_problem_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,

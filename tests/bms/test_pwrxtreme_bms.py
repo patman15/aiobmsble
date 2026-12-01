@@ -59,13 +59,6 @@ _INFO_DEFS: Final[BMSInfo] = {
 }
 
 
-@pytest.fixture(name="protocol_type", params=_PROTO_DEFS.keys())
-def proto(request: pytest.FixtureRequest) -> int:
-    """Protocol fixture."""
-    assert isinstance(request.param, int)
-    return request.param
-
-
 class TestBasicBMS(BMSBasicTests):
     """Test the basic BMS functionality."""
 
@@ -178,6 +171,7 @@ async def test_alive_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
     await bms._alive()
 
 
+@pytest.mark.parametrize("protocol_type", _PROTO_DEFS.keys())
 async def test_update(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,

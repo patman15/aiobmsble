@@ -518,17 +518,25 @@ async def test_device_info(
 
 
 @pytest.mark.parametrize(
-    ("wrong_response"),
+    "wrong_response",
     [
-        (b"\x7e\x00\x01\x03\x00\x8c\x00\x01\x00\xa1\x18\x00", "invalid frame end"),
-        (b"\x7e\x10\x01\x03\x00\x8c\x00\x01\x00\xad\x19\x0d", "invalid version"),
-        (b"\x7e\x00\x01\x03\x00\x8c\x00\x01\x00\xa1\x00\x0d", "invalid CRC"),
-        (b"\x7e\x00\x01\x03\x00\x92\x00\x01\x00\x89\x1e\x0d", "invalid type"),
-        (b"\x7e\x00\x01\x03\x00\x8c\x00\x01\x00\xa1\x18\x0d\x00", "oversized frame"),
-        (b"\x7e\x00\x01\x03\x00\x8c\x00\x01\x00\xa1\x0d", "undersized frame"),
-        (b"\x7e\x00\x01\x03\x01\x8c\x00\x01\x00\x61\x25\x0d", "error response"),
+        b"\x7e\x00\x01\x03\x00\x8c\x00\x01\x00\xa1\x18\x00",
+        b"\x7e\x10\x01\x03\x00\x8c\x00\x01\x00\xad\x19\x0d",
+        b"\x7e\x00\x01\x03\x00\x8c\x00\x01\x00\xa1\x00\x0d",
+        b"\x7e\x00\x01\x03\x00\x92\x00\x01\x00\x89\x1e\x0d",
+        b"\x7e\x00\x01\x03\x00\x8c\x00\x01\x00\xa1\x18\x0d\x00",
+        b"\x7e\x00\x01\x03\x00\x8c\x00\x01\x00\xa1\x0d",
+        b"\x7e\x00\x01\x03\x01\x8c\x00\x01\x00\x61\x25\x0d",
     ],
-    ids=lambda param: param[1],
+    ids=[
+        "invalid frame end",
+        "invalid version",
+        "invalid CRC",
+        "invalid type",
+        "oversized frame",
+        "undersized frame",
+        "error response",
+    ],
 )
 async def test_invalid_response(
     monkeypatch: pytest.MonkeyPatch,
@@ -541,7 +549,7 @@ async def test_invalid_response(
     patch_bms_timeout()
 
     monkeypatch.setattr(
-        MockTDTBleakClient, "RESP", MockTDTBleakClient.RESP | {0x8C: wrong_response[0]}
+        MockTDTBleakClient, "RESP", MockTDTBleakClient.RESP | {0x8C: wrong_response}
     )
 
     patch_bleak_client(MockTDTBleakClient)
@@ -656,9 +664,9 @@ async def test_init_fail(
     await bms.disconnect()
 
 
-@pytest.fixture(
-    name="problem_response",
-    params=[
+@pytest.mark.parametrize(
+    "problem_response",
+    [
         (
             {  # 4 cell messages
                 0x8C: (_PROTO_DEFS["4S4Tv0.0"][0x8C]),
@@ -706,14 +714,6 @@ async def test_init_fail(
     ],
     ids=lambda param: param[1],
 )
-def prb_response(
-    request: pytest.FixtureRequest,
-) -> tuple[dict[int, bytes], str]:
-    """Return faulty response frame."""
-    assert isinstance(request.param, tuple)
-    return request.param
-
-
 async def test_problem_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,

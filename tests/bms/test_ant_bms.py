@@ -178,29 +178,29 @@ async def test_device_info(patch_bleak_client) -> None:
     }
 
 
-@pytest.fixture(
-    name="wrong_response",
-    params=[
-        (b"\x6e" + MockANTBleakClient.RESP[0x1][1:], "wrong_SOF"),
-        (b"\x7e\xa1\x12" + MockANTBleakClient.RESP[0x1][3:], "wrong_type"),
-        (b"\x7e\xa1\x1f" + MockANTBleakClient.RESP[0x1][3:], "unknown_type"),
-        (
-            b"\x7e\xa1\x11\x00\x00\x01" + MockANTBleakClient.RESP[0x1][6:],
-            "wrong_length",
-        ),
-        (MockANTBleakClient.RESP[0x1][:-2] + b"\xa1\x55", "wrong_EOF"),
-        (b"\x7e\xa1\x11", "too_short"),
-        (MockANTBleakClient.RESP[0x1][:-4] + b"\xff\xff\xaa\x55", "wrong_CRC"),
-        (bytes(1), "empty_response"),
+@pytest.mark.parametrize(
+    "wrong_response",
+    [
+        b"\x6e" + MockANTBleakClient.RESP[0x1][1:],
+        b"\x7e\xa1\x12" + MockANTBleakClient.RESP[0x1][3:],
+        b"\x7e\xa1\x1f" + MockANTBleakClient.RESP[0x1][3:],
+        b"\x7e\xa1\x11\x00\x00\x01" + MockANTBleakClient.RESP[0x1][6:],
+        MockANTBleakClient.RESP[0x1][:-2] + b"\xa1\x55",
+        b"\x7e\xa1\x11",
+        MockANTBleakClient.RESP[0x1][:-4] + b"\xff\xff\xaa\x55",
+        bytes(1),
     ],
-    ids=lambda param: param[1],
+    ids=[
+        "wrong_SOF",
+        "wrong_type",
+        "unknown_type",
+        "wrong_length",
+        "wrong_EOF",
+        "too_short",
+        "wrong_CRC",
+        "empty_response",
+    ],
 )
-def fix_response(request: pytest.FixtureRequest) -> bytes:
-    """Return faulty response frame."""
-    assert isinstance(request.param, tuple) and isinstance(request.param[0], bytes)
-    return request.param[0]
-
-
 async def test_invalid_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
@@ -229,9 +229,9 @@ async def test_invalid_response(
     await bms.disconnect()
 
 
-@pytest.fixture(
-    name="problem_response",
-    params=[
+@pytest.mark.parametrize(
+    "problem_response",
+    [
         (
             (
                 b"\x7e\xa1\x11\x00\x00\x9e\x05\x04\x04\x16\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
@@ -263,12 +263,6 @@ async def test_invalid_response(
     ],
     ids=lambda param: param[1],
 )
-def prb_response(request: pytest.FixtureRequest) -> tuple[bytes, str]:
-    """Return faulty response frame."""
-    assert isinstance(request.param, tuple)
-    return request.param
-
-
 async def test_problem_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bms_timeout,

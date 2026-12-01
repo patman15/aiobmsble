@@ -148,22 +148,21 @@ async def test_update_charging(monkeypatch: pytest.MonkeyPatch, patch_bleak_clie
     await bms.disconnect()
 
 
-@pytest.fixture(
-    name="wrong_response",
-    params=[
-        (b"invalid_value", "invalid value"),
-        (b"\xd2\x03\x02\x01\xf8\xde\xad", "wrong CRC"),
-        (b"\xd2\x03", "too short"),
-        (b"\xd2\x03\x02\x01\xf8\x00\x3d\x84", "incorrect length"),
+@pytest.mark.parametrize(
+    "wrong_response",
+    [
+        b"invalid_value",
+        b"\xd2\x03\x02\x01\xf8\xde\xad",
+        b"\xd2\x03",
+        b"\xd2\x03\x02\x01\xf8\x00\x3d\x84",
     ],
-    ids=lambda param: param[1],
+    ids=[
+        "invalid value",
+        "wrong CRC",
+        "too short",
+        "incorrect length",
+    ],
 )
-def fix_response(request: pytest.FixtureRequest) -> bytes:
-    """Return faulty response frame."""
-    assert isinstance(request.param[0], bytes)
-    return request.param[0]
-
-
 async def test_invalid_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,

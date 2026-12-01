@@ -236,33 +236,25 @@ async def test_update_empty_battery(monkeypatch, patch_bms_timeout, patch_bleak_
     await bms.disconnect()
 
 
-@pytest.fixture(
-    name="wrong_response",
-    params=[
-        (b"\x6e" + MockANTLEGACYBleakClient.RESP[BMS.ADR.STATUS][1:], "wrong_SOF"),
-        (
-            b"\xaa\x55\xaa\xfe" + MockANTLEGACYBleakClient.RESP[BMS.ADR.STATUS][4:],
-            "unknown_type",
-        ),
-        (b"\xaa\x55\xaa", "too_short"),
-        (
-            MockANTLEGACYBleakClient.RESP[BMS.ADR.STATUS] + b"\xff",
-            "too_long",
-        ),
-        (
-            MockANTLEGACYBleakClient.RESP[BMS.ADR.STATUS][:-2] + b"\xff\xff",
-            "wrong_CRC",
-        ),
-        (bytes(1), "empty_response"),
+@pytest.mark.parametrize(
+    "wrong_response",
+    [
+        b"\x6e" + MockANTLEGACYBleakClient.RESP[BMS.ADR.STATUS][1:],
+        b"\xaa\x55\xaa\xfe" + MockANTLEGACYBleakClient.RESP[BMS.ADR.STATUS][4:],
+        b"\xaa\x55\xaa",
+        MockANTLEGACYBleakClient.RESP[BMS.ADR.STATUS] + b"\xff",
+        MockANTLEGACYBleakClient.RESP[BMS.ADR.STATUS][:-2] + b"\xff\xff",
+        bytes(1),
     ],
-    ids=lambda param: param[1],
+    ids=[
+        "wrong_SOF",
+        "unknown_type",
+        "too_short",
+        "too_long",
+        "wrong_CRC",
+        "empty_response",
+    ],
 )
-def fix_response(request: pytest.FixtureRequest) -> bytes:
-    """Return faulty response frame."""
-    assert isinstance(request.param, tuple) and isinstance(request.param[0], bytes)
-    return request.param[0]
-
-
 async def test_invalid_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,

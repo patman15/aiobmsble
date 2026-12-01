@@ -372,27 +372,22 @@ async def test_device_info_short(monkeypatch: pytest.MonkeyPatch, patch_bleak_cl
     await bms.disconnect()
 
 
-@pytest.fixture(
-    name="wrong_response",
-    params=[
+@pytest.mark.parametrize(
+    "wrong_response",
+    [
         (
-            (
-                b"\xdd\x03\x00\x1d\x06\x18\xfe\xe1\x01\xf2\x01\xf4\x00\x2a\x2c\x7c\x00\x00\x00"
-                b"\x00\x00\x00\x80\x64\x03\x04\x03\x0b\x8b\x0b\x8a\x0b\x84\xf8\x84\xdd"
-            ),
-            "wrong end",
+            b"\xdd\x03\x00\x1d\x06\x18\xfe\xe1\x01\xf2\x01\xf4\x00\x2a\x2c\x7c\x00\x00\x00"
+            b"\x00\x00\x00\x80\x64\x03\x04\x03\x0b\x8b\x0b\x8a\x0b\x84\xf8\x84\xdd"
         ),
-        (b"\xdd\x04\x00\x1d" + b"\x00" * 31 + b"\x77", "wrong CRC"),
-        (b"\xdd", "too short"),
+        b"\xdd\x04\x00\x1d" + b"\x00" * 31 + b"\x77",
+        b"\xdd",
     ],
-    ids=lambda param: param[1],
+    ids=[
+        "wrong end",
+        "wrong CRC",
+        "too short",
+    ],
 )
-def fix_response(request: pytest.FixtureRequest) -> bytes:
-    """Return faulty response frame."""
-    assert isinstance(request.param[0], bytes)
-    return request.param[0]
-
-
 async def test_invalid_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
@@ -423,9 +418,9 @@ async def test_oversized_response(patch_bleak_client) -> None:
     await bms.disconnect()
 
 
-@pytest.fixture(
-    name="problem_response",
-    params=[
+@pytest.mark.parametrize(
+    "problem_response",
+    [
         (
             (
                 b"\xdd\x03\x00\x1d\x06\x18\xfe\xe1\x01\xf2\x01\xf4\x00\x2a\x2c\x7c\x00\x00\x00"
@@ -445,12 +440,6 @@ async def test_oversized_response(patch_bleak_client) -> None:
     ],
     ids=lambda param: param[1],
 )
-def prb_response(request: pytest.FixtureRequest) -> tuple[bytes, str, BMSProblem]:
-    """Return faulty response frame."""
-    assert isinstance(request.param, tuple)
-    return request.param
-
-
 async def test_problem_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,

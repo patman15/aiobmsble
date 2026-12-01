@@ -35,11 +35,6 @@ class TestBasicBMS(BMSBasicTests):
 
 
 # all names result in same encryption key for easier testing
-@pytest.fixture(name="ogt_bms_name", params=["SmartBat-A12345", "SmartBat-B12294"])
-def ogt_bms_fixture(request: pytest.FixtureRequest) -> str:
-    """Return OGT smart BMS names."""
-    assert isinstance(request.param, str)
-    return request.param
 
 
 class MockOGTBleakClient(MockBleakClient):
@@ -118,6 +113,13 @@ class MockOGTBleakClient(MockBleakClient):
         )
 
 
+@pytest.mark.parametrize(
+    "ogt_bms_name",
+    [
+        "SmartBat-A12345",
+        "SmartBat-B12294",
+    ],
+)
 async def test_update(patch_bleak_client, ogt_bms_name: str, keep_alive_fixture: bool) -> None:
     """Test OGT BMS data update."""
 
@@ -211,26 +213,29 @@ async def test_device_info(patch_bleak_client) -> None:
     assert bms.name == "SmartBat-B15051"
 
 
-@pytest.fixture(
-    name="wrong_response",
-    params=[
-        (bytes(7), "critical_length"),
-        (b";AT< )'!R\"\x1d\x1a", "wrong_SOP"),
-        (b";BT< )'!R\"", "wrong_EOP"),
-        (b";BT<#RUN S\x1d\x1a", "invalid_character"),
-        (b";BT<Ubb\x7f\x10", "BMS_error"),
-        (b"invalid\xf0value", "invalid_value"),
-        (b";BT<UQ S\x1d\x1a", "wrong_reg"),
-        (b";BT< Q!\x1d\x1a", "odd_length"),  # "+RD,0A1\r\n" scrambled with key 0x10
+@pytest.mark.parametrize(
+    "wrong_response",
+    [
+        bytes(7),
+        b";AT< )'!R\"\x1d\x1a",
+        b";BT< )'!R\"",
+        b";BT<#RUN S\x1d\x1a",
+        b";BT<Ubb\x7f\x10",
+        b"invalid\xf0value",
+        b";BT<UQ S\x1d\x1a",
+        b";BT< Q!\x1d\x1a",
     ],
-    ids=lambda param: param[1],
+    ids=[
+        "critical_length",
+        "wrong_SOP",
+        "wrong_EOP",
+        "invalid_character",
+        "BMS_error",
+        "invalid_value",
+        "wrong_reg",
+        "odd_length",
+    ],
 )
-def fix_response(request: pytest.FixtureRequest) -> bytes:
-    """Return faulty response frame."""
-    assert isinstance(request.param[0], bytes)
-    return request.param[0]
-
-
 async def test_invalid_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,

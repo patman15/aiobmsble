@@ -113,68 +113,29 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
     await bms.disconnect()
 
 
-@pytest.fixture(
-    name="wrong_response",
-    params=[
-        (
-            (
-                b"\x0e\x32\x32\x30\x31\x34\x36\x30\x30\x43\x30\x30\x34\x30\x37\x44\x30\x46\x43\x42"
-                b"\x46\x0d"
-            ),
-            "wrong_SOF",
-        ),
-        (
-            (
-                b"\x7e\x32\x32\x30\x31\x34\x36\x30\x30\x43\x30\x30\x34\x30\x37\x44\x30\x46\x43\x42"
-                b"\x46\x0c"
-            ),
-            "wrong_EOF",
-        ),
-        (
-            (
-                b"\x7e\x29\x32\x30\x31\x34\x36\x30\x30\x43\x30\x30\x34\x30\x37\x44\x30\x46\x43\x42"
-                b"\x46\x0d"
-            ),
-            "wrong_ENC",
-        ),
-        (
-            (
-                b"\x7e\x32\x31\x30\x31\x34\x36\x30\x30\x43\x30\x30\x34\x30\x37\x44\x30\x46\x43\x42"
-                b"\x46\x0d"
-            ),
-            "wrong_VER",
-        ),
-        (
-            (
-                b"\x7e\x32\x32\x30\x31\x34\x36\x30\x30\x43\x30\x30\x34\x30\x37\x44\x30\x46\x43\x42"
-                b"\x30\x0d"
-            ),
-            "wrong_CRC",
-        ),
-        (
-            (
-                b"\x7e\x32\x32\x30\x31\x34\x36\x30\x30\x30\x30\x30\x34\x30\x37\x44\x30\x46\x43\x42"
-                b"\x30\x0d"
-            ),
-            "wrong_LRC",
-        ),
-        (
-            (
-                b"\x7e\x32\x32\x30\x31\x34\x36\x30\x30\x43\x29\x30\x34\x30\x37\x44\x30\x46\x43\x42"
-                b"\x46\x0d"
-            ),
-            "wrong_head_ENC",
-        ),
-        (bytes(13), "critical_length"),
+@pytest.mark.parametrize(
+    "wrong_response",
+    [
+        b"\x0e\x32\x32\x30\x31\x34\x36\x30\x30\x43\x30\x30\x34\x30\x37\x44\x30\x46\x43\x42\x46\x0d",
+        b"\x7e\x32\x32\x30\x31\x34\x36\x30\x30\x43\x30\x30\x34\x30\x37\x44\x30\x46\x43\x42\x46\x0c",
+        b"\x7e\x29\x32\x30\x31\x34\x36\x30\x30\x43\x30\x30\x34\x30\x37\x44\x30\x46\x43\x42\x46\x0d",
+        b"\x7e\x32\x31\x30\x31\x34\x36\x30\x30\x43\x30\x30\x34\x30\x37\x44\x30\x46\x43\x42\x46\x0d",
+        b"\x7e\x32\x32\x30\x31\x34\x36\x30\x30\x43\x30\x30\x34\x30\x37\x44\x30\x46\x43\x42\x30\x0d",
+        b"\x7e\x32\x32\x30\x31\x34\x36\x30\x30\x30\x30\x30\x34\x30\x37\x44\x30\x46\x43\x42\x30\x0d",
+        b"\x7e\x32\x32\x30\x31\x34\x36\x30\x30\x43\x29\x30\x34\x30\x37\x44\x30\x46\x43\x42\x46\x0d",
+        bytes(13),
     ],
-    ids=lambda param: param[1],
+    ids=[
+        "wrong_SOF",
+        "wrong_EOF",
+        "wrong_ENC",
+        "wrong_VER",
+        "wrong_CRC",
+        "wrong_LRC",
+        "wrong_head_ENC",
+        "critical_length",
+    ],
 )
-def fix_response(request: pytest.FixtureRequest) -> bytes:
-    """Return faulty response frame."""
-    assert isinstance(request.param[0], bytes)
-    return request.param[0]
-
-
 async def test_invalid_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
@@ -241,9 +202,9 @@ async def test_short_field_data(monkeypatch: pytest.MonkeyPatch) -> None:
         await bms._update()
 
 
-@pytest.fixture(
-    name="problem_response",
-    params=[
+@pytest.mark.parametrize(
+    "problem_response",
+    [
         (
             (
                 b"\x7e\x32\x32\x30\x31\x34\x36\x30\x30\x36\x30\x34\x36\x30\x34\x30\x44\x30\x30\x30"
@@ -267,12 +228,6 @@ async def test_short_field_data(monkeypatch: pytest.MonkeyPatch) -> None:
     ],
     ids=lambda param: param[1],
 )
-def prb_response(request: pytest.FixtureRequest) -> tuple[bytes, str]:
-    """Return faulty response frame."""
-    assert isinstance(request.param, tuple)
-    return request.param
-
-
 async def test_problem_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,

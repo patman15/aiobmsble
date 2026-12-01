@@ -128,23 +128,23 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
     await bms.disconnect()
 
 
-@pytest.fixture(
-    name="wrong_response",
-    params=[
-        (b"x015401001E000102030405060077~", "wrong_SOF"),
-        (b":015401001E000102030405060077x", "wrong_EOF"),
-        (b":015401001D000102030405060077~", "wrong_len"),
-        (b":015401001E000102030405060000~", "wrong_CRC"),
-        (b":015401001E00010203040506007X~", "wrong_encoding"),
+@pytest.mark.parametrize(
+    "wrong_response",
+    [
+        b"x015401001E000102030405060077~",
+        b":015401001E000102030405060077x",
+        b":015401001D000102030405060077~",
+        b":015401001E000102030405060000~",
+        b":015401001E00010203040506007X~",
     ],
-    ids=lambda param: param[1],
+    ids=[
+        "wrong_SOF",
+        "wrong_EOF",
+        "wrong_len",
+        "wrong_CRC",
+        "wrong_encoding",
+    ],
 )
-def fix_response(request: pytest.FixtureRequest) -> bytes:
-    """Return faulty response frame."""
-    assert isinstance(request.param[0], bytes)
-    return request.param[0]
-
-
 async def test_invalid_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,

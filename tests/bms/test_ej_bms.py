@@ -242,23 +242,23 @@ async def test_unexpected_reply(patch_bleak_client) -> None:
     await bms.disconnect()
 
 
-@pytest.fixture(
-    name="wrong_response",
-    params=[
-        (b"x009031001E0000001400080016F4~", "wrong SOI"),
-        (b":009031001E0000001400080016F4x", "wrong EOI"),
-        (b":009031001D0000001400080016F4~", "wrong length"),
-        (b":009031001E00000002000A000AD9~", "wrong CRC"),
-        (b":009031001E000X001400080016F4~", "wrong encoding"),
+@pytest.mark.parametrize(
+    "wrong_response",
+    [
+        b"x009031001E0000001400080016F4~",
+        b":009031001E0000001400080016F4x",
+        b":009031001D0000001400080016F4~",
+        b":009031001E00000002000A000AD9~",
+        b":009031001E000X001400080016F4~",
     ],
-    ids=lambda param: param[1],
+    ids=[
+        "wrong SOI",
+        "wrong EOI",
+        "wrong length",
+        "wrong CRC",
+        "wrong encoding",
+    ],
 )
-def fix_response(request: pytest.FixtureRequest) -> bytes:
-    """Return faulty response frame."""
-    assert isinstance(request.param[0], bytes)
-    return request.param[0]
-
-
 async def test_invalid_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
@@ -283,9 +283,9 @@ async def test_invalid_response(
     await bms.disconnect()
 
 
-@pytest.fixture(
-    name="problem_response",
-    params=[
+@pytest.mark.parametrize(
+    "problem_response",
+    [
         (
             (
                 b":008231008C000000000000000CBF0CC00CEA0CD50000000000000000000000000000000000000000"
@@ -303,16 +303,6 @@ async def test_invalid_response(
     ],
     ids=lambda param: param[1],
 )
-def prb_response(request: pytest.FixtureRequest) -> tuple[bytes, str]:
-    """Return faulty response frame."""
-    assert (
-        isinstance(request.param, tuple)
-        and isinstance(request.param[0], bytes)
-        and isinstance(request.param[1], str)
-    )
-    return request.param
-
-
 async def test_problem_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
