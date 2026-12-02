@@ -8,9 +8,9 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 import pytest
 
-from aiobmsble import BMSConfig, BMSInfo, BMSSample, TempSensor as TS
-from aiobmsble.basebms import crc_modbus
+from aiobmsble import BMSConfig, BMSInfo, BMSSample, TempSensor as TS, TSKind
 from aiobmsble.bms.gobel_bms import BMS
+from aiobmsble.plugin import crc_modbus
 from tests.bluetooth import generate_ble_device
 from tests.conftest import MockBleakClient
 from tests.test_basebms import BMSBasicTests
@@ -22,7 +22,7 @@ RX_CHAR_UUID = "00002760-08c2-11e1-9073-0e8ac72e0002"
 
 BT_FRAME_SIZE = 20
 
-_FRAME_MAIN_DATA: Final[bytearray] = bytearray(
+_FRAME_MAIN_DATA: Final[bytes] = (
     b"\x01\x03\x76\x00\x00\x05\x33\x00\x61\x00\x64\x7b\x11\x7e\xed\x7a"
     b"\xa8\x00\x01\x00\x00\x00\x00\x00\x00\x0c\x00\x00\x00\x00\x00\xc0"
     b"\x00\x00\x04\x0c\xff\x0d\x02\x0d\x02\x0d\x01\x00\x00\x00\x00\x00"
@@ -33,7 +33,7 @@ _FRAME_MAIN_DATA: Final[bytearray] = bytearray(
     b"\x00\x00\x00\x00\x00\x00\xd3\xff\xff\x01\xd6"
 )
 
-_FRAME_DEVICE_INFO: Final[bytearray] = bytearray(
+_FRAME_DEVICE_INFO: Final[bytes] = (
     b"\x01\x03\x46\x50\x34\x53\x32\x30\x30\x41\x2d\x34\x30\x35\x36\x39"
     b"\x2d\x31\x2e\x30\x32\x00\x00\x34\x30\x35\x36\x39\x31\x31\x41\x31"
     b"\x31\x30\x30\x30\x33\x32\x50\x20\x20\x20\x20\x47\x50\x2d\x4c\x41"
@@ -50,7 +50,7 @@ _RESULT_MAIN_DATA: Final[BMSSample] = {
     "cell_voltages": [3.327, 3.33, 3.33, 3.329],
     "chrg_mosfet": True,
     "current": 0.0,
-    "cycle_capacity": 4193.316,
+    "cycle_energy": 4193.316,
     "cycle_charge": 315.05,
     "cycles": 1,
     "delta_cell_voltage": 0.003,
@@ -60,7 +60,7 @@ _RESULT_MAIN_DATA: Final[BMSSample] = {
     "problem": False,
     "problem_code": 0,
     "temp_count": 1,
-    "temperature": [TS(20.9), TS(21.1, TS.T.MOSFET)],
+    "temperature": [TS(20.9), TS(21.1, TSKind.MOSFET)],
     "voltage": 13.31,
 }
 
@@ -74,12 +74,12 @@ class TestBasicBMS(BMSBasicTests):
 class MockGobelBleakClient(MockBleakClient):
     """Emulate a Gobel Power BMS BleakClient."""
 
-    _RESP: bytearray = _FRAME_MAIN_DATA
-    _RESP_DEVICE_INFO: bytearray = _FRAME_DEVICE_INFO
+    _RESP: bytes = _FRAME_MAIN_DATA
+    _RESP_DEVICE_INFO: bytes = _FRAME_DEVICE_INFO
 
     def _response(
         self, char_specifier: BleakGATTCharacteristic | int | str | UUID, data: Buffer
-    ) -> bytearray:
+    ) -> bytes:
         """Generate response based on command."""
         if isinstance(char_specifier, str) and normalize_uuid_str(
             char_specifier
@@ -90,9 +90,9 @@ class MockGobelBleakClient(MockBleakClient):
                 # Check which command is being sent
                 start_addr = (req_data[2] << 8) | req_data[3]
                 if start_addr == 0x00AA:  # Device info command (READ_CMD_3)
-                    return bytearray(self._RESP_DEVICE_INFO)
-                return bytearray(self._RESP)
-        return bytearray()
+                    return self._RESP_DEVICE_INFO
+                return self._RESP
+        return b""
 
     async def write_gatt_char(
         self,
@@ -104,7 +104,7 @@ class MockGobelBleakClient(MockBleakClient):
         await super().write_gatt_char(char_specifier, data, response)
         assert self._notify_callback is not None
         self._notify_callback(
-            "MockGobelBleakClient", self._response(char_specifier, data)
+            "MockGobelBleakClient", bytearray(self._response(char_specifier, data))
         )
 
 
@@ -124,7 +124,7 @@ class MockFragmentedBleakClient(MockGobelBleakClient):
         # Send in BT_FRAME_SIZE-byte chunks to simulate BLE fragmentation
         for i in range(0, len(full_response), BT_FRAME_SIZE):
             chunk = full_response[i : i + BT_FRAME_SIZE]
-            self._notify_callback("MockFragmentedBleakClient", chunk)
+            self._notify_callback("MockFragmentedBleakClient", bytearray(chunk))
 
 
 async def test_update(
@@ -139,18 +139,16 @@ async def test_update(
 
     bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
 
-    assert await bms.async_update() == _RESULT_MAIN_DATA
+    assert await bms.update() == _RESULT_MAIN_DATA
 
     # Query again to check already connected state
-    await bms.async_update()
+    await bms.update()
     assert bms.is_connected is keep_alive_fixture
 
     await bms.disconnect()
 
 
-async def test_fragmented_response(
-    monkeypatch: pytest.MonkeyPatch, patch_bleak_client
-) -> None:
+async def test_fragmented_response(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) -> None:
     """Test handling of fragmented BLE responses."""
 
     monkeypatch.setattr(MockFragmentedBleakClient, "_RESP", _FRAME_MAIN_DATA)
@@ -158,7 +156,7 @@ async def test_fragmented_response(
 
     bms = BMS(generate_ble_device())
 
-    assert await bms.async_update() == _RESULT_MAIN_DATA
+    assert await bms.update() == _RESULT_MAIN_DATA
 
     await bms.disconnect()
 
@@ -179,7 +177,7 @@ async def test_device_info(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) 
     await bms.disconnect()
 
 
-def _corrupt_crc(frame: bytearray) -> bytearray:
+def _corrupt_crc(frame: bytes) -> bytearray:
     """Corrupt the CRC of a Modbus frame."""
     result = bytearray(frame)
     result[-1] ^= 0xFF
@@ -234,7 +232,7 @@ async def test_invalid_response(
     """Test data update with BMS returning invalid data."""
 
     patch_bms_timeout()
-    monkeypatch.setattr(MockGobelBleakClient, "_RESP", bytearray(wrong_response))
+    monkeypatch.setattr(MockGobelBleakClient, "_RESP", wrong_response)
     patch_bleak_client(MockGobelBleakClient)
 
     bms = BMS(generate_ble_device())
@@ -242,9 +240,9 @@ async def test_invalid_response(
     result: BMSSample = {}
     if expect_timeout:
         with pytest.raises(TimeoutError):
-            result = await bms.async_update()
+            result = await bms.update()
     else:
-        result = await bms.async_update()
+        result = await bms.update()
 
     assert not result
     await bms.disconnect()
@@ -311,16 +309,14 @@ async def test_edge_cases(
     patch_bleak_client(MockGobelBleakClient)
 
     bms = BMS(generate_ble_device())
-    result: BMSSample = await bms.async_update()
+    result: BMSSample = await bms.update()
 
     assert result.get(expected_key) == expected_value
 
     await bms.disconnect()
 
 
-async def test_mos_temp_ffff_invalid(
-    monkeypatch: pytest.MonkeyPatch, patch_bleak_client
-) -> None:
+async def test_fet_temp_ffff_invalid(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) -> None:
     """Test that MOSFET temperature of 0xFFFF is treated as invalid."""
 
     # Frame with 1 temp sensor at 25.0°C and invalid MOSFET temp
@@ -329,7 +325,7 @@ async def test_mos_temp_ffff_invalid(
     patch_bleak_client(MockGobelBleakClient)
 
     bms = BMS(generate_ble_device())
-    result: BMSSample = await bms.async_update()
+    result: BMSSample = await bms.update()
 
     # Should only have one temperature (not the invalid MOSFET temp)
     assert result.get("temperature", []) == [25.0]
@@ -382,9 +378,7 @@ async def test_device_info_edge_cases(
     await bms.disconnect()
 
 
-async def test_unexpected_data_ignored(
-    monkeypatch: pytest.MonkeyPatch, patch_bleak_client
-) -> None:
+async def test_unexpected_data_ignored(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) -> None:
     """Test that unexpected data without a started frame is ignored."""
 
     class MockUnexpectedDataBleakClient(MockGobelBleakClient):
@@ -400,26 +394,20 @@ async def test_unexpected_data_ignored(
             await MockBleakClient.write_gatt_char(self, char_specifier, data, response)
             assert self._notify_callback is not None
             # Send data that looks like a continuation (doesn't start with slave addr)
-            self._notify_callback(
-                "MockUnexpectedDataBleakClient", bytearray([0xFF, 0xFF])
-            )
+            self._notify_callback("MockUnexpectedDataBleakClient", bytearray([0xFF, 0xFF]))
             # Then send the valid response
-            self._notify_callback(
-                "MockUnexpectedDataBleakClient", bytearray(self._RESP)
-            )
+            self._notify_callback("MockUnexpectedDataBleakClient", bytearray(self._RESP))
 
     monkeypatch.setattr(MockUnexpectedDataBleakClient, "_RESP", _FRAME_MAIN_DATA)
     patch_bleak_client(MockUnexpectedDataBleakClient)
 
     bms = BMS(generate_ble_device())
-    assert await bms.async_update() == _RESULT_MAIN_DATA
+    assert await bms.update() == _RESULT_MAIN_DATA
 
     await bms.disconnect()
 
 
-async def test_short_initial_frame(
-    monkeypatch: pytest.MonkeyPatch, patch_bleak_client
-) -> None:
+async def test_short_initial_frame(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) -> None:
     """Test handling of short initial frame that needs more data."""
 
     class MockMinFrameBleakClient(MockGobelBleakClient):
@@ -444,6 +432,6 @@ async def test_short_initial_frame(
     patch_bleak_client(MockMinFrameBleakClient)
 
     bms = BMS(generate_ble_device())
-    assert await bms.async_update() == _RESULT_MAIN_DATA
+    assert await bms.update() == _RESULT_MAIN_DATA
 
     await bms.disconnect()

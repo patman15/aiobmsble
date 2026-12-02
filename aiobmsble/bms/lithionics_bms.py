@@ -5,24 +5,19 @@ License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 import asyncio
+from collections.abc import Iterable
 from enum import IntEnum, auto
+import logging
 from typing import Final, Literal
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import (
-    BMSConfig,
-    BMSDp,
-    BMSInfo,
-    BMSPDp,
-    BMSSample,
-    MatcherPattern,
-    PackSample,
-    TempSensor as TS,
-)
+from aiobmsble import BMSConfig, BMSInfo, BMSSample, PackSample, TempSensor as TS
 from aiobmsble.basebms import BaseBMS
+from aiobmsble.exceptions import BMSDataError
+from aiobmsble.plugin import BMSDp, BMSPackValue, BMSValue, MatcherPattern
 
 
 class BMS(BaseBMS):
@@ -43,7 +38,7 @@ class BMS(BaseBMS):
     _MAX_DIGITS: Final[int] = 9  # maximum length of a numeric field
     _MAX_MODULE: Final[int] = 9  # maximum module ID
 
-    _FIELDS: Final[tuple[BMSDp, ...]] = (
+    _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp("voltage", 0, 1, False, lambda x: x / 100, _Msg.prim),
         BMSDp("cell_voltages", 1, 4, False, lambda x: x / 100, _Msg.prim),
         BMSDp(
@@ -60,7 +55,7 @@ class BMS(BaseBMS):
         BMSDp("cycle_charge", 2, 1, False, lambda x: x, _Msg.stat),
         BMSDp("total_charge", 3, 1, False, lambda x: x, _Msg.stat),
     )
-    _FIELDS_FIXED: Final[tuple[BMSDp, ...]] = (
+    _FIELDS_FIXED: Final[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp("voltage", 2, 1, False, lambda x: x / 10, _Msg.prim),
         BMSDp("battery_level", 3, 1, False, int, _Msg.prim),
         BMSDp("cycle_charge", 1, 1, False, lambda x: x / 10, _Msg.prim),
@@ -70,25 +65,25 @@ class BMS(BaseBMS):
         BMSDp("temperature", 8, 1, False, lambda x: round((x - 32) * 5 / 9, 3), _Msg.prim),
         BMSDp("problem_code", 9, 1, False, lambda x: int(str(x), 16) & BMS._PRB_MASK, _Msg.prim),
     )
-    _PFIELDS: Final[tuple[BMSPDp, ...]] = (
-        BMSPDp("cell_count", 5, 1, False, int),
-        BMSPDp("temperature", 6, 2, False),
-        BMSPDp("delta_cell_voltage", 8, 2, False),
+    _PFIELDS: Final[tuple[BMSDp[BMSPackValue], ...]] = (
+        BMSDp("cell_count", 5, 1, False, int),
+        BMSDp("temperature", 6, 2, False),
+        BMSDp("delta_cell_voltage", 8, 2, False),
     )
 
     def __init__(
         self,
         ble_device: BLEDevice,
         config: BMSConfig | None = None,
-        logger_name: str = "",
+        logger: logging.Logger | None = None,
     ) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config, logger_name)
+        super().__init__(ble_device, config, logger)
         self._msg: dict[int, bytes] = {}
 
     @staticmethod
     def matcher_dict_list() -> list[MatcherPattern]:
-        """Provide BluetoothMatcher definition."""
+        """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return [
             MatcherPattern(
                 local_name="Li[0-9]-*",
@@ -100,20 +95,24 @@ class BMS(BaseBMS):
 
     @staticmethod
     def uuid_services() -> tuple[str, ...]:
-        """Return list of 128-bit UUIDs of services required by BMS."""
+        """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("ffe0"),)
 
     @staticmethod
     def uuid_rx() -> str:
-        """Return 16-bit UUID of characteristic that provides notification/read property."""
+        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "ffe1"
 
     @staticmethod
     def uuid_tx() -> str:
-        """Return 16-bit UUID of characteristic that provides write property."""
+        """Return the UUID (16/32/128-bit) of the characteristic used to send commands.
+
+        Raises:
+            NotImplementedError: if the BMS is receive-only and has no write characteristic.
+        """
         raise NotImplementedError
 
-    def _notification_handler(self, _sender: BleakGATTCharacteristic, data: bytearray) -> None:
+    def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
         self._log.debug("RX BLE data: %s", data)
 
@@ -146,7 +145,7 @@ class BMS(BaseBMS):
         if self._msg.keys() >= {m.value for m in BMS._Msg}:
             self._msg_event.set()
 
-        if len(self._frame) > BMS.BLE_MAX_ATTR_SIZE:
+        if len(self._frame) > BMS._BLE_MAX_ATTR_SIZE:
             self._log.debug("invalid frame")
             self._frame.clear()
 
@@ -160,7 +159,7 @@ class BMS(BaseBMS):
     def _int(value: str) -> int:
         """Convert a numeric CSV field, rejecting implausibly long values."""
         if len(value) > BMS._MAX_DIGITS:
-            raise ValueError(f"numeric field too long: {value}")
+            raise BMSDataError(f"numeric field too long: {value}")
         return int(value)
 
     @staticmethod
@@ -183,11 +182,11 @@ class BMS(BaseBMS):
             result["cell_voltages"] = [BMS._int(value) / 100 for value in cell_values]
         return result
 
-    async def _async_update(self) -> BMSSample:
+    async def _update(self) -> BMSSample:
         """Update battery status information."""
         try:
-            await asyncio.wait_for(self._wait_event(), timeout=BMS.TIMEOUT)
-            fields: tuple[BMSDp, ...] = (
+            await asyncio.wait_for(self._wait_event(), timeout=BMS._TIMEOUT)
+            fields: tuple[BMSDp[BMSValue], ...] = (
                 BMS._FIELDS_FIXED if BMS._is_fixed_length(self._msg[BMS._Msg.prim]) else BMS._FIELDS
             )
             result: BMSSample = BMS._decode_data(fields, self._msg)
@@ -197,7 +196,7 @@ class BMS(BaseBMS):
                     BMS._decode_module(self._msg[module_key]) for module_key in module_keys
                 ]
         except (IndexError, ValueError) as exc:
-            raise ValueError("BMS data incomplete.") from exc
+            raise BMSDataError from exc
         finally:
             self._msg.clear()  # never keep lines across updates
             self._msg_event.clear()
@@ -206,7 +205,7 @@ class BMS(BaseBMS):
 
     @staticmethod
     def _decode_data(
-        fields: tuple[BMSDp, ...],
+        fields: Iterable[BMSDp[BMSValue]],
         data: bytes | dict[int, bytes],
         *,
         byteorder: Literal["little", "big"] = "big",

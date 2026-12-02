@@ -8,8 +8,7 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 import pytest
 
-from aiobmsble import BMSConfig
-from aiobmsble.basebms import BMSSample, TempSensor as TS
+from aiobmsble import BMSConfig, BMSSample, TempSensor as TS
 from aiobmsble.bms.epoch_pro_bms import BMS
 from tests.bluetooth import generate_ble_device
 from tests.conftest import MockBleakClient
@@ -90,7 +89,7 @@ _RESULT_DEFS: Final[BMSSample] = {
     "battery_charging": False,
     "cycle_charge": 54.6,
     "power": 0.0,
-    "cycle_capacity": 2905.266,
+    "cycle_energy": 2905.266,
     "problem": False,
 }
 
@@ -172,48 +171,41 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
         generate_ble_device("cc:cc:cc:cc:cc:cc", "MockBLEdevice"), BMSConfig(keep_alive_fixture)
     )
 
-    assert await bms.async_update() == _RESULT_DEFS
+    assert await bms.update() == _RESULT_DEFS
     # query again to check already connected state
-    assert await bms.async_update() == _RESULT_DEFS
+    assert await bms.update() == _RESULT_DEFS
     assert bms._client and bms._client.is_connected is keep_alive_fixture
 
     await bms.disconnect()
 
 
-@pytest.fixture(
-    name="wrong_response",
-    params=[
+@pytest.mark.parametrize(
+    "wrong_response",
+    [
         (
-            (  # overall
-                b"\xaa\xf3\x16\x01\x6e\x00\x00\x00\x00\x04\xb0\x00\x00\x00\x5b\x00\x64\x23\x8c\x14"
-                b"\xc9\x00\x00\x01\x0e\x00\x00\x00\x00\x18\x7a\x00\x00\x00\x00\x00\x00\x00\x00\x00"
-                b"\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00\x00\x00\x00\x0c\xfd\x0c\xff\x00"
-                b"\x1b\x00\x1b\x32\x30\x31\x2d\x00\x31\x00\x00\x32\x30\x31\x2d\x00\x34\x00\x00\x31"
-                b"\x30\x30\x2d\x00\x31\x00\x00\x31\x30\x30\x2d\x00\x31\x00\x00\x00\x00\x00\x00\x00"
-                b"\x00\x00\x00\x00\x38\xaa\xa8\x02\xaa\xaa\xa8\x00\x82\x00\x3c\x6b\x2f"
-            ),
-            "wrong_SOF",
+            b"\xaa\xf3\x16\x01\x6e\x00\x00\x00\x00\x04\xb0\x00\x00\x00\x5b\x00\x64\x23\x8c\x14"
+            b"\xc9\x00\x00\x01\x0e\x00\x00\x00\x00\x18\x7a\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+            b"\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00\x00\x00\x00\x0c\xfd\x0c\xff\x00"
+            b"\x1b\x00\x1b\x32\x30\x31\x2d\x00\x31\x00\x00\x32\x30\x31\x2d\x00\x34\x00\x00\x31"
+            b"\x30\x30\x2d\x00\x31\x00\x00\x31\x30\x30\x2d\x00\x31\x00\x00\x00\x00\x00\x00\x00"
+            b"\x00\x00\x00\x00\x38\xaa\xa8\x02\xaa\xaa\xa8\x00\x82\x00\x3c\x6b\x2f"
         ),
         (
-            (  # overall
-                b"\xfa\xf3\x16\x01\x6e\x00\x00\x00\x00\x04\xb0\x00\x00\x00\x5b\x00\x64\x23\x8c\x14"
-                b"\xc9\x00\x00\x01\x0e\x00\x00\x00\x00\x18\x7a\x00\x00\x00\x00\x00\x00\x00\x00\x00"
-                b"\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00\x00\x00\x00\x0c\xfd\x0c\xff\x00"
-                b"\x1b\x00\x1b\x32\x30\x31\x2d\x00\x31\x00\x00\x32\x30\x31\x2d\x00\x34\x00\x00\x31"
-                b"\x30\x30\x2d\x00\x31\x00\x00\x31\x30\x30\x2d\x00\x31\x00\x00\x00\x00\x00\x00\x00"
-                b"\x00\x00\x00\x00\x38\xaa\xa8\x02\xaa\xaa\xa8\x00\x82\x00\x3c\x00\x00"
-            ),
-            "wrong_CRC",
+            b"\xfa\xf3\x16\x01\x6e\x00\x00\x00\x00\x04\xb0\x00\x00\x00\x5b\x00\x64\x23\x8c\x14"
+            b"\xc9\x00\x00\x01\x0e\x00\x00\x00\x00\x18\x7a\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+            b"\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00\x00\x00\x00\x0c\xfd\x0c\xff\x00"
+            b"\x1b\x00\x1b\x32\x30\x31\x2d\x00\x31\x00\x00\x32\x30\x31\x2d\x00\x34\x00\x00\x31"
+            b"\x30\x30\x2d\x00\x31\x00\x00\x31\x30\x30\x2d\x00\x31\x00\x00\x00\x00\x00\x00\x00"
+            b"\x00\x00\x00\x00\x38\xaa\xa8\x02\xaa\xaa\xa8\x00\x82\x00\x3c\x00\x00"
         ),
-        (bytes(7), "critical_length"),
+        bytes(7),
     ],
-    ids=lambda param: param[1],
+    ids=[
+        "wrong_SOF",
+        "wrong_CRC",
+        "critical_length",
+    ],
 )
-def fix_response(request) -> bytes:
-    """Return faulty response frame."""
-    return request.param[0]
-
-
 async def test_invalid_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
@@ -237,7 +229,7 @@ async def test_invalid_response(
 
     result: BMSSample = {}
     with pytest.raises(TimeoutError):
-        result = await bms.async_update()
+        result = await bms.update()
 
     assert not result
     await bms.disconnect()
@@ -266,7 +258,7 @@ async def test_wrong_length(
 
     bms = BMS(generate_ble_device("cc:cc:cc:cc:cc:cc", "MockBLEDevice"))
 
-    assert await bms.async_update() == _RESULT_DEFS
+    assert await bms.update() == _RESULT_DEFS
     await bms.disconnect()
 
 
@@ -290,8 +282,8 @@ async def test_unexpected_reply(
 
     bms = BMS(generate_ble_device("cc:cc:cc:cc:cc:cc", "MockBLEDevice"))
 
-    with pytest.raises(ValueError, match="BMS data incomplete."):
-        await bms.async_update()
+    with pytest.raises(ValueError, match="BMS data incomplete\\."):
+        await bms.update()
 
     await bms.disconnect()
 
@@ -304,7 +296,7 @@ async def test_pack_count_limited(monkeypatch: pytest.MonkeyPatch, patch_bleak_c
 
     bms = BMS(generate_ble_device("cc:cc:cc:cc:cc:cc", "MockBLEDevice"))
 
-    result: BMSSample = await bms.async_update(raw=True)
+    result: BMSSample = await bms.update(raw=True)
     assert result.get("pack_count") == 2
     assert len(result.get("packs", [])) == 1
 

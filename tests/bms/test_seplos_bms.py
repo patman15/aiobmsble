@@ -8,7 +8,16 @@ from bleak.exc import BleakError
 from bleak.uuids import normalize_uuid_str
 import pytest
 
-from aiobmsble import BMSConfig, BMSSample, Limit, PackSample, TempSensor as TS, Threshold
+from aiobmsble import (
+    BMSConfig,
+    BMSSample,
+    Limit,
+    PackSample,
+    PrbType,
+    TempSensor as TS,
+    Threshold,
+    TSKind,
+)
 from aiobmsble.bms.seplos_bms import BMS
 from tests.bluetooth import generate_ble_device
 from tests.conftest import MockBleakClient
@@ -27,6 +36,7 @@ _RESULT_DEFS: BMSSample = {
     "battery_level": 47.9,
     "battery_health": 99.9,
     "problem_code": 0,
+    "problems": [],
     "dischrg_mosfet": True,
     "chrg_mosfet": True,
     "heater": False,
@@ -59,12 +69,12 @@ _RESULT_DEFS: BMSSample = {
                 3.272,
             ],
             temperature=(
-                [TS(v, TS.T.CELL) for v in (25.0, 23.8, 23.9, 24.9)]
-                + [TS(28.1, TS.T.AMBIENT), TS(26.6, TS.T.MOSFET)]
+                [TS(v, TSKind.CELL) for v in (25.0, 23.8, 23.9, 24.9)]
+                + [TS(28.1, TSKind.AMBIENT), TS(26.6, TSKind.MOSFET)]
             ),
             cell_count=16,
             delta_cell_voltage=0.002,
-            cycle_capacity=7019.841,
+            cycle_energy=7019.841,
             power=-376.848,
         ),
         PackSample(
@@ -94,17 +104,17 @@ _RESULT_DEFS: BMSSample = {
                 3.529,
             ],
             temperature=(
-                [TS(v, TS.T.CELL) for v in (25.0, 23.8, 23.9, 24.9)]
-                + [TS(28.1, TS.T.AMBIENT), TS(26.6, TS.T.MOSFET)]
+                [TS(v, TSKind.CELL) for v in (25.0, 23.8, 23.9, 24.9)]
+                + [TS(28.1, TSKind.AMBIENT), TS(26.6, TSKind.MOSFET)]
             ),
             delta_cell_voltage=0.003,
             cell_count=16,
-            cycle_capacity=7021.182,
+            cycle_energy=7021.182,
             power=-376.397,
         ),
     ],
     "cell_count": 16,
-    "cycle_capacity": 14041.023,
+    "cycle_energy": 14041.023,
     "delta_cell_voltage": 0.003,
     "battery_charging": False,
     "power": -350.678,
@@ -192,7 +202,7 @@ class MockSeplosBleakClient(MockBleakClient):
                 crc = (crc >> 1) ^ 0xA001 if crc % 2 else (crc >> 1)
         return ((0xFF00 & crc) >> 8) | ((crc & 0xFF) << 8)
 
-    def _response(self, data: Buffer) -> bytearray:
+    def _response(self, data: Buffer) -> bytes:
 
         req = bytes(data)
 
@@ -208,20 +218,20 @@ class MockSeplosBleakClient(MockBleakClient):
 
         if device == 0x00:  # EMS device
             if start in (0x1300, 0x1335):  # system parameter (SPA) blocks
-                return bytearray(self.RESP[f"SPA{start:04X}"])
+                return self.RESP[f"SPA{start:04X}"]
             if start in (0x2000, 0x2100, 0x2200):
                 key = {0x2000: "EIA", 0x2100: "EIB", 0x2200: "EIC"}[start]
                 assert length == len(self.RESP[key])
-                return bytearray(self.RESP[key])
+                return self.RESP[key]
         if device and device <= 0x10:  # BMS battery packs
             if start == 0x1000:
                 assert length == len(self.RESP[f"PIA{device}"])
-                return bytearray(self.RESP[f"PIA{device}"])
+                return self.RESP[f"PIA{device}"]
             if start == 0x1100:
                 assert length == len(self.RESP[f"PIB{device}"])
-                return bytearray(self.RESP[f"PIB{device}"])
+                return self.RESP[f"PIB{device}"]
 
-        return bytearray()
+        return b""
 
     async def send_frag_response(
         self,
@@ -232,11 +242,11 @@ class MockSeplosBleakClient(MockBleakClient):
 
         assert self._notify_callback, "write to characteristics but notification not enabled"
 
-        resp: bytearray = self._response(data)
+        resp: bytes = self._response(data)
         for notify_data in [
             resp[i : min(len(resp), i + BT_FRAME_SIZE)] for i in range(0, len(resp), BT_FRAME_SIZE)
         ]:
-            self._notify_callback("MockSeplosBleakClient", notify_data)
+            self._notify_callback("MockSeplosBleakClient", bytearray(notify_data))
 
     async def write_gatt_char(
         self,
@@ -266,8 +276,8 @@ class MockWrongCRCBleakClient(MockSeplosBleakClient):
 
         assert self._notify_callback, "write to characteristics but notification not enabled"
 
-        resp: bytearray = self._response(data)
-        resp[-2:] = bytearray(b"\00\00")  # make CRC invalid
+        resp: bytearray = bytearray(self._response(data))
+        resp[-2:] = b"\00\00"  # make CRC invalid
         for notify_data in [
             resp[i : min(len(resp), i + BT_FRAME_SIZE)] for i in range(0, len(resp), BT_FRAME_SIZE)
         ]:
@@ -277,9 +287,9 @@ class MockWrongCRCBleakClient(MockSeplosBleakClient):
 class MockErrRespBleakClient(MockSeplosBleakClient):
     """Emulate a Seplos BMS BleakClient returning error message."""
 
-    def _response(self, data: Buffer) -> bytearray:
+    def _response(self, data: Buffer) -> bytes:
         # return error code 0x2 on read request (0x04)
-        return bytearray(b"\x00\x84\x02\x93\x01")
+        return b"\x00\x84\x02\x93\x01"
 
     async def disconnect(self) -> None:
         """Mock disconnect to raise BleakError."""
@@ -289,8 +299,8 @@ class MockErrRespBleakClient(MockSeplosBleakClient):
 class MockInvalidMessageBleakClient(MockSeplosBleakClient):
     """Emulate a Seplos BMS BleakClient returning unknown message type."""
 
-    def _response(self, data: Buffer) -> bytearray:
-        return bytearray(self.RESP["EIX"])
+    def _response(self, data: Buffer) -> bytes:
+        return self.RESP["EIX"]
 
 
 class MockOversizedBleakClient(MockSeplosBleakClient):
@@ -311,7 +321,7 @@ class MockOversizedBleakClient(MockSeplosBleakClient):
         for notify_data in [
             resp[i : min(len(resp), i + BT_FRAME_SIZE)] for i in range(0, len(resp), BT_FRAME_SIZE)
         ]:
-            self._notify_callback("MockOversizedBleakClient", notify_data)
+            self._notify_callback("MockOversizedBleakClient", bytearray(notify_data))
 
 
 class MockRedundantMessageBleakClient(MockSeplosBleakClient):
@@ -320,7 +330,7 @@ class MockRedundantMessageBleakClient(MockSeplosBleakClient):
     patch_main: bool = False
     patch_pkg: bool = False
 
-    def _response(self, data: Buffer) -> bytearray:
+    def _response(self, data: Buffer) -> bytes:
         req = bytes(data)
 
         device: int = req[0]
@@ -328,10 +338,10 @@ class MockRedundantMessageBleakClient(MockSeplosBleakClient):
 
         if self.patch_main and device == 0x00:  # EMS device
             if start & 0xF000 == 0x2000:
-                return bytearray(self.RESP["EIA"])
+                return self.RESP["EIA"]
         if self.patch_pkg and device and device <= 0x10:  # BMS battery packs
             if start & 0xF000 == 0x1000:
-                return bytearray(self.RESP[f"PIA{device}"])
+                return self.RESP[f"PIA{device}"]
 
         return super()._response(data)
 
@@ -339,7 +349,7 @@ class MockRedundantMessageBleakClient(MockSeplosBleakClient):
 async def test_limits(patch_bleak_client) -> None:
     """Test that the BMS returns the protection thresholds from the SPA blocks."""
     patch_bleak_client(MockSeplosBleakClient)
-    bms = BMS(generate_ble_device())
+    bms = BMS(generate_ble_device(), BMSConfig(keep_alive=False))
     assert await bms.limits() == {
         Limit.PACK_OVP: Threshold(trip=57.6, release=55.0),
         Limit.PACK_UVP: Threshold(trip=43.2, release=48.0),
@@ -351,14 +361,12 @@ async def test_limits(patch_bleak_client) -> None:
         Limit.CHARGE_UTP: Threshold(trip=-10.0, release=0.0),
         Limit.DISCHARGE_OTP: Threshold(trip=60.0, release=55.0),
         Limit.DISCHARGE_UTP: Threshold(trip=-15.0, release=0.0),
-        Limit.MOS_OTP: Threshold(trip=110.0, release=85.0),
+        Limit.FET_OTP: Threshold(trip=110.0, release=85.0),
     }
     assert not bms.is_connected
 
 
-async def test_limits_unexpected_reply(
-    monkeypatch: pytest.MonkeyPatch, patch_bleak_client
-) -> None:
+async def test_limits_unexpected_reply(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) -> None:
     """Test that a valid but unexpected reply to a SPA request is reported as incomplete."""
     monkeypatch.setattr(
         MockSeplosBleakClient,
@@ -368,7 +376,7 @@ async def test_limits_unexpected_reply(
     patch_bleak_client(MockSeplosBleakClient)
     bms = BMS(generate_ble_device())
 
-    with pytest.raises(ValueError, match="BMS data incomplete."):
+    with pytest.raises(ValueError, match="BMS data incomplete\\."):
         await bms.limits()
 
     await bms.disconnect()
@@ -381,10 +389,10 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
     bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
 
-    assert await bms.async_update() == _RESULT_DEFS
+    assert await bms.update() == _RESULT_DEFS
 
     # query again to check already connected state
-    assert await bms.async_update() == _RESULT_DEFS
+    assert await bms.update() == _RESULT_DEFS
     assert bms.is_connected is keep_alive_fixture
 
     await bms.disconnect()
@@ -401,7 +409,7 @@ async def test_wrong_crc(patch_bleak_client, patch_bms_timeout) -> None:
 
     result: BMSSample = {}
     with pytest.raises(TimeoutError):
-        result = await bms.async_update()
+        result = await bms.update()
 
     assert not result
 
@@ -419,7 +427,7 @@ async def test_error_response(patch_bleak_client, patch_bms_timeout) -> None:
 
     result: BMSSample = {}
     with pytest.raises(TimeoutError):
-        result = await bms.async_update()
+        result = await bms.update()
 
     assert not result
 
@@ -433,7 +441,7 @@ async def test_oversized_response(patch_bleak_client) -> None:
 
     bms = BMS(generate_ble_device())
 
-    assert await bms.async_update() == _RESULT_DEFS
+    assert await bms.update() == _RESULT_DEFS
 
     await bms.disconnect()
 
@@ -448,7 +456,7 @@ async def test_invalid_message(patch_bleak_client, patch_bms_timeout) -> None:
 
     result: BMSSample = {}
     with pytest.raises(TimeoutError):
-        result = await bms.async_update()
+        result = await bms.update()
 
     assert not result
 
@@ -469,16 +477,16 @@ async def test_redundant_response(
     monkeypatch.setattr(MockRedundantMessageBleakClient, "patch_pkg", False)
 
     result: BMSSample = {}
-    with pytest.raises(ValueError, match="BMS data incomplete."):
-        result = await bms.async_update()
+    with pytest.raises(ValueError, match="BMS data incomplete\\."):
+        result = await bms.update()
 
     assert not result
 
     monkeypatch.setattr(MockRedundantMessageBleakClient, "patch_main", False)
     monkeypatch.setattr(MockRedundantMessageBleakClient, "patch_pkg", True)
 
-    with pytest.raises(ValueError, match="BMS data incomplete."):
-        result = await bms.async_update()
+    with pytest.raises(ValueError, match="BMS data incomplete\\."):
+        result = await bms.update()
 
     assert not result
 
@@ -499,7 +507,21 @@ async def test_problem_response(monkeypatch: pytest.MonkeyPatch, patch_bleak_cli
 
     bms = BMS(generate_ble_device())
 
-    assert await bms.async_update() == _RESULT_DEFS | {
+    result: BMSSample = await bms.update()
+    assert result == _RESULT_DEFS | {
         "problem": True,
         "problem_code": 0xFFFF00FF00FF0000FF,
+        "problems": result.get("problems"),
     }
+    kinds = {p.kind for p in result.get("problems", [])}
+    assert {PrbType.CELL_OV, PrbType.SHORT_CIRCUIT, PrbType.FET_FAILURE} <= kinds
+    assert {p.text for p in result.get("problems", []) if p.kind == PrbType.UNKNOWN} == {
+        "Unknown problem bit 24",
+        "Unknown problem bit 25",
+        "Unknown problem bit 29",
+        "Unknown problem bit 30",
+        "Unknown problem bit 31",
+        "Unknown problem bit 47",
+    }
+
+    await bms.disconnect()

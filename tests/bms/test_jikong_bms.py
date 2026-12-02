@@ -12,18 +12,28 @@ from bleak.exc import BleakError
 from bleak.uuids import normalize_uuid_str
 import pytest
 
-from aiobmsble import BMSConfig, BMSInfo, BMSMode, BMSSample, TempSensor as TS
-from aiobmsble.basebms import crc_sum, lstr2int
+from aiobmsble import (
+    BMSConfig,
+    BMSInfo,
+    BMSMode,
+    BMSProblem,
+    BMSSample,
+    PrbType as PT,
+    Severity as SV,
+    TempSensor as TS,
+    TSKind,
+)
 from aiobmsble.bms.jikong_bms import BMS
+from aiobmsble.plugin import crc_sum, lstr2int
 from tests.bluetooth import generate_ble_device
 from tests.conftest import DefGATTChar, MockBleakClient
 from tests.test_basebms import BMSBasicTests
 
 BT_FRAME_SIZE = 128
 
-_PROTO_DEFS: Final[dict[str, dict[str, bytearray]]] = {
+_PROTO_DEFS: Final[dict[str, dict[str, bytes]]] = {
     "JK02_24S": {
-        "dev": bytearray(  # JK02_24S (SW: 10.08)
+        "dev": (  # JK02_24S (SW: 10.08)
             b"\x55\xaa\xeb\x90\x03\x79\x4a\x4b\x2d\x42\x32\x41\x32\x30\x53\x32\x30\x50\x00\x00\x00"
             b"\x00\x31\x30\x2e\x58\x47\x00\x00\x00\x31\x30\x2e\x30\x38\x00\x00\x00\xe4\xe7\x6c\x03"
             b"\x11\x00\x00\x00\x4a\x4b\x2d\x42\x4d\x53\x2d\x41\x00\x00\x00\x00\x00\x00\x00\x00\x31"
@@ -40,11 +50,11 @@ _PROTO_DEFS: Final[dict[str, dict[str, bytearray]]] = {
             b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
             b"\x00\x00\x00\x00\x00\x93"
         ),
-        "ack": bytearray(
+        "ack": (
             b"\xaa\x55\x90\xeb\xc8\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x44\x41"
             b"\x54\x0d\x0a"
         ),  # ACKnowledge message with attached AT\r\n message (needs to be filtered)
-        "cell": bytearray(  # JK02_24S (SW: 10.08)
+        "cell": (  # JK02_24S (SW: 10.08)
             b"\x55\xaa\xeb\x90\x02\xc8\xee\x0c\xf2\x0c\xf1\x0c\xf0\x0c\xf0\x0c\xec\x0c\xf0\x0c\xed"
             b"\x0c\xed\x0c\xed\x0c\xed\x0c\xf0\x0c\xf1\x0c\xed\x0c\xee\x0c\xed\x0c\x00\x00\x00\x00"
             b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xff\xff\x00\x00\xef\x0c\x05\x00\x01"
@@ -63,7 +73,7 @@ _PROTO_DEFS: Final[dict[str, dict[str, bytearray]]] = {
         ),
     },
     "JK02_32S": {  # JK02_32 (SW: V11.48)
-        "dev": bytearray(
+        "dev": (
             b"\x55\xaa\xeb\x90\x03\xa3\x4a\x4b\x5f\x42\x32\x41\x38\x53\x32\x30\x50\x00\x00\x00\x00"
             b"\x00\x31\x31\x2e\x58\x41\x00\x00\x00\x31\x31\x2e\x34\x38\x00\x00\x00\xe4\xa7\x46\x00"
             b"\x07\x00\x00\x00\x31\x32\x76\x34\x32\x30\x61\x00\x00\x00\x00\x00\x00\x00\x00\x00\x31"
@@ -80,11 +90,11 @@ _PROTO_DEFS: Final[dict[str, dict[str, bytearray]]] = {
             b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xfe\xbf\x21\x06\x00\x00\x00"
             b"\x00\x00\x00\x00\x00\xd8"
         ),  # Vendor_ID: JK_B2A8S20P, SN: 404092C2262, HW: V11.XA, SW: V11.48, power-on: 7, Version: 4.28.0
-        "ack": bytearray(
+        "ack": (
             b"\xaa\x55\x90\xeb\xc8\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x44\x41"
             b"\x54\x0d\x0a"
         ),  # ACKnowledge message with attached AT\r\n message (needs to be filtered)
-        "cell": bytearray(
+        "cell": (
             b"\x55\xaa\xeb\x90\x02\xad\xf3\x0c\xf3\x0c\xf3\x0c\xf0\x0c\xf1\x0c\xf0\x0c\xf1\x0c\xf1"
             b"\x0c\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
             b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
@@ -103,7 +113,7 @@ _PROTO_DEFS: Final[dict[str, dict[str, bytearray]]] = {
         ),
     },
     "JK02_32S_v15": {  # JK02_32 (SW: V15.38)
-        "dev": bytearray(
+        "dev": (
             b"\x55\xaa\xeb\x90\x03\x21\x4a\x4b\x5f\x50\x42\x32\x41\x31\x36\x53\x32\x30\x50\x00\x00"
             b"\x00\x31\x35\x41\x00\x00\x00\x00\x00\x31\x35\x2e\x33\x38\x00\x00\x00\x20\x48\x01\x00"
             b"\x05\x00\x00\x00\x34\x31\x30\x31\x38\x34\x39\x32\x35\x35\x35\x00\x50\x00\x00\x00\x31"
@@ -120,11 +130,11 @@ _PROTO_DEFS: Final[dict[str, dict[str, bytearray]]] = {
             b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xfe\x9f\xe9\xff\x0f\x00\x00"
             b"\x00\x00\x00\x00\x00\xf1"
         ),
-        "ack": bytearray(
+        "ack": (
             b"\xaa\x55\x90\xeb\xc8\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x44\x41"
             b"\x54\x0d\x0a"
         ),  # ACKnowledge message with attached AT\r\n message (needs to be filtered)
-        "cell": bytearray(
+        "cell": (
             b"\x55\xaa\xeb\x90\x02\xac\x05\x0d\xfe\x0c\xfe\x0c\x01\x0d\x01\x0d\xfd\x0c\xfb\x0c\x01"
             b"\x0d\xfc\x0c\xfb\x0c\xfe\x0c\xfb\x0c\xf8\x0c\xfb\x0c\xfb\x0c\x09\x0d\x00\x00\x00\x00"
             b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
@@ -143,7 +153,7 @@ _PROTO_DEFS: Final[dict[str, dict[str, bytearray]]] = {
         ),  # 53.224V, 25%, 31.881A, cycles:9, 16.367°C, Float, timer: 677s,
     },
     "JK02_32S_v19.05": {  # JK02_32 (SW: V19.05)
-        "dev": bytearray(
+        "dev": (
             b"\x55\xaa\xeb\x90\x03\x98\x4a\x4b\x5f\x50\x42\x32\x41\x31\x36\x53\x32\x30\x50\x00\x00"
             b"\x00\x31\x39\x41\x00\x00\x00\x00\x00\x31\x39\x2e\x30\x35\x00\x00\x00\x48\x73\x08\x00"
             b"\x0b\x00\x00\x00\x42\x61\x74\x65\x72\x69\x65\x20\x31\x00\x00\x00\x00\x00\x00\x00\x31"
@@ -161,8 +171,8 @@ _PROTO_DEFS: Final[dict[str, dict[str, bytearray]]] = {
             b"\x00\x00\x00\x00\x00\xc5\xaa\x55\x90\xeb\xc8\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00"
             b"\x00\x00\x00\x00\x44\x41\x54\x0d\x0a"
         ),  # Vendor_ID: JK_B2A16S20P, SN: 50321489000643, HW: V19.XA, SW: V19.05, power-on: 11
-        "ack": bytearray(),  # ACKnowledge is contained at end of dev msg, with AT cmd
-        "cell": bytearray(  # copy from v15
+        "ack": b"",  # ACKnowledge is contained at end of dev msg, with AT cmd
+        "cell": (  # copy from v15
             b"\x55\xaa\xeb\x90\x02\xac\x05\x0d\xfe\x0c\xfe\x0c\x01\x0d\x01\x0d\xfd\x0c\xfb\x0c\x01"
             b"\x0d\xfc\x0c\xfb\x0c\xfe\x0c\xfb\x0c\xf8\x0c\xfb\x0c\xfb\x0c\x09\x0d\x00\x00\x00\x00"
             b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
@@ -181,7 +191,7 @@ _PROTO_DEFS: Final[dict[str, dict[str, bytearray]]] = {
         ),  # 53.224V, 25%, 31.881A, cycles:9, 16.367°C, Float, timer: 677s,
     },
     "JK02_32S_v19.27": {  # JK02_32 (SW: V19.27)
-        "dev": bytearray(
+        "dev": (
             b"\x55\xaa\xeb\x90\x03\xda\x4a\x4b\x2d\x50\x42\x32\x41\x31\x36\x53\x32\x30\x50\x00\x00"
             b"\x10\x31\x39\x41\x00\x00\x00\x00\x00\x31\x39\x2e\x32\x37\x00\x00\x00\xc0\x2d\x21\x00"
             b"\x6c\x00\x00\x00\x44\x47\x20\x53\x6d\x61\x72\x74\x20\x42\x4d\x53\x00\x00\x00\x00\x31"
@@ -198,10 +208,10 @@ _PROTO_DEFS: Final[dict[str, dict[str, bytearray]]] = {
             b"\x00\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\xfe\x9f\xeb\xfe\x19\x00\x00"
             b"\x00\x00\x00\x00\x02\xd2"
         ),
-        "ack": bytearray(
+        "ack": (
             b"\xaa\x55\x90\xeb\xc8\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x44"
         ),
-        "cell": bytearray(
+        "cell": (
             b"\x55\xaa\xeb\x90\x02\xda\xec\x0c\xf0\x0c\xf0\x0c\xeb\x0c\xef\x0c\xef\x0c\xf0\x0c\xed"
             b"\x0c\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
             b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
@@ -250,16 +260,17 @@ _RESULT_DEFS: Final[dict[str, BMSSample]] = {
             3.310,
             3.309,
         ],
-        "cycle_capacity": 5998.701,
+        "cycle_energy": 5998.701,
         "design_capacity": 202,
         "heater": False,
         "heater_current": 0.0,
         "power": 123.369,
         "battery_charging": True,
-        "temperature": [TS(18.1), TS(18.6), TS(22.8, TS.T.MOSFET)],
+        "temperature": [TS(18.1), TS(18.6), TS(22.8, TSKind.MOSFET)],
         "temp_count": 7,
         "problem": False,
         "problem_code": 0,
+        "problems": [],
         "balancer": False,
         "chrg_mosfet": True,
         "dischrg_mosfet": True,
@@ -279,14 +290,15 @@ _RESULT_DEFS: Final[dict[str, BMSSample]] = {
         "balance_current": 0.0,
         "temp_count": 255,
         "problem_code": 0,
+        "problems": [],
         "temperature": [
-            TS(31.0, TS.T.MOSFET),
+            TS(31.0, TSKind.MOSFET),
             TS(28.4),
             TS(29.2),
-            TS(31.0, TS.T.MOSFET),
+            TS(31.0, TSKind.MOSFET),
         ],
         "cell_voltages": [3.315, 3.315, 3.315, 3.312, 3.313, 3.312, 3.313, 3.313],
-        "cycle_capacity": 3776.578,
+        "cycle_energy": 3776.578,
         "power": -187.233,
         "battery_charging": False,
         "runtime": 72613,
@@ -312,10 +324,10 @@ _RESULT_DEFS: Final[dict[str, BMSSample]] = {
         "temp_count": 255,
         "problem_code": 0,
         "temperature": [
-            TS(12.9, TS.T.MOSFET),
+            TS(12.9, TSKind.MOSFET),
             TS(13.4),
             TS(12.8),
-            TS(20.5, TS.T.MOSFET),
+            TS(20.5, TSKind.MOSFET),
             TS(19.5),
             TS(19.1),
         ],
@@ -337,10 +349,11 @@ _RESULT_DEFS: Final[dict[str, BMSSample]] = {
             3.323,
             3.337,
         ],
-        "cycle_capacity": 2623.198,
+        "cycle_energy": 2623.198,
         "power": 1696.834,
         "battery_charging": True,
         "problem": False,
+        "problems": [],
         "balancer": False,
         "chrg_mosfet": True,
         "dischrg_mosfet": True,
@@ -362,10 +375,10 @@ _RESULT_DEFS: Final[dict[str, BMSSample]] = {
         "temp_count": 255,
         "problem_code": 0,
         "temperature": [
-            TS(12.9, TS.T.MOSFET),
+            TS(12.9, TSKind.MOSFET),
             TS(13.4),
             TS(12.8),
-            TS(20.5, TS.T.MOSFET),
+            TS(20.5, TSKind.MOSFET),
             TS(19.5),
             TS(19.1),
         ],
@@ -387,10 +400,11 @@ _RESULT_DEFS: Final[dict[str, BMSSample]] = {
             3.323,
             3.337,
         ],
-        "cycle_capacity": 2623.198,
+        "cycle_energy": 2623.198,
         "power": 1696.834,
         "battery_charging": True,
         "problem": False,
+        "problems": [],
         "balancer": False,
         "chrg_mosfet": True,
         "dischrg_mosfet": True,
@@ -415,24 +429,26 @@ _RESULT_DEFS: Final[dict[str, BMSSample]] = {
         "delta_cell_voltage": 0.005,
         "battery_mode": BMSMode.BULK,
         "temperature": [
-            TS(26.2, TS.T.MOSFET),
+            TS(26.2, TSKind.MOSFET),
             TS(23.3),
             TS(23.6),
-            TS(26.2, TS.T.MOSFET),
+            TS(26.2, TSKind.MOSFET),
             TS(24.5),
             TS(24.0),
         ],
         "cell_voltages": [3.308, 3.312, 3.312, 3.307, 3.311, 3.311, 3.312, 3.309],
-        "cycle_capacity": 6469.202,
+        "cycle_energy": 6469.202,
         "power": -335.885,
         "battery_charging": False,
         "runtime": 69336,
         "problem": False,
+        "problems": [],
     },
 }
 
 _DEV_DEFS: Final[dict[str, BMSInfo]] = {
     "JK02_24S": {
+        "manufacturer": "Jikong",
         "model": "JK-B2A20S20P",
         "hw_version": "10.XG",
         "sw_version": "10.08",
@@ -440,6 +456,7 @@ _DEV_DEFS: Final[dict[str, BMSInfo]] = {
         "serial_number": "20328160",
     },
     "JK02_32S": {
+        "manufacturer": "Jikong",
         "model": "JK_B2A8S20P",
         "hw_version": "11.XA",
         "sw_version": "11.48",
@@ -447,6 +464,7 @@ _DEV_DEFS: Final[dict[str, BMSInfo]] = {
         "serial_number": "404092C2",
     },
     "JK02_32S_v15": {
+        "manufacturer": "Jikong",
         "model": "JK_PB2A16S20P",
         "hw_version": "15A",
         "sw_version": "15.38",
@@ -454,6 +472,7 @@ _DEV_DEFS: Final[dict[str, BMSInfo]] = {
         "serial_number": "41018492",
     },
     "JK02_32S_v19.05": {
+        "manufacturer": "Jikong",
         "model": "JK_PB2A16S20P",
         "hw_version": "19A",
         "sw_version": "19.05",
@@ -461,6 +480,7 @@ _DEV_DEFS: Final[dict[str, BMSInfo]] = {
         "serial_number": "50321484",
     },
     "JK02_32S_v19.27": {
+        "manufacturer": "Jikong",
         "model": "JK-PB2A16S20P",
         "hw_version": "19A",
         "sw_version": "19.27",
@@ -489,7 +509,7 @@ class MockJikongBleakClient(MockBleakClient):
     HEAD_CMD: Final = b"\xaa\x55\x90\xeb"
     CMD_INFO: Final = b"\x96"
     DEV_INFO: Final = b"\x97"
-    _FRAME: dict[str, bytearray] = _PROTO_DEFS["JK02_32S"]
+    _FRAME: dict[str, bytes] = _PROTO_DEFS["JK02_32S"]
 
     _task: asyncio.Task[None] | None = None
 
@@ -503,14 +523,14 @@ class MockJikongBleakClient(MockBleakClient):
         if frame.startswith(self.HEAD_CMD + self.CMD_INFO):
             return bytearray(b"\x41\x54\x0d\x0a") + self._FRAME["cell"]  # added AT\r\n command
         if frame.startswith(self.HEAD_CMD + self.DEV_INFO):
-            return self._FRAME["dev"]
+            return bytearray(self._FRAME["dev"])
 
         return bytearray()
 
     async def _send_confirm(self) -> None:
         assert self._notify_callback, "send confirm called but notification not enabled"
         await asyncio.sleep(0)
-        self._notify_callback("MockJikongBleakClient", self._FRAME.get("ack", bytearray()))
+        self._notify_callback("MockJikongBleakClient", bytearray(self._FRAME.get("ack", b"")))
 
     async def write_gatt_char(
         self,
@@ -544,7 +564,7 @@ class MockJikongBleakClient(MockBleakClient):
 
     @property
     def services(self) -> BleakGATTServiceCollection:
-        """Emulate JiKong BT service setup."""
+        """Emulate Jikong BT service setup."""
 
         serv_col = BleakGATTServiceCollection()
         service = BleakGATTService(None, 1, uuid=normalize_uuid_str("ffe0"))
@@ -579,21 +599,21 @@ class MockJikongBleakClient(MockBleakClient):
 
 
 class MockStreamBleakClient(MockJikongBleakClient):
-    """Mock JiKong BMS that already sends battery data (no request required)."""
+    """Mock Jikong BMS that already sends battery data (no request required)."""
 
     async def _send_all(self) -> None:
         assert self._notify_callback, "send_all frames called but notification not enabled"
         for resp in self._FRAME.values():
-            self._notify_callback("MockJikongBleakClient", resp)
+            self._notify_callback("MockJikongBleakClient", bytearray(resp))
             await asyncio.sleep(0)
 
 
 class MockWrongBleakClient(MockBleakClient):
-    """Mock invalid service for JiKong BMS."""
+    """Mock invalid service for Jikong BMS."""
 
     @property
     def services(self) -> BleakGATTServiceCollection:
-        """Emulate JiKong BT service setup."""
+        """Emulate Jikong BT service setup."""
 
         return BleakGATTServiceCollection()
 
@@ -622,7 +642,7 @@ class MockOversizedBleakClient(MockJikongBleakClient):
                 bytearray(b"\x41\x54\x0d\x0a") + self._FRAME["cell"] + bytes(6)
             )
         if bytes(data)[0:5] == self.HEAD_CMD + self.DEV_INFO:
-            return self._FRAME["dev"] + bytes(6)  # oversized
+            return bytearray(self._FRAME["dev"] + bytes(6))  # oversized
 
         return bytearray()
 
@@ -641,10 +661,10 @@ async def test_update(
 
     bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
 
-    assert await bms.async_update() == _RESULT_DEFS[protocol_type]
+    assert await bms.update() == _RESULT_DEFS[protocol_type]
 
     # query again to check already connected state
-    assert await bms.async_update() == _RESULT_DEFS[protocol_type]
+    assert await bms.update() == _RESULT_DEFS[protocol_type]
     assert bms.is_connected is keep_alive_fixture
 
     await bms.disconnect()
@@ -666,7 +686,7 @@ async def test_invalid_sw_version_defaults_to_zero(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Test that a non-numeric sw_version does not crash init, but defaults to 0."""
-    bad_frames: dict[str, bytearray] = deepcopy(_PROTO_DEFS["JK02_24S"])
+    bad_frames: dict[str, bytearray] = {k: bytearray(v) for k, v in _PROTO_DEFS["JK02_24S"].items()}
     bad_frames["dev"][30:38] = b"n/a\x00\x00\x00\x00\x00"
     bad_frames["dev"][-1] = crc_sum(bad_frames["dev"][:-1])
 
@@ -689,7 +709,9 @@ async def test_hide_temp_count(
 ) -> None:
     """Test Jikong BMS data update with not connected temperature sensors."""
 
-    temp12_hide: dict[str, bytearray] = deepcopy(_PROTO_DEFS[protocol_type])
+    temp12_hide: dict[str, bytearray] = {
+        k: bytearray(v) for k, v in _PROTO_DEFS[protocol_type].items()
+    }
 
     # clear temp sensor #2
     if protocol_type == "JK02_24S":
@@ -719,7 +741,7 @@ async def test_hide_temp_count(
     temperature.pop(1)  # remove sensor 2
     ref_result["temperature"] = temperature.copy()
 
-    assert await bms.async_update() == ref_result
+    assert await bms.update() == ref_result
 
     await bms.disconnect()
 
@@ -732,7 +754,7 @@ async def test_stream_update(
 ) -> None:
     """Test Jikong BMS data update."""
 
-    _frames: dict[str, bytearray] = deepcopy(_PROTO_DEFS[protocol_type])
+    _frames: dict[str, bytearray] = {k: bytearray(v) for k, v in _PROTO_DEFS[protocol_type].items()}
     _prot_offset: Literal[-32, 0] = -32 if lstr2int(_frames["dev"][30:38].decode()) < 11 else 0
 
     monkeypatch.setattr(MockStreamBleakClient, "_FRAME", _frames)
@@ -740,7 +762,7 @@ async def test_stream_update(
 
     bms = BMS(generate_ble_device())
 
-    assert await bms.async_update() == _RESULT_DEFS[protocol_type]
+    assert await bms.update() == _RESULT_DEFS[protocol_type]
     assert bms._msg_event.is_set() is False, "BMS does not request fresh data"
     assert "requesting cell info" in caplog.text
 
@@ -752,7 +774,7 @@ async def test_stream_update(
     await _client._send_all()
 
     # query again to see if updated streaming data is used
-    assert await bms.async_update() == _RESULT_DEFS[protocol_type] | {"cycles": 0x73}
+    assert await bms.update() == _RESULT_DEFS[protocol_type] | {"cycles": 0x73}
     assert "requesting cell info" not in caplog.text, "BMS did not use streaming data"
 
     _cell_frame[_prot_offset + 182] = 0x37  # modify data to ensure new read
@@ -761,7 +783,7 @@ async def test_stream_update(
     # do not automatically send data this time
 
     # query again to see if BMS recovers if no data is sent
-    assert await bms.async_update() == _RESULT_DEFS[protocol_type] | {"cycles": 0x37}
+    assert await bms.update() == _RESULT_DEFS[protocol_type] | {"cycles": 0x37}
     assert "requesting cell info" in caplog.text, "BMS did not use streaming data"
 
 
@@ -785,7 +807,7 @@ async def test_invalid_response(
 
     result: BMSSample = {}
     with pytest.raises(TimeoutError):
-        result = await bms.async_update()
+        result = await bms.update()
     assert not result
 
     await bms.disconnect()
@@ -801,8 +823,9 @@ async def test_invalid_frame_type(
     monkeypatch.setattr(
         MockInvalidBleakClient,
         "_response",
-        lambda _s, _c, _d: bytearray(b"\x55\xaa\xeb\x90\x05")
-        + bytearray(295),  # invalid frame type (0x5)
+        lambda _s, _c, _d: (
+            bytearray(b"\x55\xaa\xeb\x90\x05") + bytearray(295)
+        ),  # invalid frame type (0x5)
     )
 
     patch_bleak_client(MockInvalidBleakClient)
@@ -811,7 +834,7 @@ async def test_invalid_frame_type(
 
     result: BMSSample = {}
     with pytest.raises(TimeoutError):
-        result = await bms.async_update()
+        result = await bms.update()
     assert not result
 
     await bms.disconnect()
@@ -828,7 +851,7 @@ async def test_oversized_response(
 
     bms = BMS(generate_ble_device())
 
-    assert await bms.async_update() == _RESULT_DEFS[protocol_type]
+    assert await bms.update() == _RESULT_DEFS[protocol_type]
 
     await bms.disconnect()
 
@@ -843,7 +866,7 @@ async def test_invalid_device(patch_bleak_client) -> None:
     result: BMSSample = {}
 
     with pytest.raises(ConnectionError, match=r"^Failed to detect characteristics from.*"):
-        result = await bms.async_update()
+        result = await bms.update()
 
     assert not result
 
@@ -863,8 +886,9 @@ async def test_non_stale_data(
     monkeypatch.setattr(
         MockJikongBleakClient,
         "_response",
-        lambda _s, _c, _d: bytearray(b"\x55\xaa\xeb\x90\x05")
-        + bytearray(10),  # invalid frame type (0x5)
+        lambda _s, _c, _d: (
+            bytearray(b"\x55\xaa\xeb\x90\x05") + bytearray(10)
+        ),  # invalid frame type (0x5)
     )
 
     patch_bleak_client(MockJikongBleakClient)
@@ -874,60 +898,94 @@ async def test_non_stale_data(
     # run an update which provides half a valid message and then disconnects
     result: BMSSample = {}
     with pytest.raises(TimeoutError):
-        result = await bms.async_update()
+        result = await bms.update()
     assert not result
     await bms.disconnect()
 
     # restore working BMS responses and run a test again to see if stale data is kept
     monkeypatch.setattr(MockJikongBleakClient, "_response", orig_response)
 
-    assert await bms.async_update() == _RESULT_DEFS["JK02_32S"]
+    assert await bms.update() == _RESULT_DEFS["JK02_32S"]
 
 
-@pytest.fixture(
-    name="problem_response",
-    params=[
-        (bytearray(b"\x01\x00"), "first_bit"),
-        (bytearray(b"\x00\x80"), "last_bit"),
+@pytest.mark.parametrize(
+    "problem_response",
+    [
+        (b"\x01\x00", "first_bit", BMSProblem(PT.OTHER, SV.WARN, "Wire resistance")),
+        (
+            b"\x00\x80",
+            "last_bit",
+            BMSProblem(PT.DISCHARGE_OT, SV.PROTECT, "Discharge overtemperature"),
+        ),
     ],
     ids=lambda param: param[1],
 )
-def prb_response(request: pytest.FixtureRequest) -> tuple[bytearray, str]:
-    """Return faulty response frame."""
-    assert isinstance(request.param, tuple)
-    return request.param
-
-
 async def test_problem_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
     protocol_type: str,
-    problem_response: tuple[bytearray, str],
+    problem_response: tuple[bytes, str, BMSProblem],
 ) -> None:
     """Test data update with BMS returning system problem flags."""
 
-    def frame_update(data: bytearray, update: bytearray, pos: int) -> None:
-        data[pos : pos + 2] = update
-        data[-1] = (int(data[-1]) + sum(update)) & 0xFF
+    def frame_update(data: bytes, update: bytes, pos: int) -> bytes:
+        frame = bytearray(data)
+        frame[pos : pos + 2] = update
+        frame[-1] = (frame[-1] + sum(update)) & 0xFF
+        return bytes(frame)
 
-    protocol_def: dict[str, dict[str, bytearray]] = deepcopy(_PROTO_DEFS)
-    # set error flags in the copy
+    frames: dict[str, bytes] = _PROTO_DEFS[protocol_type] | {
+        "cell": frame_update(
+            _PROTO_DEFS[protocol_type]["cell"],
+            problem_response[0],
+            136 if protocol_type == "JK02_24S" else 166,
+        )
+    }
 
-    frame_update(
-        protocol_def[protocol_type]["cell"],
-        problem_response[0],
-        136 if protocol_type == "JK02_24S" else 166,
-    )
-
-    monkeypatch.setattr(MockJikongBleakClient, "_FRAME", protocol_def[protocol_type])
+    monkeypatch.setattr(MockJikongBleakClient, "_FRAME", frames)
 
     patch_bleak_client(MockJikongBleakClient)
 
     bms = BMS(generate_ble_device(), BMSConfig(False))
 
-    assert await bms.async_update() == _RESULT_DEFS[protocol_type] | {
+    assert await bms.update() == _RESULT_DEFS[protocol_type] | {
         "problem": True,
         "problem_code": 1 << (0 if problem_response[1] == "first_bit" else 15),
+        "problems": [problem_response[2]],
+    }
+
+    await bms.disconnect()
+
+
+@pytest.mark.parametrize(
+    ("bit", "expected"),
+    [
+        (27, BMSProblem(PT.DISCHARGE_UT, SV.PROTECT, "Discharge undertemperature")),
+        (31, BMSProblem(PT.UNKNOWN, SV.WARN, "Unknown problem bit 31")),
+    ],
+    ids=("known_high_bit", "unknown_high_bit"),
+)
+async def test_32_bit_problem_response(
+    monkeypatch: pytest.MonkeyPatch,
+    patch_bleak_client,
+    bit: int,
+    expected: BMSProblem,
+) -> None:
+    """Test high bits in the JK02_32S 32-bit error bitmap."""
+    protocol_def: dict[str, bytearray] = {
+        k: bytearray(v) for k, v in _PROTO_DEFS["JK02_32S"].items()
+    }
+    protocol_def["cell"][166:170] = bytearray((1 << bit).to_bytes(4, byteorder="little"))
+    protocol_def["cell"][-1] = crc_sum(protocol_def["cell"][:-1])
+    monkeypatch.setattr(MockJikongBleakClient, "_FRAME", protocol_def)
+    patch_bleak_client(MockJikongBleakClient)
+
+    bms = BMS(generate_ble_device(), BMSConfig(False))
+
+    assert await bms.update() == _RESULT_DEFS["JK02_32S"] | {
+        "problem": True,
+        "problem_code": 1 << bit,
+        "problems": [expected],
     }
 
     await bms.disconnect()

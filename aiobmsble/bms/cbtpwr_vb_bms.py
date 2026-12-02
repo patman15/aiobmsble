@@ -5,6 +5,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 from functools import lru_cache
+import logging
 from string import hexdigits
 from typing import Final
 
@@ -12,8 +13,10 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSConfig, BMSDp, BMSInfo, BMSSample, MatcherPattern
-from aiobmsble.basebms import BaseBMS, lrc_modbus
+from aiobmsble import BMSConfig, BMSInfo, BMSSample
+from aiobmsble.basebms import BaseBMS
+from aiobmsble.exceptions import BMSDataError
+from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, lrc_modbus
 
 
 class BMS(BaseBMS):
@@ -29,7 +32,7 @@ class BMS(BaseBMS):
     _MAX_LEN: Final[int] = 255
     _CELL_POS: Final[int] = 6
 
-    _FIELDS: Final[tuple[BMSDp, ...]] = (
+    _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp("voltage", 2, 2, False, lambda x: x / 10),
         BMSDp("current", 0, 2, True, lambda x: x / 10),
         BMSDp("battery_level", 4, 2, False, lambda x: min(x, 100)),
@@ -39,16 +42,19 @@ class BMS(BaseBMS):
     _FIELDS_END: Final[int] = max(field.pos + field.size for field in _FIELDS)
 
     def __init__(
-        self, ble_device: BLEDevice, config: BMSConfig | None = None, logger_name: str = ""
+        self,
+        ble_device: BLEDevice,
+        config: BMSConfig | None = None,
+        logger: logging.Logger | None = None,
     ) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config, logger_name)
+        super().__init__(ble_device, config, logger)
         self._msg: bytes = b""
         self._exp_len: int = 0
 
     @staticmethod
     def matcher_dict_list() -> list[MatcherPattern]:
-        """Provide BluetoothMatcher definition."""
+        """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return [
             {  # Creabest
                 "local_name": "VB?????????",
@@ -59,20 +65,20 @@ class BMS(BaseBMS):
 
     @staticmethod
     def uuid_services() -> tuple[str, ...]:
-        """Return list of 128-bit UUIDs of services required by BMS."""
+        """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("ffe0"), normalize_uuid_str("ffe5"))
 
     @staticmethod
     def uuid_rx() -> str:
-        """Return 16-bit UUID of characteristic that provides notification/read property."""
+        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "ffe4"
 
     @staticmethod
     def uuid_tx() -> str:
-        """Return 16-bit UUID of characteristic that provides write property."""
+        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "ffe9"
 
-    def _notification_handler(self, _sender: BleakGATTCharacteristic, data: bytearray) -> None:
+    def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
 
         if len(data) > BMS._LEN_POS + 4 and data.startswith(BMS._HEAD):
@@ -80,7 +86,7 @@ class BMS(BaseBMS):
             try:
                 length: Final[int] = int(data[BMS._LEN_POS : BMS._LEN_POS + 4], 16)
                 self._exp_len = length & 0xFFF
-                if BMS.lencs(length) != length >> 12:
+                if BMS._lencs(length) != length >> 12:
                     self._exp_len = 0
                     self._log.debug("incorrect length checksum")
             except ValueError:
@@ -89,7 +95,7 @@ class BMS(BaseBMS):
         self._frame.extend(data)
         self._log.debug("RX BLE data (%s): %s", "start" if data == self._frame else "cnt.", data)
 
-        if len(self._frame) < min(self._exp_len + BMS._MIN_LEN, BMS.BLE_MAX_ATTR_SIZE):
+        if len(self._frame) < min(self._exp_len + BMS._MIN_LEN, BMS._BLE_MAX_ATTR_SIZE):
             return
 
         if not self._frame.endswith(BMS._TAIL):
@@ -117,7 +123,7 @@ class BMS(BaseBMS):
         self._msg_event.set()
 
     @staticmethod
-    def lencs(length: int) -> int:
+    def _lencs(length: int) -> int:
         """Calculate the length checksum."""
         return (sum((length >> (i * 4)) & 0xF for i in range(3)) ^ 0xF) + 1 & 0xF
 
@@ -128,12 +134,12 @@ class BMS(BaseBMS):
         assert len(data) <= 0xFFF
         cdat: Final[bytes] = data + int.to_bytes(dev_id)
         frame = bytearray([BMS._CMD_VER, dev_id, 0x46, cmd])
-        frame.extend(int.to_bytes(len(cdat) * 2 + (BMS.lencs(len(cdat) * 2) << 12), 2, "big"))
+        frame.extend(int.to_bytes(len(cdat) * 2 + (BMS._lencs(len(cdat) * 2) << 12), 2, "big"))
         frame.extend(cdat)
         frame.extend(int.to_bytes(lrc_modbus(frame.hex().upper().encode()), 2, "big"))
         return BMS._HEAD + frame.hex().upper().encode() + BMS._TAIL
 
-    async def _async_update(self) -> BMSSample:
+    async def _update(self) -> BMSSample:
         """Update battery status information."""
 
         await self._await_msg(BMS._cmd(0x42))
@@ -142,12 +148,12 @@ class BMS(BaseBMS):
         temp_count: Final[int] = int.from_bytes(self._msg[temp_pos : temp_pos + 1])
         field_data_start: Final[int] = temp_pos + 2 * temp_count + 1
         if len(self._msg) < field_data_start + BMS._FIELDS_END:
-            raise ValueError("BMS data incomplete.")
+            raise BMSDataError
         result["temp_count"] = temp_count
-        result["cell_voltages"] = BMS._cell_voltages(
+        result["cell_voltages"] = BMS._decode_cells(
             self._msg, cells=result.get("cell_count", 0), start=BMS._CELL_POS + 1
         )
-        result["temperature"] = BMS._temperature(
+        result["temperature"] = BMS._decode_temp(
             self._msg,
             values=result.get("temp_count", 0),
             start=temp_pos + 1,

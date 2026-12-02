@@ -4,13 +4,15 @@ Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
 
+import logging
 from typing import Final
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
 
-from aiobmsble import BMSConfig, BMSDp, BMSInfo, BMSSample, MatcherPattern, TempSensor
-from aiobmsble.basebms import BaseBMS, b2str, crc_modbus
+from aiobmsble import BMSConfig, BMSInfo, BMSSample, TempSensor, TSKind
+from aiobmsble.basebms import BaseBMS
+from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, b2str, crc_modbus
 
 
 class BMS(BaseBMS):
@@ -37,7 +39,7 @@ class BMS(BaseBMS):
         0x0023,  # 35 registers
     )
 
-    _FIELDS: Final[tuple[BMSDp, ...]] = (
+    _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp("current", 0, 2, True, lambda x: x / 100),
         BMSDp("voltage", 2, 2, False, lambda x: x / 100),
         BMSDp("battery_level", 4, 2, False),
@@ -54,21 +56,21 @@ class BMS(BaseBMS):
 
     _CELLV_START: Final[int] = 35
     _TEMP_START: Final[int] = 97
-    _TEMP_MOS_OFFSET: Final[int] = 117
+    _TEMP_FET_OFFSET: Final[int] = 117
 
     def __init__(
         self,
         ble_device: BLEDevice,
         config: BMSConfig | None = None,
-        logger_name: str = "",
+        logger: logging.Logger | None = None,
     ) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config, logger_name)
+        super().__init__(ble_device, config, logger)
         self._msg: bytes = b""
 
     @staticmethod
     def matcher_dict_list() -> list[MatcherPattern]:
-        """Provide BluetoothMatcher definition."""
+        """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return [
             {"local_name": "BMS-[0-9A-F]*", "connectable": True},
             {
@@ -81,17 +83,17 @@ class BMS(BaseBMS):
 
     @staticmethod
     def uuid_services() -> tuple[str, ...]:
-        """Return list of 128-bit UUIDs of services required by BMS."""
+        """Return the UUIDs of the services required by the BMS."""
         return ("00002760-08c2-11e1-9073-0e8ac72e1001",)
 
     @staticmethod
     def uuid_rx() -> str:
-        """Return UUID of characteristic that provides notification/read property."""
+        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "00002760-08c2-11e1-9073-0e8ac72e0002"
 
     @staticmethod
     def uuid_tx() -> str:
-        """Return UUID of characteristic that provides write property."""
+        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "00002760-08c2-11e1-9073-0e8ac72e0001"
 
     async def _fetch_device_info(self) -> BMSInfo:
@@ -116,13 +118,9 @@ class BMS(BaseBMS):
 
         return info
 
-    def _notification_handler(
-        self, _sender: BleakGATTCharacteristic, data: bytearray
-    ) -> None:
+    def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
-        self._log.debug(
-            "RX BLE data (%s): %s", "start" if not self._frame else "cnt.", data
-        )
+        self._log.debug("RX BLE data (%s): %s", "start" if not self._frame else "cnt.", data)
 
         # Start of a new frame - check for valid Modbus response header
         if len(data) >= 2 and data[0] == BMS._SLAVE_ADDR:
@@ -167,7 +165,7 @@ class BMS(BaseBMS):
         self._msg = bytes(self._frame)
         self._msg_event.set()
 
-    async def _async_update(self) -> BMSSample:
+    async def _update(self) -> BMSSample:
         """Update battery status information."""
         await self._await_msg(BMS._cmd_modbus(0x1, 0x3, *BMS._RD_CMD_STATUS))
 
@@ -179,17 +177,15 @@ class BMS(BaseBMS):
             )
             return {}
 
-        result: BMSSample = BMS._decode_data(
-            BMS._FIELDS, self._msg, byteorder="big", start=3
-        )
+        result: BMSSample = BMS._decode_data(BMS._FIELDS, self._msg, byteorder="big", start=3)
 
-        result["cell_voltages"] = BMS._cell_voltages(
+        result["cell_voltages"] = BMS._decode_cells(
             self._msg,
             cells=min(result.get("cell_count", 0), BMS._MAX_CELLS),
             start=BMS._CELLV_START,
         )
 
-        result["temperature"] = BMS._temperature(
+        result["temperature"] = BMS._decode_temp(
             self._msg,
             values=min(result.get("temp_count", 0), BMS._MAX_TEMP),
             start=BMS._TEMP_START,
@@ -198,14 +194,14 @@ class BMS(BaseBMS):
         )
 
         # Append MOSFET temperature if valid (0xFFFF indicates no sensor)
-        mos_temp: list[TempSensor] = BMS._temperature(
+        fet_temp: list[TempSensor] = BMS._decode_temp(
             self._msg,
-            start=BMS._TEMP_MOS_OFFSET,
+            start=BMS._TEMP_FET_OFFSET,
             signed=True,
             divider=10,
-            types=(TempSensor.T.MOSFET,),
+            types=(TSKind.MOSFET,),
         )
-        if mos_temp[0] != -0.1:
-            result["temperature"].append(mos_temp[0])
+        if fet_temp[0] != -0.1:
+            result["temperature"].append(fet_temp[0])
 
         return result

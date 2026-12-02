@@ -1,4 +1,4 @@
-"""BMSSample helper functions to complete data set.
+"""Private BMSSample helper functions to complete data set.
 
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
@@ -10,7 +10,8 @@ from functools import lru_cache
 from statistics import fmean
 from typing import Any, Final, cast, get_type_hints
 
-from aiobmsble import BMSpackvalue, BMSSample, BMSValue, CommonValue, PackSample
+from aiobmsble import BMSSample, PackSample
+from aiobmsble.plugin import BMSPackValue, BMSValue, CommonValue
 
 _HRS_TO_SECS: Final[int] = 60 * 60
 
@@ -72,8 +73,8 @@ def _c_battery_level(data: _Sample) -> bool:
     return True
 
 
-def _c_cycle_capacity(data: _Sample) -> bool:
-    data["cycle_capacity"] = round(data.get("voltage", 0) * data.get("cycle_charge", 0), 3)
+def _c_cycle_energy(data: _Sample) -> bool:
+    data["cycle_energy"] = round(data.get("voltage", 0) * data.get("cycle_charge", 0), 3)
     return True
 
 
@@ -116,7 +117,7 @@ _COMMON_CALCS: Final[tuple[_C, ...]] = (
     _C("cell_count", _fs("cell_voltages"), _c_cell_count),
     _C("cycle_charge", _fs("design_capacity", "battery_level"), _c_cycle_charge),
     _C("battery_level", _fs("design_capacity", "cycle_charge"), _c_battery_level),
-    _C("cycle_capacity", _fs("voltage", "cycle_charge"), _c_cycle_capacity),
+    _C("cycle_energy", _fs("voltage", "cycle_charge"), _c_cycle_energy),
     _C("power", _fs("voltage", "current"), _c_power),
 )
 
@@ -201,11 +202,11 @@ def _apply_calculations(
 # --------------------------------------------------------------------------- #
 # Pack aggregation
 # --------------------------------------------------------------------------- #
-_PACK_AGGREGATES: Final[dict[BMSpackvalue, Callable[[list[Any]], Any]]] = {
+_PACK_AGGREGATES: Final[dict[BMSPackValue, Callable[[list[Any]], Any]]] = {
     "battery_health": min,
     "current": lambda v: round(sum(v), 3),
     "cycle_charge": lambda v: round(sum(v), 3),
-    "cycle_capacity": lambda v: round(sum(v), 3),
+    "cycle_energy": lambda v: round(sum(v), 3),
     "design_capacity": sum,
     "cycles": max,
     "delta_cell_voltage": max,
@@ -221,7 +222,7 @@ def _aggregate_packs(data: BMSSample, packs: list[PackSample]) -> None:
     def _can_calc(key: CommonValue) -> bool:
         return key not in data and all(key in pack for pack in packs)
 
-    def _pvalues(key: BMSpackvalue) -> list[Any]:
+    def _pvalues(key: BMSPackValue) -> list[Any]:
         return [pack.get(key, 0) for pack in packs]
 
     if _can_calc("cell_count") and len(set(counts := _pvalues("cell_count"))) == 1:

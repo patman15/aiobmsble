@@ -8,8 +8,17 @@ from uuid import UUID
 from bleak.backends.characteristic import BleakGATTCharacteristic
 import pytest
 
-from aiobmsble import BMSConfig, BMSSample, TempSensor as TS
+from aiobmsble import (
+    BMSConfig,
+    BMSProblem,
+    BMSSample,
+    PrbType as PT,
+    Severity,
+    TempSensor as TS,
+    TSKind,
+)
 from aiobmsble.bms.topband_bms import BMS
+from aiobmsble.plugin import decode_problems
 from tests.bluetooth import generate_ble_device
 from tests.conftest import MockBleakClient
 from tests.test_basebms import BMSBasicTests
@@ -83,15 +92,16 @@ _RESULT_DEFS: Final[dict[int, BMSSample]] = {
         "battery_level": 99,
         "cycle_charge": 9.0,
         "cycles": 1,
-        "temperature": [TS(24.05, TS.T.GENERIC)],
+        "temperature": [TS(24.05, TSKind.GENERIC)],
         "problem_code": 0,
         "cell_voltages": [3.323, 3.328, 3.33, 3.334],
         "battery_charging": False,
         "cell_count": 4,
         "delta_cell_voltage": 0.011,
-        "cycle_capacity": 119.835,
+        "cycle_energy": 119.835,
         "power": 0.0,
         "problem": False,
+        "problems": [],
     },
     0x6F: {
         "voltage": 13.513,
@@ -103,11 +113,12 @@ _RESULT_DEFS: Final[dict[int, BMSSample]] = {
         "cell_voltages": [3.39, 3.36, 3.384, 3.377],
         "delta_cell_voltage": 0.03,
         "temperature": [TS(12.95)],
-        "cycle_capacity": 2694.492,
+        "cycle_energy": 2694.492,
         "power": 0.0,
         "battery_charging": False,
         "problem": False,
         "problem_code": 0,
+        "problems": [],
     },
     0x75: {
         "voltage": 13.355,
@@ -119,11 +130,12 @@ _RESULT_DEFS: Final[dict[int, BMSSample]] = {
         "cell_voltages": [3.339, 3.34, 3.341, 3.335],
         "delta_cell_voltage": 0.006,
         "temperature": [TS(21.85)],
-        "cycle_capacity": 2737.241,
+        "cycle_energy": 2737.241,
         "power": 0.0,
         "battery_charging": False,
         "problem": False,
         "problem_code": 0,
+        "problems": [],
     },
     0x83: {
         "voltage": 13.41,
@@ -135,16 +147,17 @@ _RESULT_DEFS: Final[dict[int, BMSSample]] = {
         "cell_voltages": [3.35, 3.351, 3.353, 3.356],
         "delta_cell_voltage": 0.006,
         "temperature": [TS(16.75)],
-        "cycle_capacity": 1354.41,
+        "cycle_energy": 1354.41,
         "power": -5.284,
         "runtime": 922842,
         "battery_charging": False,
         "problem": False,
         "problem_code": 0,
+        "problems": [],
     },
     0xB0: {
         "battery_charging": False,
-        "cycle_capacity": 2646.6,
+        "cycle_energy": 2646.6,
         "voltage": 13.2,
         "current": -0.45,
         "cycle_charge": 200.5,
@@ -155,6 +168,7 @@ _RESULT_DEFS: Final[dict[int, BMSSample]] = {
         "battery_level": 94,
         "temperature": [TS(22.95)],
         "problem_code": 0,
+        "problems": [],
         "runtime": 1604000,
         "cell_count": 4,
         "cell_voltages": [3.294, 3.336, 3.298, 3.333],
@@ -175,10 +189,11 @@ _RESULT_DEFS: Final[dict[int, BMSSample]] = {
         ],
         "delta_cell_voltage": 0.029,
         "cell_count": 4,
-        "cycle_capacity": 1441.213,
+        "cycle_energy": 1441.213,
         "power": 0.0,
         "battery_charging": False,
         "problem": False,
+        "problems": [],
     },
     0x87: {
         "voltage": 13.318,
@@ -199,18 +214,12 @@ _RESULT_DEFS: Final[dict[int, BMSSample]] = {
         "battery_charging": False,
         "cell_count": 4,
         "delta_cell_voltage": 0.009,
-        "cycle_capacity": 1371.754,
+        "cycle_energy": 1371.754,
         "power": 0.0,
         "problem": False,
+        "problems": [],
     },
 }
-
-
-@pytest.fixture(name="protocol_type", params=_PROTO_DEFS.keys())
-def proto(request: pytest.FixtureRequest) -> int:
-    """Protocol fixture."""
-    assert isinstance(request.param, int)
-    return request.param
 
 
 class TestBasicBMS(BMSBasicTests):
@@ -241,7 +250,7 @@ class MockTopbandBleakClient(MockBleakClient):
     async def start_notify(
         self,
         char_specifier: BleakGATTCharacteristic | int | str | UUID,
-        callback: Callable[[BleakGATTCharacteristic, bytearray], None | Awaitable[None]],
+        callback: Callable[[BleakGATTCharacteristic, bytearray], Awaitable[None] | None],
         **kwargs,
     ) -> None:
         """Mock start_notify."""
@@ -261,15 +270,16 @@ async def test_update(
 
     bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
 
-    assert await bms.async_update() == _RESULT_DEFS[0xAF]
+    assert await bms.update() == _RESULT_DEFS[0xAF]
 
     # query again to check already connected state
-    await bms.async_update()
+    await bms.update()
     assert bms.is_connected is keep_alive_fixture
 
     await bms.disconnect()
 
 
+@pytest.mark.parametrize("protocol_type", _PROTO_DEFS.keys())
 async def test_proto_variants(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
@@ -282,10 +292,10 @@ async def test_proto_variants(
 
     bms = BMS(generate_ble_device(), BMSConfig(keep_alive=False))
 
-    assert await bms.async_update() == _RESULT_DEFS[protocol_type]
+    assert await bms.update() == _RESULT_DEFS[protocol_type]
 
     # query again to check already connected state
-    await bms.async_update()
+    await bms.update()
     assert bms.is_connected is False
 
     await bms.disconnect()
@@ -320,57 +330,46 @@ def test_invalid_frame_coding(caplog: pytest.LogCaptureFixture) -> None:
     assert "incorrect frame coding" in caplog.text
 
 
-@pytest.fixture(
-    name="wrong_response",
-    params=[
+@pytest.mark.parametrize(
+    "wrong_response",
+    [
         (
-            (
-                b"\xaf\x38\x34\x33\x35\x30\x30\x30\x30\x33\x38\x43\x44\x46\x46\x46\x46"
-                b"\x32\x43\x46\x39\x30\x32\x30\x30\x39\x37\x30\x31\x36\x32\x30\x30"
-                b"\x45\x31\x30\x42\x30\x30\x30\x30\x30\x30\x30\x30"
-                b"\x35\x45\x30\x44\x37\x31\x30\x44\x36\x35\x30\x44\x35\x45\x30\x44"
-                b"\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30"
-                b"\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30"
-                b"\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30"
-                b"\x30\x38\x38\x45\x00\x00\x00\x00\x00\x00\x00\x00"
-            ),
-            "wrong_CRC",
+            b"\xaf\x38\x34\x33\x35\x30\x30\x30\x30\x33\x38\x43\x44\x46\x46\x46\x46"
+            b"\x32\x43\x46\x39\x30\x32\x30\x30\x39\x37\x30\x31\x36\x32\x30\x30"
+            b"\x45\x31\x30\x42\x30\x30\x30\x30\x30\x30\x30\x30"
+            b"\x35\x45\x30\x44\x37\x31\x30\x44\x36\x35\x30\x44\x35\x45\x30\x44"
+            b"\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30"
+            b"\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30"
+            b"\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30"
+            b"\x30\x38\x38\x45\x00\x00\x00\x00\x00\x00\x00\x00"
         ),
         (
-            (
-                b"\xaf\x34\x33\x35\x30\x30\x30\x30\x33\x38\x43\x44\x46\x46\x46\x46"
-                b"\x32\x43\x46\x39\x30\x32\x30\x30\x39\x37\x30\x31\x36\x32\x30\x30"
-                b"\x45\x31\x30\x42\x30\x30\x30\x30\x30\x30\x30\x30"
-                b"\x35\x45\x30\x44\x37\x31\x30\x44\x36\x35\x30\x44\x35\x45\x30\x44"
-                b"\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30"
-                b"\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30"
-                b"\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30"
-                b"\x30\x38\x38\x46"
-            ),
-            "wrong_length",  # 1st byte missing
+            b"\xaf\x34\x33\x35\x30\x30\x30\x30\x33\x38\x43\x44\x46\x46\x46\x46"
+            b"\x32\x43\x46\x39\x30\x32\x30\x30\x39\x37\x30\x31\x36\x32\x30\x30"
+            b"\x45\x31\x30\x42\x30\x30\x30\x30\x30\x30\x30\x30"
+            b"\x35\x45\x30\x44\x37\x31\x30\x44\x36\x35\x30\x44\x35\x45\x30\x44"
+            b"\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30"
+            b"\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30"
+            b"\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30"
+            b"\x30\x38\x38\x46"
         ),
         (
-            (
-                b"\xaf\x5e\x34\x33\x35\x30\x30\x30\x30\x33\x38\x43\x44\x46\x46\x46\x46"
-                b"\x32\x43\x46\x39\x30\x32\x30\x30\x39\x37\x30\x31\x36\x32\x30\x30"
-                b"\x45\x31\x30\x42\x30\x30\x30\x30\x30\x30\x30\x30"
-                b"\x35\x45\x30\x44\x37\x31\x30\x44\x36\x35\x30\x44\x35\x45\x30\x44"
-                b"\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30"
-                b"\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30"
-                b"\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30"
-                b"\x30\x38\x38\x46"
-            ),
-            "wrong_character",
+            b"\xaf\x5e\x34\x33\x35\x30\x30\x30\x30\x33\x38\x43\x44\x46\x46\x46\x46"
+            b"\x32\x43\x46\x39\x30\x32\x30\x30\x39\x37\x30\x31\x36\x32\x30\x30"
+            b"\x45\x31\x30\x42\x30\x30\x30\x30\x30\x30\x30\x30"
+            b"\x35\x45\x30\x44\x37\x31\x30\x44\x36\x35\x30\x44\x35\x45\x30\x44"
+            b"\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30"
+            b"\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30"
+            b"\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30"
+            b"\x30\x38\x38\x46"
         ),
     ],
-    ids=lambda param: param[1],
+    ids=[
+        "wrong_CRC",
+        "wrong_length",
+        "wrong_character",
+    ],
 )
-def response(request: pytest.FixtureRequest) -> bytes:
-    """Return faulty response frame."""
-    assert isinstance(request.param[0], bytes)
-    return request.param[0]
-
-
 async def test_invalid_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
@@ -387,15 +386,15 @@ async def test_invalid_response(
 
     result: BMSSample = {}
     with pytest.raises(TimeoutError):
-        result = await bms.async_update()
+        result = await bms.update()
 
     assert not result
     await bms.disconnect()
 
 
-@pytest.fixture(
-    name="problem_response",
-    params=[
+@pytest.mark.parametrize(
+    "problem_response",
+    [
         (
             (
                 b"\xaf\x38\x34\x33\x35\x30\x30\x30\x30\x33\x38\x43\x44\x46\x46\x46\x46"
@@ -425,16 +424,6 @@ async def test_invalid_response(
     ],
     ids=lambda param: param[1],
 )
-def prb_response(request: pytest.FixtureRequest) -> tuple[bytes, str]:
-    """Return faulty response frame."""
-    assert (
-        isinstance(request.param, tuple)
-        and isinstance(request.param[0], bytes)
-        and isinstance(request.param[1], str)
-    )
-    return request.param
-
-
 async def test_problem_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
@@ -448,7 +437,7 @@ async def test_problem_response(
 
     bms = BMS(generate_ble_device())
 
-    result: BMSSample = await bms.async_update()
+    result: BMSSample = await bms.update()
     assert result == {
         "voltage": 13.7,
         "current": -13.0,
@@ -464,15 +453,43 @@ async def test_problem_response(
         ],
         "delta_cell_voltage": 0.019,
         "temperature": [TS(30.95)],
-        "cycle_capacity": 2669.582,
+        "cycle_energy": 2669.582,
         "power": -178.1,
         "runtime": 53961,
         "battery_charging": False,
         "problem": True,
         "problem_code": (1 if problem_response[1] == "first_bit" else 128),
+        "problems": [
+            BMSProblem(
+                PT.CHARGE_OT if problem_response[1] == "first_bit" else PT.PACK_OV,
+                Severity.PROTECT,
+                "Charge overtemperature"
+                if problem_response[1] == "first_bit"
+                else "Pack overvoltage",
+            )
+        ],
     }
 
     await bms.disconnect()
+
+
+@pytest.mark.parametrize(
+    ("bit", "kind", "text"),
+    [
+        (0, PT.CHARGE_OT, "Charge overtemperature"),
+        (1, PT.DISCHARGE_OT, "Discharge overtemperature"),
+        (2, PT.CHARGE_UT, "Charge undertemperature"),
+        (3, PT.DISCHARGE_UT, "Discharge undertemperature"),
+        (4, PT.DISCHARGE_OC, "Discharge overcurrent"),
+        (5, PT.CHARGE_OC, "Charge overcurrent"),
+        (6, PT.PACK_UV, "Pack undervoltage"),
+        (7, PT.PACK_OV, "Pack overvoltage"),
+    ],
+)
+def test_problem_flag_definitions(bit: int, kind: PT, text: str) -> None:
+    """Test each Topband problem flag is decoded with its specified label."""
+
+    assert decode_problems(1 << bit, BMS._PROBLEMS) == [BMSProblem(kind, Severity.PROTECT, text)]
 
 
 async def test_resync(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) -> None:
@@ -514,7 +531,7 @@ async def test_resync(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) -> No
 
     bms = BMS(generate_ble_device(), BMSConfig(keep_alive=False))
 
-    assert await bms.async_update() == {
+    assert await bms.update() == {
         "voltage": 13.356,
         "current": 0.0,
         "battery_level": 95,
@@ -526,9 +543,10 @@ async def test_resync(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) -> No
         "battery_charging": False,
         "cell_count": 4,
         "delta_cell_voltage": 0.005,
-        "cycle_capacity": 2737.446,
+        "cycle_energy": 2737.446,
         "power": 0.0,
         "problem": False,
+        "problems": [],
     }
 
     await bms.disconnect()

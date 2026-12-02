@@ -7,9 +7,9 @@ from uuid import UUID
 from bleak.backends.characteristic import BleakGATTCharacteristic
 import pytest
 
-from aiobmsble import BMSConfig, BMSSample, TempSensor as TS
-from aiobmsble.basebms import crc_modbus
+from aiobmsble import BMSConfig, BMSSample, TempSensor as TS, TSKind
 from aiobmsble.bms.rollsvb_bms import BMS
+from aiobmsble.plugin import crc_modbus
 from tests.bluetooth import generate_ble_device
 from tests.conftest import MockBleakClient
 from tests.test_basebms import BMSBasicTests
@@ -42,9 +42,9 @@ _RESULT: Final[BMSSample] = {
     "current": 0.0,
     "battery_level": 78.1,
     "cycle_charge": 117.1,
-    "cycle_capacity": 3114.86,
+    "cycle_energy": 3114.86,
     "cycles": 2,
-    "temperature": [TS(17.0, TS.T.GENERIC), TS(17.0, TS.T.GENERIC)],
+    "temperature": [TS(17.0, TSKind.GENERIC), TS(17.0, TSKind.GENERIC)],
     "cell_count": 8,
     "delta_cell_voltage": 0.003,
     "power": 0.0,
@@ -81,7 +81,7 @@ _RESULT_CHARGING: Final[BMSSample] = _RESULT | {
     "current": 25.2,
     "battery_level": 78.5,
     "cycle_charge": 117.8,
-    "cycle_capacity": 3192.38,
+    "cycle_energy": 3192.38,
     "delta_cell_voltage": 0.002,
     "power": 682.92,
     "battery_charging": True,
@@ -126,10 +126,10 @@ async def test_update(
 
     bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
 
-    assert await bms.async_update() == _RESULT
+    assert await bms.update() == _RESULT
 
     # query again to check already connected state
-    await bms.async_update()
+    await bms.update()
     assert bms.is_connected is keep_alive_fixture
 
     await bms.disconnect()
@@ -143,27 +143,26 @@ async def test_update_charging(monkeypatch: pytest.MonkeyPatch, patch_bleak_clie
 
     bms = BMS(generate_ble_device())
 
-    assert await bms.async_update() == _RESULT_CHARGING
+    assert await bms.update() == _RESULT_CHARGING
 
     await bms.disconnect()
 
 
-@pytest.fixture(
-    name="wrong_response",
-    params=[
-        (b"invalid_value", "invalid value"),
-        (b"\xd2\x03\x02\x01\xf8\xde\xad", "wrong CRC"),
-        (b"\xd2\x03", "too short"),
-        (b"\xd2\x03\x02\x01\xf8\x00\x3d\x84", "incorrect length"),
+@pytest.mark.parametrize(
+    "wrong_response",
+    [
+        b"invalid_value",
+        b"\xd2\x03\x02\x01\xf8\xde\xad",
+        b"\xd2\x03",
+        b"\xd2\x03\x02\x01\xf8\x00\x3d\x84",
     ],
-    ids=lambda param: param[1],
+    ids=[
+        "invalid value",
+        "wrong CRC",
+        "too short",
+        "incorrect length",
+    ],
 )
-def fix_response(request: pytest.FixtureRequest) -> bytes:
-    """Return faulty response frame."""
-    assert isinstance(request.param[0], bytes)
-    return request.param[0]
-
-
 async def test_invalid_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
@@ -197,7 +196,7 @@ async def test_invalid_response(
 
     result: BMSSample = {}
     with pytest.raises(TimeoutError):
-        result = await bms.async_update()
+        result = await bms.update()
 
     assert not result
 

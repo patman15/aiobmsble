@@ -10,9 +10,9 @@ from bleak.uuids import normalize_uuid_str
 import pytest
 
 from aiobmsble import BMSConfig, BMSInfo, BMSSample, Limit, TempSensor as TS, Threshold
+from aiobmsble._discovery import advertisement_matches
 from aiobmsble.bms.pylontech_bms import BMS
-from aiobmsble.test_data import adv_dict_to_advdata
-from aiobmsble.utils import _advertisement_matches
+from aiobmsble.utils import adv_dict_to_advdata
 from tests.bluetooth import generate_ble_device
 from tests.conftest import MockBleakClient
 from tests.test_basebms import BMSBasicTests
@@ -50,7 +50,7 @@ _RESULT_DEFS: Final[BMSSample] = {
     "battery_health": 99,
     "design_capacity": 100,
     "cycle_charge": 91.0,
-    "cycle_capacity": round(13.24 * 91.0, 3),
+    "cycle_energy": round(13.24 * 91.0, 3),
     "temperature": [TS(15.0)] * 2,
     "cell_voltages": [3.312, 3.311],
     "delta_cell_voltage": 0.001,
@@ -105,9 +105,9 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
     patch_bleak_client(MockPylontechBleakClient)
     bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
 
-    assert await bms.async_update() == _RESULT_DEFS
+    assert await bms.update() == _RESULT_DEFS
 
-    await bms.async_update()
+    await bms.update()
     assert bms.is_connected is keep_alive_fixture
     await bms.disconnect()
 
@@ -157,30 +157,34 @@ async def test_negative_temperature(monkeypatch: pytest.MonkeyPatch, patch_bleak
     )
     patch_bleak_client(MockPylontechBleakClient)
     bms = BMS(generate_ble_device())
-    result: BMSSample = await bms.async_update()
+    result: BMSSample = await bms.update()
     assert result.get("temperature") == [TS(-2.0), TS(-2.0)]
     await bms.disconnect()
 
 
-@pytest.fixture(
-    name="wrong_response",
-    params=[
-        (_RESP_MAIN[:-2] + bytes(2), "wrong_CRC"),
-        (b"\x02\x03\x02\x00\x5b\x00\x00", "bad_ID"),
-        (b"\x01\x83\x02\xc0\xf1", "modbus_exception"),
-        (b"\x01\x03\x02", "too_short"),
-        (b"\x01\x03\x1a\x05\x2c", "incomplete_msg"),
-        (b"\x01\x03\x19" + _RESP_MAIN[3:], "wrong_byte_count"),
-        (b"\x01\x04\x1a" + bytes(28), "wrong_fct_code"),
-        (b"", "empty"),
+@pytest.mark.parametrize(
+    "wrong_response",
+    [
+        _RESP_MAIN[:-2] + bytes(2),
+        b"\x02\x03\x02\x00\x5b\x00\x00",
+        b"\x01\x83\x02\xc0\xf1",
+        b"\x01\x03\x02",
+        b"\x01\x03\x1a\x05\x2c",
+        b"\x01\x03\x19" + _RESP_MAIN[3:],
+        b"\x01\x04\x1a" + bytes(28),
+        b"",
     ],
-    ids=lambda p: p[1],
+    ids=[
+        "wrong_CRC",
+        "bad_ID",
+        "modbus_exception",
+        "too_short",
+        "incomplete_msg",
+        "wrong_byte_count",
+        "wrong_fct_code",
+        "empty",
+    ],
 )
-def fix_wrong_response(request: pytest.FixtureRequest) -> bytes:
-    """Return a faulty response frame."""
-    return bytes(request.param[0])
-
-
 async def test_invalid_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
@@ -197,7 +201,7 @@ async def test_invalid_response(
     patch_bleak_client(MockPylontechBleakClient)
     bms = BMS(generate_ble_device())
     with pytest.raises(TimeoutError):
-        await bms.async_update()
+        await bms.update()
     await bms.disconnect()
 
 
@@ -259,5 +263,5 @@ def test_matcher_covers_rt_variants(
     if has_service_uuid:
         adv_dict["service_uuids"] = [normalize_uuid_str("180f")]
     adv: AdvertisementData = adv_dict_to_advdata(adv_dict)
-    matched: bool = any(_advertisement_matches(m, adv, "") for m in BMS.matcher_dict_list())
+    matched: bool = any(advertisement_matches(m, adv, "") for m in BMS.matcher_dict_list())
     assert matched is should_match

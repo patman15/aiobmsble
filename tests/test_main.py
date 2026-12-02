@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 from collections.abc import Callable
+import logging
 from logging import DEBUG, INFO
 import sys
 from typing import Any, Final, Literal
@@ -16,7 +17,7 @@ import pytest
 from aiobmsble import BMSConfig, BMSSample
 import aiobmsble.__main__ as main_mod
 from aiobmsble.bms.dummy_bms import BMS as DummyBMS
-from aiobmsble.test_data import adv_dict_to_advdata
+from aiobmsble.utils import adv_dict_to_advdata
 
 
 async def mock_discover(
@@ -41,7 +42,7 @@ async def mock_discover(
 @pytest.fixture(name="mock_setup_logging")
 def setup_logging():
     """Unittest mock for setup_logging to check calls to it."""
-    with mock.patch.object(main_mod, "setup_logging") as m:
+    with mock.patch.object(main_mod, "_setup_logging") as m:
         yield m
 
 
@@ -63,12 +64,11 @@ async def test_detect_bms(
     monkeypatch.setattr("aiobmsble.__main__.BleakScanner.discover", mock_discover)
     patch_bleak_client()
     with caplog.at_level(INFO):
-        await main_mod.detect_bms()
-    assert "Found matching BMS type: Dummy Manufacturer dummy model" in caplog.text
+        await main_mod._detect_bms()
+    assert "Found matching BMS: Dummy Manufacturer dummy model" in caplog.text
     assert (
         "BMS data: {'battery_level': 73,\n\t'current': 1.5,\n\t'voltage': 12.0,\n"
-        "\t'battery_charging': True,\n\t'power': 18.0,\n\t'problem': False}\n"
-        in caplog.text
+        "\t'battery_charging': True,\n\t'power': 18.0,\n\t'problem': False}\n" in caplog.text
     )
 
 
@@ -85,7 +85,7 @@ async def test_scan_devices_fail(
     monkeypatch.setattr("aiobmsble.__main__.BleakScanner.discover", mock_discover_fail)
 
     with caplog.at_level(INFO):
-        await main_mod.scan_devices()
+        await main_mod._scan_devices()
     assert "Could not scan for BT devices: No BT adapters." in caplog.text
 
 
@@ -96,16 +96,16 @@ async def test_bms_fail(
 ) -> None:
     """Check that an error message is given if BMS update query fails (TimeoutError)."""
 
-    async def mock_async_update(self) -> BMSSample:
+    async def mock_update(self) -> BMSSample:
         raise TimeoutError
 
     monkeypatch.setattr("aiobmsble.__main__.BleakScanner.discover", mock_discover)
-    monkeypatch.setattr("aiobmsble.bms.dummy_bms.BMS._async_update", mock_async_update)
+    monkeypatch.setattr("aiobmsble.bms.dummy_bms.BMS._update", mock_update)
     patch_bleak_client()
     with caplog.at_level(INFO):
-        await main_mod.detect_bms()
-    assert "Found matching BMS type: Dummy Manufacturer dummy model" in caplog.text
-    assert "Failed to query BMS: TimeoutError" in caplog.text
+        await main_mod._detect_bms()
+    assert "Found matching BMS: Dummy Manufacturer dummy model" in caplog.text
+    assert "Failed to query BMS: BMSTimeoutError" in caplog.text
 
 
 async def test_bms_retry_with_secret(
@@ -115,8 +115,8 @@ async def test_bms_retry_with_secret(
 ) -> None:
     """Verify that a failed query will be retried when a BMS accepts a secret.
 
-    The first call to ``_async_update`` simulates a timeout while no secret is
-    supplied. ``detect_bms`` should catch the error, prompt for a secret via
+    The first call to `_update` simulates a timeout while no secret is
+    supplied. `detect_bms` should catch the error, prompt for a secret via
     :func:`getpass.getpass`, and attempt the query again with the provided
     value.  The second attempt returns a valid sample which is logged.
     """
@@ -124,12 +124,14 @@ async def test_bms_retry_with_secret(
     # prepare BLE scanning and client patching as in other tests
     monkeypatch.setattr("aiobmsble.__main__.BleakScanner.discover", mock_discover)
 
-    DummyBMS.accept_secret = True
+    DummyBMS.ACCEPT_SECRET = True
     orig_init = DummyBMS.__init__
 
-    def init_with_secret(self, ble_device, config: BMSConfig = BMSConfig(True), logger_name: str = "") -> None:
+    def init_with_secret(
+        self, ble_device, config: BMSConfig = BMSConfig(True), logger: logging.Logger | None = None
+    ) -> None:
         # call original initializer and remember the secret
-        orig_init(self, ble_device, config, logger_name)
+        orig_init(self, ble_device, config, logger)
 
     monkeypatch.setattr(DummyBMS, "__init__", init_with_secret)
 
@@ -142,16 +144,16 @@ async def test_bms_retry_with_secret(
             raise TimeoutError
         return {"voltage": 99}
 
-    monkeypatch.setattr(DummyBMS, "_async_update", fake_update)
+    monkeypatch.setattr(DummyBMS, "_update", fake_update)
 
     # patch getpass to avoid interactive prompt
     monkeypatch.setattr("getpass.getpass", lambda prompt="": "secret123")
 
     patch_bleak_client()
     with caplog.at_level(INFO):
-        await main_mod.detect_bms()
+        await main_mod._detect_bms()
 
-    assert "Failed to query BMS: TimeoutError" in caplog.text
+    assert "Failed to query BMS: BMSTimeoutError" in caplog.text
     assert "Querying BMS with secret..." in caplog.text
     assert "BMS data" in caplog.text
     # ensure we attempted without and then with the secret
@@ -169,7 +171,7 @@ def test_main_parses_logfile_and_verbose(
         return {}
 
     monkeypatch.setattr(sys, "argv", ["prog", "-l", "test.log", "-v"])
-    monkeypatch.setattr(main_mod, "scan_devices", patch_scan_devices)
+    monkeypatch.setattr(main_mod, "_scan_devices", patch_scan_devices)
     main_mod.main()
     args = mock_setup_logging.call_args[0][0]
     assert mock_setup_logging.called
@@ -193,9 +195,7 @@ def test_main_parses_json(
         called["identified"] = True
 
     monkeypatch.setattr(sys, "argv", ["prog", "--json", '{"local_name":"dummy"}'])
-    monkeypatch.setattr(
-        main_mod, "identify_bms_from_json", patch_identify_bms_from_json
-    )
+    monkeypatch.setattr(main_mod, "_identify_bms_from_json", patch_identify_bms_from_json)
 
     main_mod.main()
 
@@ -206,7 +206,7 @@ def test_main_parses_json(
 
 async def test_identify_bms_from_json_invalid(caplog: pytest.LogCaptureFixture) -> None:
     """Check that invalid JSON input is handled gracefully."""
-    await main_mod.identify_bms_from_json("not-a-json")
+    await main_mod._identify_bms_from_json("not-a-json")
     assert "Failed to parse JSON" in caplog.text
 
 
@@ -215,12 +215,12 @@ async def test_identify_bms_from_json_no_match(
 ) -> None:
     """Check that no match found is logged when no BMS can be identified."""
 
-    async def fake_bms_identify(adv, addr) -> None:
-        return None
+    async def fake_identify(adv, addr) -> list:
+        return []
 
-    monkeypatch.setattr(main_mod, "bms_identify", fake_bms_identify)
+    monkeypatch.setattr(main_mod, "identify", fake_identify)
 
-    await main_mod.identify_bms_from_json('{"local_name": "dummy"}')
+    await main_mod._identify_bms_from_json('{"local_name": "dummy"}')
     assert "No matching BMS type found" in caplog.text
 
 
@@ -231,18 +231,18 @@ async def test_identify_bms_from_json_match(
 
     class FakeBMSClass:
         @staticmethod
-        def bms_id() -> Literal["SimpleBMS"]:
+        def bms_descr() -> Literal["SimpleBMS"]:
             return "SimpleBMS"
 
-    async def fake_bms_identify(adv, addr) -> type[FakeBMSClass]:
-        return FakeBMSClass
+    async def fake_identify(adv, addr) -> list[type[FakeBMSClass]]:
+        return [FakeBMSClass]
 
-    monkeypatch.setattr(main_mod, "bms_identify", fake_bms_identify)
+    monkeypatch.setattr(main_mod, "identify", fake_identify)
 
-    await main_mod.identify_bms_from_json(
+    await main_mod._identify_bms_from_json(
         '{"name":"dummy","address":"AA:BB:CC:DD:EE:FF", "source":"B8:27:EB:00:00:00"}'
     )
-    assert "Detected BMS type: SimpleBMS" in caplog.text
+    assert "Detected BMS: SimpleBMS" in caplog.text
     assert "not actively connectable" in caplog.text
     assert "Advertisement RSSI -127 dBm" in caplog.text
     assert "Raspberry Pi device" in caplog.text
@@ -255,15 +255,15 @@ async def test_adv_no_issue_logging(
 
     class FakeBMSClass:
         @staticmethod
-        def bms_id() -> Literal["SimpleBMS"]:
+        def bms_descr() -> Literal["SimpleBMS"]:
             return "SimpleBMS"
 
-    async def fake_bms_identify(adv, addr) -> type[FakeBMSClass]:
-        return FakeBMSClass
+    async def fake_identify(adv, addr) -> list[type[FakeBMSClass]]:
+        return [FakeBMSClass]
 
-    monkeypatch.setattr(main_mod, "bms_identify", fake_bms_identify)
+    monkeypatch.setattr(main_mod, "identify", fake_identify)
 
-    await main_mod.identify_bms_from_json(
+    await main_mod._identify_bms_from_json(
         '{"name":"dummy","address":"AA:BB:CC:DD:EE:FF", "rssi": -75, "connectable": true}'
     )
     assert "WARNING" not in caplog.text and "ERROR" not in caplog.text
@@ -273,9 +273,7 @@ async def test_identify_bms_from_json_invalid_advdata(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Check that invalid advertisement data in JSON input is handled gracefully."""
-    await main_mod.identify_bms_from_json(
-        '{"local_name":"dummy","platform_data":["bad"]}'
-    )
+    await main_mod._identify_bms_from_json('{"local_name":"dummy","platform_data":["bad"]}')
     assert "Failed to convert advertisement data" in caplog.text
 
 
@@ -284,7 +282,7 @@ def test_logging_wo_file(mock_logger) -> None:
     """Check default log level."""
     args = argparse.Namespace(verbose=False, logfile=None)
 
-    main_mod.setup_logging(args)
+    main_mod._setup_logging(args)
 
     assert mock_logger.setLevel.call_args[0][0] == INFO
     mock_logger.addHandler.assert_not_called()
@@ -295,7 +293,7 @@ def test_verbose_logging_wo_file(mock_logger) -> None:
     """Check verbose log level."""
     args = argparse.Namespace(verbose=True, logfile=None)
 
-    main_mod.setup_logging(args)
+    main_mod._setup_logging(args)
 
     assert mock_logger.setLevel.call_args[0][0] == DEBUG
     mock_logger.addHandler.assert_not_called()
@@ -310,7 +308,7 @@ def test_logging_with_logfile(mock_logger, mock_file_handler_cls) -> None:
 
     args = argparse.Namespace(verbose=False, logfile="test.log")
 
-    main_mod.setup_logging(args)
+    main_mod._setup_logging(args)
 
     mock_file_handler.setLevel.assert_called_once_with(INFO)
     mock_file_handler.setFormatter.assert_called_once()

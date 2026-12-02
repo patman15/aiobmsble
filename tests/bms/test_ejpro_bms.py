@@ -18,7 +18,7 @@ _RESULT_DEFS: Final[BMSSample] = {
     "battery_level": 60,
     "battery_charging": False,
     "chrg_mosfet": True,
-    "cycle_capacity": 777.915,
+    "cycle_energy": 777.915,
     "cycle_charge": 59.0,
     "cycles": 63,
     "cell_count": 4,
@@ -29,6 +29,7 @@ _RESULT_DEFS: Final[BMSSample] = {
     "temperature": [TS(6.0)],
     "problem": False,
     "problem_code": 0,
+    "problems": [],
     "balancer": 0,
     "heater": False,
     "runtime": 63592,
@@ -46,7 +47,7 @@ class MockEJProBleakClient(MockAGBleakClient):
 
     def _response(
         self, char_specifier: BleakGATTCharacteristic | int | str | UUID, data: Buffer
-    ) -> bytearray:
+    ) -> bytes:
         return super()._response("00008001-0000-1000-8000-57616c6b697a", data)
 
 
@@ -62,6 +63,6 @@ async def test_update(patch_bleak_client) -> None:
     patch_bleak_client(MockEJProBleakClient)
     bms = BMS(generate_ble_device(), BMSConfig())
 
-    assert await bms.async_update() == _RESULT_DEFS
+    assert await bms.update() == _RESULT_DEFS
 
     await bms.disconnect()

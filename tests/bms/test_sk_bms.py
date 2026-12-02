@@ -7,10 +7,9 @@ from uuid import UUID
 from bleak.backends.characteristic import BleakGATTCharacteristic
 import pytest
 
-from aiobmsble import BMSConfig, BMSSample, TempSensor as TS
+from aiobmsble import BMSConfig, BMSSample, TempSensor as TS, TSKind
 from aiobmsble.bms.sk_bms import BMS
-from aiobmsble.test_data import adv_dict_to_advdata
-from aiobmsble.utils import bms_supported
+from aiobmsble.utils import adv_dict_to_advdata
 from tests.bluetooth import generate_ble_device
 from tests.conftest import MockBleakClient
 from tests.test_basebms import BMSBasicTests, verify_device_info
@@ -46,15 +45,15 @@ _RESULT_DEFS: Final[BMSSample] = {
     "cell_count": 4,
     "temp_count": 2,
     "temperature": [
-        TS(21.1, TS.T.CELL),
-        TS(22.0, TS.T.CELL),
-        TS(20.8, TS.T.MOSFET),
-        TS(23.0, TS.T.AMBIENT),
+        TS(21.1, TSKind.CELL),
+        TS(22.0, TSKind.CELL),
+        TS(20.8, TSKind.MOSFET),
+        TS(23.0, TSKind.AMBIENT),
     ],
     "cell_voltages": [3.361, 3.359, 3.361, 3.362],
     "battery_charging": True,
     "delta_cell_voltage": 0.003,
-    "cycle_capacity": 2920.781,
+    "cycle_energy": 2920.781,
     "power": 191.117,
     "problem": False,
 }
@@ -69,7 +68,7 @@ class TestBasicBMS(BMSBasicTests):
 def test_matcher_excludes_topband_48v_models() -> None:
     """Do not match SK 48 V models that use the Topband protocol."""
     advertisement = adv_dict_to_advdata({"local_name": "SK48V100N"})
-    assert not bms_supported(BMS(generate_ble_device()), advertisement, "")
+    assert not BMS.matches(advertisement, "")
 
 
 class MockSKBleakClient(MockBleakClient):
@@ -99,8 +98,8 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
     patch_bleak_client(MockSKBleakClient)
     bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
 
-    assert await bms.async_update() == _RESULT_DEFS
-    await bms.async_update()
+    assert await bms.update() == _RESULT_DEFS
+    await bms.update()
     assert bms.is_connected is keep_alive_fixture
     await bms.disconnect()
 
@@ -140,7 +139,7 @@ async def test_invalid_response(
     bms = BMS(generate_ble_device())
     result: BMSSample = {}
     with pytest.raises(TimeoutError):
-        result = await bms.async_update()
+        result = await bms.update()
 
     assert not result
     await bms.disconnect()

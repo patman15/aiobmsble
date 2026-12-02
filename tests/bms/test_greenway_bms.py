@@ -77,7 +77,7 @@ _RESULT_DEFS: Final[BMSSample] = {
         4.009,
     ],
     "current": 14.971,
-    "cycle_capacity": 2260.859,
+    "cycle_energy": 2260.859,
     "cycle_charge": 28.172,
     "cycles": 16,
     "delta_cell_voltage": 0.009,
@@ -117,7 +117,7 @@ class MockGreenwayBleakClient(MockBleakClient):
         for notify_data in [
             resp_data[i : i + BT_FRAME_SIZE] for i in range(0, len(resp_data), BT_FRAME_SIZE)
         ]:
-            self._notify_callback("MockGreenwayBleakClient", notify_data)
+            self._notify_callback("MockGreenwayBleakClient", bytearray(notify_data))
 
 
 async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
@@ -127,9 +127,9 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
     bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
 
-    assert await bms.async_update() == _RESULT_DEFS
+    assert await bms.update() == _RESULT_DEFS
     # query again to check already connected state
-    await bms.async_update()
+    await bms.update()
     assert bms.is_connected is keep_alive_fixture
 
     await bms.disconnect()
@@ -166,7 +166,7 @@ async def test_device_info_short(monkeypatch: pytest.MonkeyPatch, patch_bleak_cl
 
     bms = BMS(generate_ble_device())
 
-    with pytest.raises(ValueError, match="BMS data incomplete."):
+    with pytest.raises(ValueError, match="BMS data incomplete\\."):
         await bms.device_info()
 
     await bms.disconnect()
@@ -200,7 +200,7 @@ async def test_invalid_response(
     await asyncio.sleep(1e-3)  # wait for notifications to be sent
     result: BMSSample = {}
     with pytest.raises(TimeoutError):
-        result = await bms.async_update()
+        result = await bms.update()
 
     assert not result
     await bms.disconnect()
@@ -217,7 +217,7 @@ async def test_invalid_response(
 async def test_problem_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
-    problem_response: tuple[bytearray, str],
+    problem_response: tuple[bytes, str],
     request: pytest.FixtureRequest,
 ) -> None:
     """Test data update with BMS returning error flags."""
@@ -228,7 +228,7 @@ async def test_problem_response(
 
     bms = BMS(generate_ble_device())
 
-    result: BMSSample = await bms.async_update()
+    result: BMSSample = await bms.update()
     assert result.get("problem", False)  # we expect a problem
     assert result.get("problem_code", 0) == (0x1 if test_id == "first_bit" else 0x80 << 56)
 

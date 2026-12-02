@@ -1,62 +1,84 @@
-"""Package for battery management systems (BMS) via Bluetooth LE (aiobmsble).
-
-Asynchronous Library to Query Battery Management Systems via Bluetooth LE
+"""Asynchronous library to query battery management systems (BMS) via Bluetooth LE.
 
 This library is intended to query data from battery management systems
 that use Bluetooth LE. Stand-alone usage is possible in any Python environment
 (with necessary dependencies installed).
 
+**Warning:** BMS readings are telemetry only. Do not use them to control actions that
+are safety relevant, e.g. prevent battery damage, overheating, or fire.
+
+.. include:: ../docs/quickstart.md
+
+## Modules
+
+- `aiobmsble`: data types returned by a BMS (`BMSSample`, `BMSInfo`, `BMSLimits`, ...)
+  and the connection configuration `BMSConfig`.
+- `aiobmsble.basebms`: `aiobmsble.basebms.BaseBMS`, the interface all BMS classes implement.
+- `aiobmsble.exceptions`: errors raised by BMS operations, also exported here.
+- `aiobmsble.utils`: helpers to find the BMS class for a device (`identify()`,
+  `get_bms()`, `available_bms()`, `load_bms_plugins()`), convert advertisement
+  dictionaries (`adv_dict_to_advdata()`), and summarize problems (`problem_levels()`).
+- `aiobmsble.bms`: the BMS plugin modules, one per supported protocol.
+- `aiobmsble.test_data`: recorded advertisements for integration tests.
+- `aiobmsble.plugin`: types for plugin authors.
+
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
 
-from collections.abc import Callable
+from collections.abc import Mapping
 from contextlib import suppress
 from dataclasses import dataclass
 from enum import IntEnum, StrEnum, auto, unique
 from importlib.metadata import PackageNotFoundError, version
-from typing import Any, Literal, NamedTuple, Self, TypedDict
+from types import MappingProxyType
+from typing import Final, NamedTuple, Self, TypedDict
+
+from aiobmsble.exceptions import (
+    BMSAuthError,
+    BMSCommandRejectedError,
+    BMSConfigError,
+    BMSConnectionError,
+    BMSDataError,
+    BMSError,
+    BMSTimeoutError,
+    BMSUnsupportedError,
+)
+
+__all__: list[str] = [
+    "PROBLEM_DEFAULTS",
+    "BMSAuthError",
+    "BMSCommandRejectedError",
+    "BMSConfig",
+    "BMSConfigError",
+    "BMSConnectionError",
+    "BMSDataError",
+    "BMSError",
+    "BMSInfo",
+    "BMSLimits",
+    "BMSMode",
+    "BMSProblem",
+    "BMSSample",
+    "BMSTimeoutError",
+    "BMSUnsupportedError",
+    "BatterySample",
+    "Limit",
+    "PackSample",
+    "PrbDefault",
+    "PrbType",
+    "Severity",
+    "TSKind",
+    "TempSensor",
+    "Threshold",
+    "__version__",
+]
 
 __version__: str = "0.0.0.dev0"
 with suppress(PackageNotFoundError):
     __version__ = version("aiobmsble")
 
-type CommonValue = Literal[
-    "battery_health",
-    "battery_level",
-    "cell_count",
-    "cell_voltages",
-    "current",
-    "cycle_capacity",
-    "cycle_charge",
-    "cycles",
-    "delta_cell_voltage",
-    "design_capacity",
-    "temp_count",
-    "temperature",
-    "voltage",
-]
 
-type BMSValue = CommonValue | Literal[
-    "battery_charging",
-    "battery_mode",
-    "power",
-    "total_charge",
-    "problem",
-    "runtime",
-    "balancer",
-    "balance_current",
-    "heater_current",
-    "pack_count",
-    "problem_code",
-    "chrg_mosfet",
-    "dischrg_mosfet",
-    "heater",
-]
-
-type BMSpackvalue = CommonValue
-
-
+@unique
 class BMSMode(IntEnum):
     """Enumeration of BMS modes."""
 
@@ -66,51 +88,226 @@ class BMSMode(IntEnum):
     FLOAT = 0x02
 
 
+@unique
+class TSKind(IntEnum):
+    """Enumeration of temperature sensor source types."""
+
+    GENERIC = 0x0
+    CELL = auto()
+    CELL_MAX = auto()
+    CELL_MIN = auto()
+    MOSFET = auto()
+    PCB = auto()
+    HEATER = auto()
+    BALANCER = auto()
+    AMBIENT = auto()
+
+
 @dataclass(frozen=True, slots=True)
 class TempSensor:
-    """Represents a temperature sensor reading from the BMS."""
+    """Represents a temperature sensor reading from the BMS.
 
-    @unique
-    class T(IntEnum):
-        """Enumeration of temperature sensor source types."""
+    Instances compare equal to plain numbers by value, but to other `TempSensor`
+    instances by value and type. Ordering (`<`, `max()`, ...) uses the value only.
+    Conversion (`float()`, `int()`, `round()`) operates on the value and returns
+    plain numbers
 
-        GENERIC = 0x0
-        CELL = auto()
-        CELL_MAX = auto()
-        CELL_MIN = auto()
-        MOSFET = auto()
-        PCB = auto()
-        HEATER = auto()
-        BALANCER = auto()
-        AMBIENT = auto()
+    Note: equality is not transitive. For example, `TempSensor(1, CELL) == 1` and
+    `1 == TempSensor(1, GENERIC)` are both `True`, yet
+    `TempSensor(1, CELL) != TempSensor(1, GENERIC)`. Do not rely on transitivity
+    when comparing mixed sensor types and plain numbers. Hashing uses the value only,
+    so sensors of different types with equal values may share a hash bucket.
+    """
 
     value: float
-    type: T = T.GENERIC
+    kind: TSKind = TSKind.GENERIC
 
     def __eq__(self: Self, other: object) -> bool:
         """Compare against other TempSensor including type or int, float."""
 
         if isinstance(other, TempSensor):
-            return (self.type, self.value) == (other.type, other.value)
-        if isinstance(other, (int, float)):
+            return (self.kind, self.value) == (other.kind, other.value)
+        if isinstance(other, (int, float)) and not isinstance(other, bool):
             return self.value == other
-        return False
+        return NotImplemented
 
     def __float__(self) -> float:
         """Return the temperature value as a float."""
         return float(self.value)
 
+    def __int__(self) -> int:
+        """Return the temperature value truncated to an int."""
+        return int(self.value)
+
+    def __round__(self, ndigits: int | None = None) -> int | float:
+        """Round the temperature value, as `round()` does for numbers."""
+        if ndigits is None:
+            return round(self.value)
+        return round(self.value, ndigits)
+
+    def __format__(self, format_spec: str) -> str:
+        """Format the temperature value, delegating to the underlying number."""
+        return format(self.value, format_spec)
+
+    @staticmethod
+    def _cmp_value(other: object) -> float | None:
+        if isinstance(other, TempSensor):
+            return other.value
+        if isinstance(other, (int, float)) and not isinstance(other, bool):
+            return other
+        return None
+
+    def __lt__(self, other: object) -> bool:
+        """Compare temperature value."""
+        if (val := self._cmp_value(other)) is None:
+            return NotImplemented
+        return self.value < val
+
+    def __le__(self, other: object) -> bool:
+        """Compare temperature value."""
+        if (val := self._cmp_value(other)) is None:
+            return NotImplemented
+        return self.value <= val
+
+    def __gt__(self, other: object) -> bool:
+        """Compare temperature value."""
+        if (val := self._cmp_value(other)) is None:
+            return NotImplemented
+        return self.value > val
+
+    def __ge__(self, other: object) -> bool:
+        """Compare temperature value."""
+        if (val := self._cmp_value(other)) is None:
+            return NotImplemented
+        return self.value >= val
+
     def __hash__(self) -> int:
-        """Hash the TempSensor based on its value and type."""
-        return hash((self.value, self.type))
+        """Hash the TempSensor based on its value (consistent with equality to numbers)."""
+        return hash(self.value)
 
     def __repr__(self) -> str:
         """Return the string representation of the sensor value/type."""
-        return f"{self.__class__.__name__}({self.value!r}, {self.type!r})"
+        return f"{self.__class__.__name__}({self.value!r}, {self.kind!r})"
+
+
+@unique
+class Severity(IntEnum):
+    """Problem severity, ordered so that max() yields the worst level."""
+
+    OK = 0
+    INFO = 1  # operating state notice, no limit violated
+    WARN = 2  # limit approached, BMS still operational
+    PROTECT = 3  # protection tripped, charging and/or discharging inhibited
+    FAULT = 4  # hardware/internal failure
+
+
+@unique
+class PrbType(StrEnum):
+    """Generic problem categories (value = stable key)."""
+
+    CELL_OV = auto()
+    CELL_UV = auto()
+    PACK_OV = auto()
+    PACK_UV = auto()
+    CELL_IMBALANCE = auto()
+    CHARGE_OC = auto()
+    DISCHARGE_OC = auto()
+    SHORT_CIRCUIT = auto()
+    CHARGE_OT = auto()
+    CHARGE_UT = auto()
+    DISCHARGE_OT = auto()
+    DISCHARGE_UT = auto()
+    FET_OT = auto()
+    FET_UT = auto()
+    SYSTEM_OT = auto()
+    SYSTEM_UT = auto()
+    LOW_SOC = auto()
+    FET_LOCKED = auto()
+    FET_FAILURE = auto()
+    AFE_FAILURE = auto()
+    CELL_FAILURE = auto()
+    SENSOR_FAILURE = auto()
+    COMM_FAILURE = auto()
+    FUSE_BLOWN = auto()
+    OTHER = auto()  # vendor specific, requires BMSPrbDef.text
+    UNKNOWN = auto()  # bit set but not described by the plugin
+
+
+class PrbDefault(NamedTuple):
+    """Default severity and human readable description of a problem type."""
+
+    level: Severity
+    text: str
+
+
+PROBLEM_DEFAULTS: Final[Mapping[PrbType, PrbDefault]] = MappingProxyType(
+    {
+        PrbType.CELL_OV: PrbDefault(Severity.PROTECT, "Cell overvoltage"),
+        PrbType.CELL_UV: PrbDefault(Severity.PROTECT, "Cell undervoltage"),
+        PrbType.PACK_OV: PrbDefault(Severity.PROTECT, "Pack overvoltage"),
+        PrbType.PACK_UV: PrbDefault(Severity.PROTECT, "Pack undervoltage"),
+        PrbType.CELL_IMBALANCE: PrbDefault(Severity.WARN, "Cell voltage imbalance"),
+        PrbType.CHARGE_OC: PrbDefault(Severity.PROTECT, "Charge overcurrent"),
+        PrbType.DISCHARGE_OC: PrbDefault(Severity.PROTECT, "Discharge overcurrent"),
+        PrbType.SHORT_CIRCUIT: PrbDefault(Severity.PROTECT, "Short circuit"),
+        PrbType.CHARGE_OT: PrbDefault(Severity.PROTECT, "Charge overtemperature"),
+        PrbType.CHARGE_UT: PrbDefault(Severity.PROTECT, "Charge undertemperature"),
+        PrbType.DISCHARGE_OT: PrbDefault(Severity.PROTECT, "Discharge overtemperature"),
+        PrbType.DISCHARGE_UT: PrbDefault(Severity.PROTECT, "Discharge undertemperature"),
+        PrbType.FET_OT: PrbDefault(Severity.PROTECT, "MOSFET overtemperature"),
+        PrbType.FET_UT: PrbDefault(Severity.PROTECT, "MOSFET undertemperature"),
+        # examples for SYSTEM_*: ambient, PCB, board, battery temperature. NOT: MOSFET temperature
+        PrbType.SYSTEM_OT: PrbDefault(Severity.PROTECT, "System overtemperature"),
+        PrbType.SYSTEM_UT: PrbDefault(Severity.PROTECT, "System undertemperature"),
+        PrbType.LOW_SOC: PrbDefault(Severity.WARN, "Low state of charge"),
+        PrbType.FET_LOCKED: PrbDefault(Severity.INFO, "MOSFET locked"),
+        PrbType.FET_FAILURE: PrbDefault(Severity.FAULT, "MOSFET"),
+        PrbType.AFE_FAILURE: PrbDefault(Severity.FAULT, "Analog front-end"),
+        PrbType.CELL_FAILURE: PrbDefault(Severity.FAULT, "Cell"),
+        PrbType.SENSOR_FAILURE: PrbDefault(Severity.FAULT, "Sensor"),
+        PrbType.COMM_FAILURE: PrbDefault(Severity.FAULT, "Internal communication"),
+        PrbType.FUSE_BLOWN: PrbDefault(Severity.FAULT, "Fuse blown"),
+        PrbType.OTHER: PrbDefault(Severity.WARN, "Other problem"),
+        PrbType.UNKNOWN: PrbDefault(Severity.WARN, "Unknown problem"),
+    }
+)
+"""Default severity and description per problem type (read-only)."""
+
+
+@dataclass(frozen=True, slots=True, init=False)
+class BMSProblem:
+    """Decoded problem reported by the BMS."""
+
+    kind: PrbType
+    """Generic problem category."""
+    level: Severity
+    """Severity of the problem."""
+    text: str
+    """Human readable (vendor specific) description."""
+
+    def __init__(self, kind: PrbType, level: Severity | None = None, text: str = "") -> None:
+        """Create a problem, omitted level and text default to those of the problem kind."""
+        default: Final[PrbDefault] = PROBLEM_DEFAULTS[kind]
+        object.__setattr__(self, "kind", kind)
+        object.__setattr__(self, "level", default.level if level is None else level)
+        object.__setattr__(self, "text", text or default.text)
+
+    def __str__(self) -> str:
+        """Return human readable representation."""
+        return f"{self.text} ({self.level.name.lower()})"
+
+    def __repr__(self) -> str:
+        """Return compact representation for logging."""
+        return f"{self.__class__.__name__}({self.kind.name}, {self.level.name}, {self.text!r})"
 
 
 class BatterySample(TypedDict, total=False):
-    """Common fields for battery samples."""
+    """Common fields for battery samples.
+
+    Units: voltage [V], current [A], charge [Ah], energy [Wh], power [W], temperature [°C],
+    level/health [%]. Current and power are positive while charging.
+    Only fields that the BMS provides (or that can be derived) are present.
+    """
 
     battery_level: float | int  # [%]
     battery_health: float | int  # [%]
@@ -118,8 +315,8 @@ class BatterySample(TypedDict, total=False):
     cell_voltages: list[float]  # [V]
     current: float  # [A] (positive: charging)
     cycles: int  # [#]
-    cycle_charge: int | float  # [Ah]
-    cycle_capacity: int | float  # [Wh]
+    cycle_charge: float | int  # [Ah]
+    cycle_energy: float | int  # [Wh]
     delta_cell_voltage: float  # [V]
     design_capacity: int  # [Ah]
     power: float  # [W] (positive: charging)
@@ -147,9 +344,10 @@ class BMSSample(BatterySample, total=False):
     balancer: bool | int  # False: off, True: active or bit mask, 1: enabled/active
     balance_current: float  # [A]
     heater_current: float  # [A]
-    total_charge: int  # [Ah], overall discharged
+    total_charge: int  # [Ah], charge discharged over lifetime
     pack_count: int  # [#]
-    problem_code: int  # BMS specific code, 0 no problem, max. 64 bit
+    problem_code: int  # BMS specific code, 0 no problem
+    problems: list[BMSProblem]  # decoded problem_code and failed value sanity checks
 
     # BMS switches
     chrg_mosfet: bool  # True: enabled
@@ -160,34 +358,18 @@ class BMSSample(BatterySample, total=False):
     packs: list[PackSample]  # data from battery sub-systems
 
 
-class BMSDp(NamedTuple):
-    """Representation of main BMS data point."""
-
-    key: BMSValue
-    pos: int  # position within the message
-    size: int  # size in bytes
-    signed: bool  # signed value
-    fct: Callable[[int], Any] = lambda x: x  # conversion function (default do nothing)
-    idx: int = -1  # array index containing the message to be parsed
-
-
-class BMSPDp(NamedTuple):
-    """Representation of pack data point."""
-
-    key: BMSpackvalue
-    pos: int  # position within the message
-    size: int  # size in bytes
-    signed: bool  # signed value
-    fct: Callable[[int], Any] = lambda x: x  # conversion function (default do nothing)
-    idx: int = -1  # array index containing the message to be parsed
-
-
 @dataclass(slots=True, frozen=True)
 class BMSConfig:
     """Configuration for the BMS (connection)."""
 
-    keep_alive: bool = True  # keep connection after querying (enhances stability)
-    secret: str = ""  # application level secret for authentication
+    keep_alive: bool = True
+    """Keep the connection open between calls (faster, more stable)."""
+    secret: str = ""
+    """Application level secret/PIN, only used if the BMS class sets `ACCEPT_SECRET`."""
+
+    def __repr__(self) -> str:
+        """Represent the config without exposing the secret value."""
+        return f"BMSConfig(keep_alive={self.keep_alive}, secret_set={self.secret != ''})"
 
 
 class BMSInfo(TypedDict, total=False):
@@ -221,7 +403,8 @@ class Limit(StrEnum):
     CHARGE_UTP = auto()
     DISCHARGE_OTP = auto()
     DISCHARGE_UTP = auto()
-    MOS_OTP = auto()
+    FET_OTP = auto()
+    FET_UTP = auto()
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -233,38 +416,13 @@ class Threshold:
     charger/inverter set points.
     """
 
-    trip: float  # trip point [V, A, °C]
-    release: float | None = None  # recovery point, if reported
-    delay: float | None = None  # [s] trip delay, if reported
+    trip: float
+    """Trip point [V, A, °C]."""
+    release: float | None = None
+    """Recovery point, if reported."""
+    delay: float | None = None
+    """Trip delay [s], if reported."""
 
 
 type BMSLimits = dict[Limit, Threshold]
-"""Thresholds configured in the BMS."""
-
-type ThresholdAttr = Literal["trip", "release", "delay"]
-
-
-@dataclass(frozen=True, slots=True)
-class LimitDp:
-    """Location and conversion of one threshold value in a raw frame."""
-
-    prot: Limit
-    attr: ThresholdAttr
-    pos: int  # byte offset in frame
-    size: int = 2  # size in bytes
-    scale: float = 1.0  # value = raw * scale - offset
-    offset: float = 0.0
-    signed: bool = False
-    invalid: int | None = None  # sentinel raw value meaning "disabled"
-
-
-class MatcherPattern(TypedDict, total=False):
-    """Optional patterns that can match Bleak advertisement data."""
-
-    local_name: str  # name pattern that supports Unix shell-style wildcards
-    manufacturer_data_start: list[int]  # start bytes of manufacturer data
-    manufacturer_id: int  # required manufacturer ID
-    oui: str  # required OUI used in the MAC address (first 3 bytes)
-    service_data_uuid: str  # service data for the service UUID
-    service_uuid: str  # 128-bit UUID that the device must advertise
-    connectable: bool  # True if active connections to the device are required
+"""Thresholds configured in the BMS, returned by `aiobmsble.basebms.BaseBMS.limits()`."""

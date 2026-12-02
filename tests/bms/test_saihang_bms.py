@@ -7,7 +7,7 @@ from uuid import UUID
 from bleak.backends.characteristic import BleakGATTCharacteristic
 import pytest
 
-from aiobmsble import BMSConfig, BMSSample, TempSensor as TS
+from aiobmsble import BMSConfig, BMSSample, TempSensor as TS, TSKind
 from aiobmsble.bms.saihang_bms import BMS
 from tests.bluetooth import generate_ble_device
 from tests.conftest import MockBleakClient
@@ -23,10 +23,10 @@ _RESULT_DEFS: Final[BMSSample] = {
     "cycles": 2,
     "temp_count": 4,
     "temperature": [
-        TS(15.3, TS.T.CELL),
-        TS(15.6, TS.T.CELL),
-        TS(17.2, TS.T.MOSFET),
-        TS(25.0, TS.T.AMBIENT),
+        TS(15.3, TSKind.CELL),
+        TS(15.6, TSKind.CELL),
+        TS(17.2, TSKind.MOSFET),
+        TS(25.0, TSKind.AMBIENT),
     ],
     "cell_voltages": [
         3.497,
@@ -38,7 +38,7 @@ _RESULT_DEFS: Final[BMSSample] = {
         3.405,
         3.384,
     ],
-    "cycle_capacity": 2629.246,
+    "cycle_energy": 2629.246,
     "cycle_charge": 96.38,
     "delta_cell_voltage": 0.129,
     "design_capacity": 100,
@@ -85,7 +85,7 @@ class MockSaihangBleakClient(MockBleakClient):
 
         assert self._notify_callback, "write to characteristics but notification not enabled"
 
-        self._notify_callback("MockRoyPowBleakClient", self._RESP)
+        self._notify_callback("MockRoyPowBleakClient", bytearray(self._RESP))
 
 
 async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
@@ -95,9 +95,9 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
     bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
 
-    assert await bms.async_update() == _RESULT_DEFS
+    assert await bms.update() == _RESULT_DEFS
     # query again to check already connected state
-    await bms.async_update()
+    await bms.update()
     assert bms.is_connected is keep_alive_fixture
 
     await bms.disconnect()
@@ -134,14 +134,14 @@ async def test_invalid_response(
     """Test data up date with BMS returning invalid data."""
 
     patch_bms_timeout()
-    monkeypatch.setattr(MockSaihangBleakClient, "_RESP", bytearray(wrong_response))
+    monkeypatch.setattr(MockSaihangBleakClient, "_RESP", wrong_response)
     patch_bleak_client(MockSaihangBleakClient)
 
     bms = BMS(generate_ble_device())
 
     result: BMSSample = {}
     with pytest.raises(TimeoutError):
-        result = await bms.async_update()
+        result = await bms.update()
 
     assert not result
     await bms.disconnect()

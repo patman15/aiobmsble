@@ -63,19 +63,8 @@ _RESULT_DEFS: Final[BMSSample] = {
     "power": -32.113,
     "battery_charging": False,
     "problem": False,
-    "temperature": [TS(t) for t in (
-        17.1,
-        17.2,
-        17.2,
-        17.3,
-        17.2,
-        17.2,
-        16.6,
-        16.8,
-        16.7,
-        16.6,
-        16.9,
-        16.6)
+    "temperature": [
+        TS(t) for t in (17.1, 17.2, 17.2, 17.3, 17.2, 17.2, 16.6, 16.8, 16.7, 16.6, 16.9, 16.6)
     ],
 }
 
@@ -110,7 +99,7 @@ class MockMyVoltaBleakClient(MockBleakClient):
         while True:
             chunk_size: int = self._chunk_sizes[self._iterator]
             self._notify_callback(
-                "MockMyVoltaBleakClient", self._RESP[self._pos : self._pos + chunk_size]
+                "MockMyVoltaBleakClient", bytearray(self._RESP[self._pos : self._pos + chunk_size])
             )
             if len(self._RESP):
                 self._pos += chunk_size
@@ -122,7 +111,7 @@ class MockMyVoltaBleakClient(MockBleakClient):
     async def start_notify(
         self,
         char_specifier: BleakGATTCharacteristic | int | str | UUID,
-        callback: Callable[[BleakGATTCharacteristic, bytearray], None | Awaitable[None]],
+        callback: Callable[[BleakGATTCharacteristic, bytearray], Awaitable[None] | None],
         **kwargs: Any,
     ) -> None:
         """Mock start_notify."""
@@ -146,9 +135,9 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
     bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
 
-    assert await bms.async_update() == _RESULT_DEFS
+    assert await bms.update() == _RESULT_DEFS
     # query again to check already connected state
-    await bms.async_update()
+    await bms.update()
     assert bms.is_connected is keep_alive_fixture
 
     await bms.disconnect()
@@ -186,12 +175,13 @@ async def test_invalid_response(
     patch_bms_timeout("myvolta_bms")
     monkeypatch.setattr(BMS, "_MSG_SET", frozenset({0x0}))  # only require METRICS
     monkeypatch.setattr(MockMyVoltaBleakClient, "_RESP", wrong_response)
+    monkeypatch.setattr(MockMyVoltaBleakClient, "_chunk_sizes", bytes([len(wrong_response) or 1]))
     patch_bleak_client(MockMyVoltaBleakClient)
 
     bms = BMS(generate_ble_device())
     result: BMSSample = {}
     with pytest.raises(TimeoutError):
-        result = await bms.async_update()
+        result = await bms.update()
 
     assert not result
     await bms.disconnect()

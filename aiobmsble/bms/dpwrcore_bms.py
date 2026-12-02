@@ -6,15 +6,19 @@ License: Apache-2.0, http://www.apache.org/licenses/
 
 from enum import IntEnum
 from functools import lru_cache
+import logging
 from string import hexdigits
 from typing import Final
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
+from bleak.exc import BleakError
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSConfig, BMSDp, BMSInfo, BMSSample, MatcherPattern, TempSensor
+from aiobmsble import BMSConfig, BMSInfo, BMSSample, TempSensor
 from aiobmsble.basebms import BaseBMS
+from aiobmsble.exceptions import BMSDataError, BMSError
+from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern
 
 
 class Cmd(IntEnum):
@@ -37,7 +41,7 @@ class BMS(BaseBMS):
     _PAGE_LEN: Final[int] = 20
     _MIN_LEN: Final[int] = 8  # header, command, CRC, CR/LF
     _MAX_CELLS: Final[int] = 32
-    _FIELDS: Final[tuple[BMSDp, ...]] = (
+    _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp("voltage", 6, 2, False, lambda x: x / 10, Cmd.LEGINFO1),
         BMSDp("current", 8, 2, True, lambda x: x / 10, Cmd.LEGINFO1),
         BMSDp("battery_level", 14, 1, False, idx=Cmd.LEGINFO1),
@@ -50,9 +54,7 @@ class BMS(BaseBMS):
             lambda x: [TempSensor(round(x / 10 - 273.15, 3))],
             Cmd.LEGINFO2,
         ),
-        BMSDp(
-            "cell_count", 6, 1, False, lambda x: min(x, BMS._MAX_CELLS), Cmd.CELLVOLT
-        ),
+        BMSDp("cell_count", 6, 1, False, lambda x: min(x, BMS._MAX_CELLS), Cmd.CELLVOLT),
         BMSDp("cycles", 8, 2, False, idx=Cmd.LEGINFO2),
         BMSDp("problem_code", 15, 1, False, lambda x: x & 0xFF, Cmd.LEGINFO1),
     )
@@ -62,16 +64,16 @@ class BMS(BaseBMS):
         self,
         ble_device: BLEDevice,
         config: BMSConfig | None = None,
-        logger_name: str = "",
+        logger: logging.Logger | None = None,
     ) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config, logger_name)
+        super().__init__(ble_device, config, logger)
         assert self._ble_device.name is not None  # required for unlock
         self._msg: dict[int, bytes] = {}
 
     @staticmethod
     def matcher_dict_list() -> list[MatcherPattern]:
-        """Provide BluetoothMatcher definition."""
+        """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return [
             {
                 "local_name": pattern,
@@ -82,22 +84,43 @@ class BMS(BaseBMS):
 
     @staticmethod
     def uuid_services() -> tuple[str, ...]:
-        """Return list of 128-bit UUIDs of services required by BMS."""
+        """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("fff0"),)
 
     @staticmethod
     def uuid_rx() -> str:
-        """Return 16-bit UUID of characteristic that provides notification/read property."""
+        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "fff4"
 
     @staticmethod
     def uuid_tx() -> str:
-        """Return 16-bit UUID of characteristic that provides write property."""
+        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "fff3"
 
-    async def _notification_handler(
-        self, _sender: BleakGATTCharacteristic, data: bytearray
+    async def _init_connection(
+        self, char_notify: BleakGATTCharacteristic | int | str | None = None
     ) -> None:
+        """Connect to the BMS and setup notification if not connected."""
+        await super()._init_connection()
+
+        # unlock BMS if not TBA version
+        if self.name.startswith("TBA-"):
+            return
+
+        if not all(c in hexdigits for c in self.name[-4:]):
+            self._log.debug("unable to unlock BMS")
+            return
+
+        pwd = int(self.name[-4:], 16)
+        await self._await_msg(
+            BMS._cmd(
+                Cmd.UNLOCK,
+                bytes([(pwd >> 8) & 0xFF, pwd & 0xFF]),
+            ),
+            await_notify=False,
+        )
+
+    async def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         self._log.debug("RX BLE data: %s", data)
 
         if len(data) != BMS._PAGE_LEN:
@@ -117,8 +140,10 @@ class BMS(BaseBMS):
 
         self._log.debug("(%s): %s", "start" if page == 1 else "cnt.", data)
 
-        # acknowledge received frame
-        await self._await_msg(bytes([data[0] | 0x80]) + data[1:], wait_for_notify=False)
+        try:
+            await self._await_msg(bytes([data[0] | 0x80]) + data[1:], await_notify=False)
+        except (BMSError, BleakError) as exc:
+            self._log.debug("acknowledge frame send failed (%s)", type(exc).__name__)
 
         if page == data[1] & 0xF:  # check if last page
             if len(self._frame) < BMS._MIN_LEN or not self._check_integrity(
@@ -141,50 +166,24 @@ class BMS(BaseBMS):
         frame: bytearray = bytearray([cmd.value, 0x00, 0x00]) + data
         checksum: Final[int] = BMS._crc(frame)
         frame = (
-            bytearray(b"\x3a\x03\x05")
-            + frame
-            + checksum.to_bytes(2, byteorder="big")
-            + b"\x0d\x0a"
+            bytearray(b"\x3a\x03\x05") + frame + checksum.to_bytes(2, byteorder="big") + b"\x0d\x0a"
         )
         frame = bytearray([len(frame) + 2, 0x11]) + frame
         frame.extend(bytes(BMS._PAGE_LEN - len(frame)))
 
         return bytes(frame)
 
-    async def _init_connection(
-        self, char_notify: BleakGATTCharacteristic | int | str | None = None
-    ) -> None:
-        """Connect to the BMS and setup notification if not connected."""
-        await super()._init_connection()
-
-        # unlock BMS if not TBA version
-        if self.name.startswith("TBA-"):
-            return
-
-        if not all(c in hexdigits for c in self.name[-4:]):
-            self._log.debug("unable to unlock BMS")
-            return
-
-        pwd = int(self.name[-4:], 16)
-        await self._await_msg(
-            BMS._cmd(
-                Cmd.UNLOCK,
-                bytes([(pwd >> 8) & 0xFF, pwd & 0xFF]),
-            ),
-            wait_for_notify=False,
-        )
-
-    async def _async_update(self) -> BMSSample:
+    async def _update(self) -> BMSSample:
         """Update battery status information."""
         for request in BMS._CMDS:
             await self._await_msg(self._cmd(request, b""))
 
         if not BMS._CMDS.issubset(set(self._msg.keys())):
             self._log.debug("incomplete data set %s", self._msg.keys())
-            raise ValueError("BMS data incomplete.")
+            raise BMSDataError
 
         result: BMSSample = BMS._decode_data(BMS._FIELDS, self._msg)
-        result["cell_voltages"] = BMS._cell_voltages(
+        result["cell_voltages"] = BMS._decode_cells(
             self._msg[Cmd.CELLVOLT],
             cells=result.get("cell_count", 0),
             start=7,

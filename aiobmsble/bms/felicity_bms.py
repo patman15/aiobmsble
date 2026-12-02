@@ -6,14 +6,17 @@ License: Apache-2.0, http://www.apache.org/licenses/
 
 from collections.abc import Callable
 from json import JSONDecodeError, loads
+import logging
 from typing import Any, Final, Literal
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSConfig, BMSInfo, BMSSample, MatcherPattern, TempSensor
+from aiobmsble import BMSConfig, BMSInfo, BMSSample, TempSensor
 from aiobmsble.basebms import BaseBMS
+from aiobmsble.exceptions import BMSDataError
+from aiobmsble.plugin import MatcherPattern
 
 
 class BMS(BaseBMS):
@@ -46,30 +49,30 @@ class BMS(BaseBMS):
         self,
         ble_device: BLEDevice,
         config: BMSConfig | None = None,
-        logger_name: str = "",
+        logger: logging.Logger | None = None,
     ) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config, logger_name)
+        super().__init__(ble_device, config, logger)
         self._msg: dict[str, Any] = {}
 
     @staticmethod
     def matcher_dict_list() -> list[MatcherPattern]:
-        """Provide BluetoothMatcher definition."""
+        """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return [{"local_name": pattern, "connectable": True} for pattern in ("F07*", "F10*")]
 
     @staticmethod
     def uuid_services() -> tuple[str, ...]:
-        """Return list of 128-bit UUIDs of services required by BMS."""
+        """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("6e6f736a-4643-4d44-8fa9-0fafd005e455"),)
 
     @staticmethod
     def uuid_rx() -> str:
-        """Return 128-bit UUID of characteristic that provides notification/read property."""
+        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "49535458-8341-43f4-a9d4-ec0e34729bb3"
 
     @staticmethod
     def uuid_tx() -> str:
-        """Return 128-bit UUID of characteristic that provides write property."""
+        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "49535258-184d-4bd9-bc61-20c647249616"
 
     async def _fetch_device_info(self) -> BMSInfo:
@@ -82,7 +85,7 @@ class BMS(BaseBMS):
             "serial_number": str(self._msg.get("DevSN", "")),
         }
 
-    def _notification_handler(self, _sender: BleakGATTCharacteristic, data: bytearray) -> None:
+    def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
 
         if data.startswith(BMS._HEAD):
@@ -118,7 +121,7 @@ class BMS(BaseBMS):
     def _int(value: str) -> int:
         """Convert a JSON value to an integer within the 32 bit range."""
         if abs(result := int(value)) > BMS._MAX_VAL:
-            raise ValueError(f"value out of range: {result}")
+            raise BMSDataError(f"value out of range: {result}")
         return result
 
     @staticmethod
@@ -139,12 +142,12 @@ class BMS(BaseBMS):
     def _conv_temp(data: dict[str, object]) -> list[TempSensor]:
         temp_list = data.get("BtemList")
         if not isinstance(temp_list, list) or not temp_list:
-            raise ValueError("invalid temperature data")
+            raise BMSDataError("invalid temperature data")
         return [
             TempSensor(temp / 10) for value in temp_list[0] if (temp := BMS._int(value)) != 0x7FFF
         ]
 
-    async def _async_update(self) -> BMSSample:
+    async def _update(self) -> BMSSample:
         """Update battery status information."""
 
         await self._await_msg(BMS._CMD_PRE + BMS._CMD_RT)
@@ -160,4 +163,4 @@ class BMS(BaseBMS):
                 }
             )
         except (IndexError, OverflowError, TypeError, ValueError) as exc:
-            raise ValueError("BMS data incomplete.") from exc
+            raise BMSDataError from exc

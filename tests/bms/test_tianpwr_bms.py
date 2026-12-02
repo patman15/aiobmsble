@@ -8,50 +8,59 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 import pytest
 
-from aiobmsble import BMSConfig, BMSSample, TempSensor as TS
+from aiobmsble import (
+    BMSConfig,
+    BMSProblem,
+    BMSSample,
+    PrbType as PT,
+    Severity as SV,
+    TempSensor as TS,
+    TSKind,
+)
 from aiobmsble.bms.tianpwr_bms import BMS
 from tests.bluetooth import generate_ble_device
 from tests.conftest import MockBleakClient
 from tests.test_basebms import BMSBasicTests
 
 _RESULT_DEFS: Final[BMSSample] = {
-        "temp_count": 4,
-        "voltage": 54.74,
-        "current": 0.0,
-        "battery_level": 60,
-        "battery_health": 100,
-        "cycle_charge": 138.96,
-        "cycles": 0,
-        "cycle_capacity": 7606.67,
-        "power": 0.0,
-        "design_capacity": 230,
-        "battery_charging": False,
-        "cell_count": 16,
-        "cell_voltages": [
-            3.415,
-            3.419,
-            3.419,
-            3.422,
-            3.421,
-            3.422,
-            3.425,
-            3.424,
-            3.421,
-            3.425,
-            3.421,
-            3.421,
-            3.422,
-            3.42,
-            3.422,
-            3.429,
-        ],
-        "temperature": [TS(23.0)] * 4 + [TS(23.0, TS.T.AMBIENT), TS(25.0, TS.T.MOSFET)],
-        "delta_cell_voltage": 0.014,
-        "balancer": False,
-        "chrg_mosfet": True,
-        "dischrg_mosfet": True,
-        "problem": False,
-        "problem_code": 0,
+    "temp_count": 4,
+    "voltage": 54.74,
+    "current": 0.0,
+    "battery_level": 60,
+    "battery_health": 100,
+    "cycle_charge": 138.96,
+    "cycles": 0,
+    "cycle_energy": 7606.67,
+    "power": 0.0,
+    "design_capacity": 230,
+    "battery_charging": False,
+    "cell_count": 16,
+    "cell_voltages": [
+        3.415,
+        3.419,
+        3.419,
+        3.422,
+        3.421,
+        3.422,
+        3.425,
+        3.424,
+        3.421,
+        3.425,
+        3.421,
+        3.421,
+        3.422,
+        3.42,
+        3.422,
+        3.429,
+    ],
+    "temperature": [TS(23.0)] * 4 + [TS(23.0, TSKind.AMBIENT), TS(25.0, TSKind.MOSFET)],
+    "delta_cell_voltage": 0.014,
+    "balancer": False,
+    "chrg_mosfet": True,
+    "dischrg_mosfet": True,
+    "problem": False,
+    "problem_code": 0,
+    "problems": [],
 }
 
 
@@ -130,10 +139,10 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
     bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
 
-    assert await bms.async_update() == _RESULT_DEFS
+    assert await bms.update() == _RESULT_DEFS
 
     # query again to check already connected state
-    await bms.async_update()
+    await bms.update()
     assert bms.is_connected is keep_alive_fixture
 
     await bms.disconnect()
@@ -143,29 +152,29 @@ async def test_device_info(patch_bleak_client) -> None:
     """Test that the BMS returns initialized dynamic device information."""
     patch_bleak_client(MockTianPwrBleakClient)
     bms = BMS(generate_ble_device())
-    assert await bms.device_info() == {
+    assert await bms.device_info() == MockBleakClient.default_info | {
         "hw_version": "TP-LT55",
         "sw_version": "0.1.10",
     }
 
 
-@pytest.fixture(
-    name="wrong_response",
-    params=[
-        (b"\x51\x14\x83" + bytes(16) + b"\xaa", "wrong_SOF"),
-        (b"\x55\x14\x83" + bytes(16) + b"\xa1", "wrong_EOF"),
-        (b"\x55\x14\x83" + bytes(17) + b"\xaa", "wrong_length_max"),
-        (b"\x55\x14\x83" + bytes(15) + b"\xaa", "wrong_length_min"),
-        (b"", "empty_frame"),
+@pytest.mark.parametrize(
+    "wrong_response",
+    [
+        b"\x51\x14\x83" + bytes(16) + b"\xaa",
+        b"\x55\x14\x83" + bytes(16) + b"\xa1",
+        b"\x55\x14\x83" + bytes(17) + b"\xaa",
+        b"\x55\x14\x83" + bytes(15) + b"\xaa",
+        b"",
     ],
-    ids=lambda param: param[1],
+    ids=[
+        "wrong_SOF",
+        "wrong_EOF",
+        "wrong_length_max",
+        "wrong_length_min",
+        "empty_frame",
+    ],
 )
-def fix_response(request: pytest.FixtureRequest) -> bytes:
-    """Return faulty response frame."""
-    assert isinstance(request.param, tuple) and isinstance(request.param[0], bytes)
-    return request.param[0]
-
-
 async def test_invalid_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
@@ -188,7 +197,7 @@ async def test_invalid_response(
 
     result: BMSSample = {}
     with pytest.raises(TimeoutError):
-        result = await bms.async_update()
+        result = await bms.update()
 
     assert not result
     await bms.disconnect()
@@ -215,22 +224,39 @@ async def test_missing_message(
 
     bms = BMS(generate_ble_device())
 
-    with pytest.raises(ValueError, match="BMS data incomplete."):
-        await bms.async_update()
+    with pytest.raises(ValueError, match="BMS data incomplete\\."):
+        await bms.update()
 
 
 @pytest.mark.parametrize(
-    ("problem_response", "expected"),
+    ("problem_response", "expected", "problems"),
     [
-        (b"\x00\x00\x00\x00\x00\x00\x00\x01", 0x1),
-        (b"\x80\x00\x00\x00\x00\x00\x00\x00", 0x0),
-        (b"\x40\x00\x00\x00\x00\x00\x00\x00", 0x4000000000000000),
-        (b"\x00\x00\x00\x03\x00\x00\x00\x00", 0x0),
+        (
+            b"\x00\x00\x00\x00\x00\x00\x00\x01",
+            0x1,
+            [BMSProblem(PT.CELL_IMBALANCE, SV.WARN, "Cell voltage imbalance")],
+        ),
+        (b"\x80\x00\x00\x00\x00\x00\x00\x00", 0x0, []),
+        (
+            b"\x40\x00\x00\x00\x00\x00\x00\x00",
+            0x4000000000000000,
+            [BMSProblem(PT.UNKNOWN, SV.WARN, "Unknown problem bit 62")],
+        ),
+        (b"\x00\x00\x00\x03\x00\x00\x00\x00", 0x0, []),
+        (
+            b"\x00\x00\x00\x04\x00\x00\x00\x00",
+            0x400000000,
+            [BMSProblem(PT.CHARGE_OC, SV.PROTECT, "Charge overcurrent")],
+        ),
     ],
-    ids=["first_bit", "sleep_bit", "last_bit", "mosfet_bits"],
+    ids=["first_bit", "sleep_bit", "last_bit", "fet_bits", "charge_ocp"],
 )
 async def test_problem_response(
-    monkeypatch: pytest.MonkeyPatch, patch_bleak_client, problem_response: bytes, expected: int
+    monkeypatch: pytest.MonkeyPatch,
+    patch_bleak_client,
+    problem_response: bytes,
+    expected: int,
+    problems: list[BMSProblem],
 ) -> None:
     """Test data update with BMS returning error flags."""
 
@@ -245,7 +271,11 @@ async def test_problem_response(
 
     bms = BMS(generate_ble_device())
 
-    result: BMSSample = await bms.async_update()
-    assert result == _RESULT_DEFS | {"problem": bool(expected), "problem_code": expected}
+    result: BMSSample = await bms.update()
+    assert result == _RESULT_DEFS | {
+        "problem": bool(expected),
+        "problem_code": expected,
+        "problems": problems,
+    }
 
     await bms.disconnect()

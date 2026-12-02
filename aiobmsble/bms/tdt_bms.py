@@ -5,6 +5,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 from functools import lru_cache
+import logging
 from typing import Final
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
@@ -12,8 +13,10 @@ from bleak.backends.device import BLEDevice
 from bleak.exc import BleakCharacteristicNotFoundError
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSConfig, BMSDp, BMSInfo, BMSSample, MatcherPattern, TempSensor
-from aiobmsble.basebms import BaseBMS, b2str, crc_modbus
+from aiobmsble import BMSConfig, BMSInfo, BMSSample, TSKind
+from aiobmsble.basebms import BaseBMS
+from aiobmsble.exceptions import BMSDataError, BMSTimeoutError
+from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, b2str, crc_modbus
 
 
 class BMS(BaseBMS):
@@ -28,7 +31,7 @@ class BMS(BaseBMS):
     _RSP_VER: Final[frozenset[int]] = frozenset({0x00, 0x04})
     _CELL_POS: Final[int] = 0x8
     _INFO_LEN: Final[int] = 10  # minimal frame length
-    _FIELDS: Final[tuple[BMSDp, ...]] = (
+    _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp("voltage", 2, 2, False, lambda x: x / 100, 0x8C),
         BMSDp(
             "current",
@@ -44,7 +47,7 @@ class BMS(BaseBMS):
         BMSDp("design_capacity", 10, 2, False, lambda x: x // 10, 0x8C),
         BMSDp("battery_health", 14, 2, False, idx=0x8C),
     )  # problem code, switches are not included in the list, but extra
-    _FIELDS_v1: Final[tuple[BMSDp, ...]] = (
+    _FIELDS_v1: Final[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp(
             "current",
             0,
@@ -63,20 +66,20 @@ class BMS(BaseBMS):
         self,
         ble_device: BLEDevice,
         config: BMSConfig | None = None,
-        logger_name: str = "",
+        logger: logging.Logger | None = None,
     ) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config, logger_name)
+        super().__init__(ble_device, config, logger)
         self._msg: dict[int, bytes] = {}
         self._cmd_heads: set[int] = BMS._CMD_HEADS
         self._valid_reply: int = 0  # expected reply type
         self._exp_len: int = 0
-        self._fields: tuple[BMSDp, ...] = BMS._FIELDS
+        self._fields: tuple[BMSDp[BMSValue], ...] = BMS._FIELDS
         self._crc_fix: bool | None = None  # disable CRC for 0x8D messages (BMS bug!)
 
     @staticmethod
     def matcher_dict_list() -> list[MatcherPattern]:
-        """Provide BluetoothMatcher definition."""
+        """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return (
             [
                 MatcherPattern(
@@ -99,17 +102,17 @@ class BMS(BaseBMS):
 
     @staticmethod
     def uuid_services() -> tuple[str, ...]:
-        """Return list of 128-bit UUIDs of services required by BMS."""
+        """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("fff0"),)
 
     @staticmethod
     def uuid_rx() -> str:
-        """Return 16-bit UUID of characteristic that provides notification/read property."""
+        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "fff1"
 
     @staticmethod
     def uuid_tx() -> str:
-        """Return 16-bit UUID of characteristic that provides write property."""
+        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "fff2"
 
     async def _fetch_device_info(self) -> BMSInfo:
@@ -133,16 +136,18 @@ class BMS(BaseBMS):
         }
 
     @staticmethod
-    def _merge_fields(base: tuple[BMSDp, ...], overrides: tuple[BMSDp, ...]) -> tuple[BMSDp, ...]:
+    def _merge_fields(
+        base: tuple[BMSDp[BMSValue], ...], overrides: tuple[BMSDp[BMSValue], ...]
+    ) -> tuple[BMSDp[BMSValue], ...]:
         """Merge overrides into base fields, matching by name."""
-        override_map: dict[str, BMSDp] = {f.key: f for f in overrides}
+        override_map: dict[str, BMSDp[BMSValue]] = {f.key: f for f in overrides}
         return tuple(override_map.get(f.key, f) for f in base)
 
     async def _init_connection(
         self, char_notify: BleakGATTCharacteristic | int | str | None = None
     ) -> None:
         try:
-            await self._await_msg(data=b"HiLink", char=BMS._UUID_CFG, wait_for_notify=False)
+            await self._await_msg(data=b"HiLink", char=BMS._UUID_CFG, await_notify=False)
             if (ret := int.from_bytes(await self._client.read_gatt_char(BMS._UUID_CFG))) != 0x1:
                 self._log.debug("error unlocking BMS: %X", ret)
         except BleakCharacteristicNotFoundError:
@@ -153,7 +158,7 @@ class BMS(BaseBMS):
         if _bms_info.get("sw_version", "")[:-1].endswith("1."):
             self._fields = self._merge_fields(BMS._FIELDS, BMS._FIELDS_v1)
 
-    def _notification_handler(self, _sender: BleakGATTCharacteristic, data: bytearray) -> None:
+    def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
 
         if (
@@ -214,7 +219,7 @@ class BMS(BaseBMS):
 
         return bytes(frame)
 
-    async def _async_update(self) -> BMSSample:
+    async def _update(self) -> BMSSample:
         """Update battery status information."""
 
         for head in self._cmd_heads:
@@ -229,7 +234,7 @@ class BMS(BaseBMS):
             except TimeoutError:
                 ...  # try next command head
         else:
-            raise TimeoutError
+            raise BMSTimeoutError
 
         result: BMSSample = {
             "cell_count": int.from_bytes(
@@ -238,26 +243,26 @@ class BMS(BaseBMS):
         }
         temp_pos: Final[int] = BMS._CELL_POS + result["cell_count"] * 2 + 1
         if len(self._msg[0x8C]) <= temp_pos:
-            raise ValueError("BMS data incomplete.")
+            raise BMSDataError
         result["temp_count"] = self._msg[0x8C][temp_pos]
 
-        result["cell_voltages"] = BMS._cell_voltages(
+        result["cell_voltages"] = BMS._decode_cells(
             self._msg[0x8C],
             cells=result.get("cell_count", 0),
             start=BMS._CELL_POS + 1,
         )
-        result["temperature"] = BMS._temperature(
+        result["temperature"] = BMS._decode_temp(
             self._msg[0x8C],
             values=result["temp_count"],
             start=BMS._CELL_POS + result.get("cell_count", 0) * 2 + 2,
             signed=False,
             offset=2730,
             divider=10,
-            types=(TempSensor.T.AMBIENT, TempSensor.T.MOSFET) + (TempSensor.T.CELL,) * 4,
+            types=(TSKind.AMBIENT, TSKind.MOSFET) + (TSKind.CELL,) * 4,
         )
         idx: Final[int] = result.get("cell_count", 0) + result.get("temp_count", 0)
         if len(self._msg[0x8D]) <= BMS._CELL_POS + idx + 8:
-            raise ValueError("BMS data incomplete.")
+            raise BMSDataError
 
         result |= BMS._decode_data(self._fields, self._msg, start=BMS._CELL_POS + idx * 2 + 2)
         result["problem_code"] = int.from_bytes(

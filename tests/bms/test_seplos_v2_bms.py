@@ -1,6 +1,6 @@
 """Test the Seplos v2 implementation."""
 
-from collections.abc import Buffer
+from collections.abc import Awaitable, Buffer, Callable
 from typing import Final
 from uuid import UUID
 
@@ -8,9 +8,19 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 import pytest
 
-from aiobmsble import BMSConfig, BMSSample, Limit, TempSensor as TS, Threshold
-from aiobmsble.basebms import crc_xmodem
+from aiobmsble import (
+    BMSConfig,
+    BMSProblem,
+    BMSSample,
+    Limit,
+    PrbType,
+    Severity,
+    TempSensor as TS,
+    Threshold,
+    TSKind,
+)
 from aiobmsble.bms.seplos_v2_bms import BMS
+from aiobmsble.plugin import crc_xmodem, decode_problems
 from tests.bluetooth import generate_ble_device
 from tests.conftest import MockBleakClient
 from tests.test_basebms import BMSBasicTests
@@ -27,7 +37,7 @@ _RESULT_DEFS: Final[BMSSample] = {
     "cycle_charge": 298.53,
     "cycles": 214,
     "design_capacity": 304,
-    "cycle_capacity": 16248.988,
+    "cycle_energy": 16248.988,
     "power": 642.274,
     "battery_charging": True,
     "cell_voltages": [
@@ -48,8 +58,8 @@ _RESULT_DEFS: Final[BMSSample] = {
         3.4,
         3.399,
     ],
-    "temperature": [TS(v, TS.T.CELL) for v in (23.2, 23.1, 22.9, 23.4)]
-    + [TS(29.3, TS.T.AMBIENT), TS(24.5, TS.T.MOSFET)],
+    "temperature": [TS(v, TSKind.CELL) for v in (23.2, 23.1, 22.9, 23.4)]
+    + [TS(29.3, TSKind.AMBIENT), TS(24.5, TSKind.MOSFET)],
     "delta_cell_voltage": 0.022,
     "pack_count": 1,
     "balancer": 2,
@@ -58,6 +68,7 @@ _RESULT_DEFS: Final[BMSSample] = {
     "heater": False,
     "problem": False,
     "problem_code": 0,
+    "problems": [],
 }
 
 
@@ -113,19 +124,19 @@ class MockSeplosv2BleakClient(MockBleakClient):
 
     def _response(
         self, char_specifier: BleakGATTCharacteristic | int | str | UUID, data: Buffer
-    ) -> bytearray:
+    ) -> bytes:
         if (
             isinstance(char_specifier, str)
             and normalize_uuid_str(char_specifier) == normalize_uuid_str("ff02")
-            and bytearray(data)[0] == self.HEAD_CMD
+            and bytes(data)[0] == self.HEAD_CMD
         ):
             if (
                 bytes([self.HEAD_CMD, self.PROTOCOL]) == bytes(data)[0:2]
                 and bytes(data)[-1] == self.TAIL_CMD
             ):
-                return bytearray(self.RESP.get(bytes(data)[2:-1], b""))
+                return self.RESP.get(bytes(data)[2:-1], b"")
 
-        return bytearray()
+        return b""
 
     async def write_gatt_char(
         self,
@@ -137,11 +148,11 @@ class MockSeplosv2BleakClient(MockBleakClient):
 
         assert self._notify_callback, "write to characteristics but notification not enabled"
 
-        resp: bytearray = self._response(char_specifier, data)
+        resp: bytes = self._response(char_specifier, data)
         for notify_data in [
             resp[i : i + BT_FRAME_SIZE] for i in range(0, len(resp), BT_FRAME_SIZE)
         ]:
-            self._notify_callback("MockSeplosv2BleakClient", notify_data)
+            self._notify_callback("MockSeplosv2BleakClient", bytearray(notify_data))
 
 
 async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
@@ -151,10 +162,10 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
     bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
 
-    assert await bms.async_update() == _RESULT_DEFS
+    assert await bms.update() == _RESULT_DEFS
 
     # query again to check already connected state
-    await bms.async_update()
+    await bms.update()
     assert bms.is_connected is keep_alive_fixture
 
     await bms.disconnect()
@@ -164,13 +175,16 @@ async def test_device_info(patch_bleak_client) -> None:
     """Test that the BMS returns initialized dynamic device information."""
     patch_bleak_client(MockSeplosv2BleakClient)
     bms = BMS(generate_ble_device())
-    assert await bms.device_info() == {"sw_version": "16.6", "model": "B1101-SP76"}
+    assert await bms.device_info() == MockBleakClient.default_info | {
+        "sw_version": "16.6",
+        "model": "B1101-SP76",
+    }
 
 
 async def test_limits(patch_bleak_client) -> None:
     """Test that the BMS returns the protection thresholds from the 0x47 frame."""
     patch_bleak_client(MockSeplosv2BleakClient)
-    bms = BMS(generate_ble_device())
+    bms = BMS(generate_ble_device(), BMSConfig(keep_alive=False))
     assert await bms.limits() == {
         Limit.CELL_OVP: Threshold(trip=3.65, release=3.4),
         Limit.CELL_UVP: Threshold(trip=2.7, release=3.1),
@@ -182,7 +196,7 @@ async def test_limits(patch_bleak_client) -> None:
         Limit.CHARGE_UTP: Threshold(trip=-10.0, release=0.0),
         Limit.DISCHARGE_OTP: Threshold(trip=55.0, release=50.0),
         Limit.DISCHARGE_UTP: Threshold(trip=-15.0, release=0.0),
-        Limit.MOS_OTP: Threshold(trip=100.0, release=85.0),
+        Limit.FET_OTP: Threshold(trip=100.0, release=85.0),
     }
     assert not bms.is_connected
 
@@ -210,7 +224,7 @@ async def test_short_message(monkeypatch: pytest.MonkeyPatch, patch_bleak_client
 
     result: BMSSample = {}
     with pytest.raises(ValueError, match="BMS data incomplete"):
-        result = await bms.async_update()
+        result = await bms.update()
 
     assert not result
     await bms.disconnect()
@@ -226,10 +240,10 @@ def _truncate_frame(frame: bytes, length: int) -> bytes:
 @pytest.mark.parametrize(
     ("cmd", "length", "operation"),
     [
-        (b"\x00\x46\x51\x00\x00\x3a\x7f", 1, "async_update"),
-        (b"\x00\x46\x61\x00\x01\x00\xf7\xc1", 30, "async_update"),
-        (b"\x00\x46\x61\x00\x01\x00\xf7\xc1", 80, "async_update"),
-        (b"\x00\x46\x51\x00\x00\x3a\x7f", 1, "device_info"),
+        (b"\x00\x46\x51\x00\x00\x3a\x7f", 1, BMS.update),
+        (b"\x00\x46\x61\x00\x01\x00\xf7\xc1", 30, BMS.update),
+        (b"\x00\x46\x61\x00\x01\x00\xf7\xc1", 80, BMS.update),
+        (b"\x00\x46\x51\x00\x00\x3a\x7f", 1, BMS.device_info),
     ],
     ids=["short_info_update", "short_cells", "short_states", "short_device_info"],
 )
@@ -238,7 +252,7 @@ async def test_short_frame(
     patch_bleak_client,
     cmd: bytes,
     length: int,
-    operation: str,
+    operation: Callable[[BMS], Awaitable],
 ) -> None:
     """Reject valid but too short Seplos V2 response frames."""
 
@@ -251,41 +265,39 @@ async def test_short_frame(
     patch_bleak_client(MockSeplosv2BleakClient)
 
     bms = BMS(generate_ble_device())
-    update = bms.device_info if operation == "device_info" else bms.async_update
 
     with pytest.raises(ValueError, match="BMS data incomplete"):
-        await update()
+        await operation(bms)
 
     await bms.disconnect()
 
 
-@pytest.fixture(
-    name="wrong_response",
-    params=[
-        (b"\x7e\x14\x00\x51\x00\x00\x01\x00\x7a\xef\x00", "invalid frame end"),
-        (b"\x7e\x10\x00\x51\x00\x00\x01\x00\xbb\x29\x0d", "invalid version"),
-        (b"\x7e\x14\x00\x51\x80\x00\x01\x00\xa7\xd7\x0d", "error response"),
-        (b"\x7e\x14\x00\x51\x00\x00\x01\x00\x7a\xee\x0d", "invalid CRC"),
-        (b"\x7e\x14\x00\x51\x00\x00\x01\x00\x7a\xef\x0d\x00", "oversized frame"),
-        (b"\x7e\x14\x00\x51\x00\x00\x02\x00\x7a\xef\x0d", "undersized frame"),
+@pytest.mark.parametrize(
+    "wrong_response",
+    [
+        b"\x7e\x14\x00\x51\x00\x00\x01\x00\x7a\xef\x00",
+        b"\x7e\x10\x00\x51\x00\x00\x01\x00\xbb\x29\x0d",
+        b"\x7e\x14\x00\x51\x80\x00\x01\x00\xa7\xd7\x0d",
+        b"\x7e\x14\x00\x51\x00\x00\x01\x00\x7a\xee\x0d",
+        b"\x7e\x14\x00\x51\x00\x00\x01\x00\x7a\xef\x0d\x00",
+        b"\x7e\x14\x00\x51\x00\x00\x02\x00\x7a\xef\x0d",
         (
-            (
-                b"\x7e\x14\x00\x62\x00\x00\x30\x00\x00\x10\x0c\xf4\x0c\xee\x06\x0b\x93\x0b\x7f"
-                b"\x0b\xb6\x0b\x8d\x00\xd7\x14\xb4\x11\x14\x07\x20\xd0\x02\x08\x20\xd0\x00\x71"
-                b"\x03\xe8\x14\xb9\x07\x00\x02\x03\x08\x00\x00\x00\x00\x00\x00\x00\x00\x76\x31"
-                b"\x0d"
-            ),
-            "wrong response code",
+            b"\x7e\x14\x00\x62\x00\x00\x30\x00\x00\x10\x0c\xf4\x0c\xee\x06\x0b\x93\x0b\x7f"
+            b"\x0b\xb6\x0b\x8d\x00\xd7\x14\xb4\x11\x14\x07\x20\xd0\x02\x08\x20\xd0\x00\x71"
+            b"\x03\xe8\x14\xb9\x07\x00\x02\x03\x08\x00\x00\x00\x00\x00\x00\x00\x00\x76\x31"
+            b"\x0d"
         ),
     ],
-    ids=lambda param: param[1],
+    ids=[
+        "invalid frame end",
+        "invalid version",
+        "error response",
+        "invalid CRC",
+        "oversized frame",
+        "undersized frame",
+        "wrong response code",
+    ],
 )
-def fix_response(request: pytest.FixtureRequest) -> bytes:
-    """Return faulty response frame."""
-    assert isinstance(request.param[0], bytes)
-    return request.param[0]
-
-
 async def test_invalid_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
@@ -304,38 +316,50 @@ async def test_invalid_response(
 
     result: BMSSample = {}
     with pytest.raises(TimeoutError):
-        result = await bms.async_update()
+        result = await bms.update()
 
     assert not result
     await bms.disconnect()
 
 
 @pytest.mark.parametrize(
-    ("problem", "expected"),
+    ("problem", "expected", "problems"),
     [
         (
             MockSeplosv2BleakClient.RESP[b"\x00\x46\x61\x00\x01\x00\xf7\xc1"][:101]
             + b"\xff\xff\xff\xff\xff\xff\xff\xff\x00\x02\x00\x00\x82\x2d\x0d",
-            0xFFFFFFFFFF7F003F,
+            0xFFFFFFFFFF7F303F,
+            decode_problems(0xFFFFFFFFFF7F303F & BMS._PRB_MASK, BMS._PROBLEMS),
         ),
         (
             MockSeplosv2BleakClient.RESP[b"\x00\x46\x61\x00\x01\x00\xf7\xc1"][:101]
             + b"\x00\x00\x02\x00\x00\x00\x00\x00\x00\x02\x00\x00\x06\x49\x0d",
-            0x20000000000,  # Charging over-temp protection
+            0x20000000000,  # Charging overtemp protection
+            [
+                BMSProblem(
+                    PrbType.CHARGE_OT,
+                    Severity.PROTECT,
+                    "Charge overtemperature",
+                ),
+            ],
         ),
         (
             MockSeplosv2BleakClient.RESP[b"\x00\x46\x61\x00\x01\x00\xf7\xc1"][:101]
             + b"\x00\x01\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00\x8a\x0d",
             0x01000000000000,  # Single high voltage alarm
+            [
+                BMSProblem(PrbType.CELL_OV, Severity.WARN, "Cell overvoltage"),
+            ],
         ),
     ],
-    ids=("all", "over-temp", "high-volt"),
+    ids=("all", "overtemp", "high-volt"),
 )
 async def test_problem_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
     problem: bytes,
     expected: int,
+    problems: list[BMSProblem],
 ) -> None:
     """Test data update with BMS returning invalid data (wrong CRC)."""
 
@@ -349,7 +373,8 @@ async def test_problem_response(
 
     bms = BMS(generate_ble_device())
 
-    assert await bms.async_update() == _RESULT_DEFS | {
+    assert await bms.update() == _RESULT_DEFS | {
         "problem": True,
         "problem_code": expected,
+        "problems": problems,
     }

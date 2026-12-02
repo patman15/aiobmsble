@@ -7,7 +7,19 @@ from uuid import UUID
 from bleak.backends.characteristic import BleakGATTCharacteristic
 import pytest
 
-from aiobmsble import BMSConfig, BMSInfo, BMSLimits, BMSSample, Limit, TempSensor as TS, Threshold
+from aiobmsble import (
+    BMSConfig,
+    BMSInfo,
+    BMSLimits,
+    BMSProblem,
+    BMSSample,
+    Limit,
+    PrbType as PT,
+    Severity as SV,
+    TempSensor as TS,
+    Threshold,
+    TSKind,
+)
 from aiobmsble.bms.humsienk_bms import BMS
 from tests.bluetooth import generate_ble_device
 from tests.conftest import MockBleakClient
@@ -66,8 +78,7 @@ _PROTO_DEFS: Final[dict[str, dict[bytes, bytes]]] = {
             b"\xaa\x23\x04\x9e\x07\x00\x00\xcc\x00"
         ),  # current redundant with 0x21
         b"\xaa\x40\x00\x40\x00": (
-            b"\xaa\x40\x10\x00\x00\x00\x00\x00\x00\x00\x00\x20\x95\x09\x00\x04\x01\x01\x00"
-            b"\x14\x01"
+            b"\xaa\x40\x10\x00\x00\x00\x00\x00\x00\x00\x00\x20\x95\x09\x00\x04\x01\x01\x00\x14\x01"
         ),  # pack info (not decoded): 628 Ah, 4 cells, LiFePO4
         b"\xaa\x58\x00\x58\x00": (
             b"\xaa\x58\x30\x04\x00\xa9\xf4\x42\x0e\x16\x0d\x04\x00\xc4\x09\x86\x0b\x04\x00\xb8\x0b"
@@ -94,17 +105,18 @@ _RESULT_DEFS: Final[dict[str, BMSSample]] = {
         "cell_voltages": [3.281, 3.291, 3.284, 3.28],
         "battery_charging": False,
         "power": -15.099,
-        "cycle_capacity": 833.23,
+        "cycle_energy": 833.23,
         "runtime": 198657,
         "delta_cell_voltage": 0.011,
-        "temperature": [TS(v, TS.T.CELL) for v in (35.0, 26.0, 26.0, 26.0)]
-        + [TS(44.0, TS.T.MOSFET), TS(26.0, TS.T.AMBIENT)],
+        "temperature": [TS(v, TSKind.CELL) for v in (35.0, 26.0, 26.0, 26.0)]
+        + [TS(44.0, TSKind.MOSFET), TS(26.0, TSKind.AMBIENT)],
         "chrg_mosfet": True,
         "dischrg_mosfet": True,
         "heater": False,
         "balancer": 0,
         "problem_code": 0,
         "problem": False,
+        "problems": [],
     },
     "640Ah": {
         "battery_level": 99,
@@ -118,16 +130,17 @@ _RESULT_DEFS: Final[dict[str, BMSSample]] = {
         "cell_voltages": [3.409, 3.408, 3.412, 3.394],
         "battery_charging": True,
         "power": 23.29,
-        "cycle_capacity": 8487.712,
+        "cycle_energy": 8487.712,
         "delta_cell_voltage": 0.018,
-        "temperature": [TS(v, TS.T.CELL) for v in (17.0, 26.0, 26.0, 26.0)]
-        + [TS(18.0, TS.T.MOSFET), TS(26.0, TS.T.AMBIENT)],
+        "temperature": [TS(v, TSKind.CELL) for v in (17.0, 26.0, 26.0, 26.0)]
+        + [TS(18.0, TSKind.MOSFET), TS(26.0, TSKind.AMBIENT)],
         "chrg_mosfet": True,
         "dischrg_mosfet": True,
         "heater": False,
         "balancer": 0,
         "problem_code": 0,
         "problem": False,
+        "problems": [],
     },
 }
 
@@ -206,10 +219,10 @@ async def test_update(
 
     bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
 
-    assert await bms.async_update() == _RESULT_DEFS[protocol_type]
+    assert await bms.update() == _RESULT_DEFS[protocol_type]
 
     # query again to check already connected state
-    await bms.async_update()
+    await bms.update()
     assert bms.is_connected is keep_alive_fixture
 
     await bms.disconnect()
@@ -222,7 +235,7 @@ async def test_device_info(
     monkeypatch.setattr(MockHumsienkBleakClient, "_RESP", _PROTO_DEFS[protocol_type])
     patch_bleak_client(MockHumsienkBleakClient)
     bms = BMS(generate_ble_device())
-    assert await bms.device_info() == _INFO_DEFS[protocol_type]
+    assert await bms.device_info() == MockBleakClient.default_info | _INFO_DEFS[protocol_type]
 
 
 async def test_limits(
@@ -231,7 +244,7 @@ async def test_limits(
     """Test that the BMS returns the protection thresholds from the 0x58 frame."""
     monkeypatch.setattr(MockHumsienkBleakClient, "_RESP", _PROTO_DEFS[protocol_type])
     patch_bleak_client(MockHumsienkBleakClient)
-    bms = BMS(generate_ble_device())
+    bms = BMS(generate_ble_device(), BMSConfig(keep_alive=False))
     assert await bms.limits() == _LIMIT_DEFS[protocol_type]
     assert not bms.is_connected
 
@@ -271,7 +284,7 @@ async def test_invalid_response(
 
     result: BMSSample = {}
     with pytest.raises(TimeoutError):
-        result = await bms.async_update()
+        result = await bms.update()
 
     assert not result
     await bms.disconnect()
@@ -292,8 +305,7 @@ async def test_switch_states(
         _PROTO_DEFS[protocol_type]
         | {
             b"\xaa\x20\x00\x20\x00": (
-                b"\xaa\x20\x0f\x00\x00\x00\x00\x80\x80\x80\x00\x05\x00\x00\x00\x00\x00"
-                b"\x00\xb4\x01"
+                b"\xaa\x20\x0f\x00\x00\x00\x00\x80\x80\x80\x00\x05\x00\x00\x00\x00\x00\x00\xb4\x01"
             )
         },
     )
@@ -302,30 +314,49 @@ async def test_switch_states(
 
     bms = BMS(generate_ble_device())
 
-    assert await bms.async_update() == _RESULT_DEFS[protocol_type] | {
+    assert await bms.update() == _RESULT_DEFS[protocol_type] | {
         "chrg_mosfet": True,
         "dischrg_mosfet": True,
         "heater": True,
         "balancer": 0x5,  # cells 1 and 3
         "problem_code": 0,
         "problem": False,
+        "problems": [],
     }
 
     await bms.disconnect()
 
 
 @pytest.mark.parametrize(
-    ("problem_response", "expected"),
+    ("problem_response", "expected", "problems"),
     [
-        (b"\x00\x00\x00\x00\x80\x00\x80\x00\x00\x00\x00\x00\x00\x80\x00\xaf\x01", 0x0),
-        (b"\x00\x00\x00\x00\x80\x00\x80\x00\x00\x00\x00\x01\x00\x00\x00\x30\x01", 0x0),
+        (
+            b"\x00\x00\x00\x00\x80\x00\x80\x00\x00\x00\x00\x00\x00\x80\x00\xaf\x01",
+            0x0,
+            [],
+        ),
+        (
+            b"\x00\x00\x00\x00\x80\x00\x80\x00\x00\x00\x00\x01\x00\x00\x00\x30\x01",
+            0x0,
+            [],
+        ),
         (
             b"\x00\x00\x00\x00\x80\x00\x80\x80\x00\x00\x00\x00\x00\x00\x00\xaf\x01",
             2**31,
+            [BMSProblem(PT.OTHER, SV.INFO, "Pre-discharge MOSFET on")],
         ),
-        (b"\x00\x00\x00\x00\x81\x00\x80\x00\x00\x00\x00\x00\x00\x00\x00\x30\x01", 0x1),
+        (
+            b"\x00\x00\x00\x00\x81\x00\x80\x00\x00\x00\x00\x00\x00\x00\x00\x30\x01",
+            0x1,
+            [BMSProblem(PT.CHARGE_OC, SV.PROTECT, "Charge overcurrent")],
+        ),
+        (
+            b"\x00\x00\x00\x00\x80\x01\x80\x00\x00\x00\x00\x00\x00\x00\x00\x30\x01",
+            0x100,
+            [BMSProblem(PT.CHARGE_OC, SV.WARN, "Charge overcurrent")],
+        ),
     ],
-    ids=["disc_highcon", "discon_low", "high", "low"],
+    ids=["disc_highcon", "discon_low", "high", "low", "charge_ocp_warn"],
 )
 async def test_problem_response(
     monkeypatch: pytest.MonkeyPatch,
@@ -333,24 +364,25 @@ async def test_problem_response(
     protocol_type: str,
     problem_response: bytes,
     expected: int,
+    problems: list[BMSProblem],
 ) -> None:
     """Test data update with BMS returning error flags."""
 
     monkeypatch.setattr(
         MockHumsienkBleakClient,
         "_RESP",
-        _PROTO_DEFS[protocol_type]
-        | {b"\xaa\x20\x00\x20\x00": b"\xaa\x20\x0f" + problem_response},
+        _PROTO_DEFS[protocol_type] | {b"\xaa\x20\x00\x20\x00": b"\xaa\x20\x0f" + problem_response},
     )
 
     patch_bleak_client(MockHumsienkBleakClient)
 
     bms = BMS(generate_ble_device())
 
-    result: BMSSample = await bms.async_update()
+    result: BMSSample = await bms.update()
     assert result == _RESULT_DEFS[protocol_type] | {
-        "problem": True,
+        "problem": problems != [BMSProblem(PT.OTHER, SV.INFO, "Pre-discharge MOSFET on")],
         "problem_code": expected,
+        "problems": problems,
     }
 
     await bms.disconnect()

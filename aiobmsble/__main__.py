@@ -1,4 +1,6 @@
-"""Example script for aiobmsble package usage.
+"""Reference script for 'aiobmsble' to detect and query BMSs in range.
+
+The OUI vendor check requires the `cli` extra: `pip install aiobmsble[cli]`.
 
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
@@ -17,21 +19,24 @@ from bleak.backends.device import BLEDevice
 from bleak.backends.scanner import AdvertisementData
 from bleak.exc import BleakError
 
-from aiobmsble import BMSConfig, BMSInfo, BMSLimits, BMSSample, __version__
+from aiobmsble import (
+    BMSConfig,
+    BMSConfigError,
+    BMSError,
+    BMSInfo,
+    BMSLimits,
+    BMSSample,
+    __version__,
+)
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.test_data import adv_dict_to_advdata
-from aiobmsble.utils import bms_identify
+from aiobmsble.utils import adv_dict_to_advdata, identify
 
 _MIN_RSSI: Final[int] = -75
 
-logging.basicConfig(
-    format="%(levelname)s: %(message)s",
-    level=logging.INFO,
-)
 logger: logging.Logger = logging.getLogger(__package__)
 
 
-async def scan_devices() -> dict[str, tuple[BLEDevice, AdvertisementData]]:
+async def _scan_devices() -> dict[str, tuple[BLEDevice, AdvertisementData]]:
     """Scan for BLE devices and return results."""
     logger.info("starting scan ...")
     try:
@@ -60,14 +65,14 @@ async def _try_query(bms_cls: type[BaseBMS], ble_dev: BLEDevice, secret: str = "
         async with bms_inst as bms:
             info: BMSInfo = await bms.device_info()
             limits: BMSLimits = await bms.limits()
-            data: BMSSample = await bms.async_update()
+            data: BMSSample = await bms.update()
         logger.info("BMS info: %s", repr(info).replace(", '", ",\n\t'"))
         logger.info(
             "BMS limits: %s",
             repr({str(k): v for k, v in limits.items()}).replace(", '", ",\n\t'"),
         )
         logger.info("BMS data: %s", repr(data).replace(", '", ",\n\t'"))
-    except (BleakError, TimeoutError, ConnectionError, ValueError) as exc:
+    except BMSError as exc:
         logger.error(
             "Failed to query BMS%s: %s",
             " with secret" if secret else "",
@@ -77,7 +82,7 @@ async def _try_query(bms_cls: type[BaseBMS], ble_dev: BLEDevice, secret: str = "
     return True
 
 
-async def log_advertisement_issues(adv_dict: dict[str, Any]) -> None:
+async def _log_advertisement_issues(adv_dict: dict[str, Any]) -> None:
     """Log potential issues with the advertisement data that may affect BMS detection.
 
     Args:
@@ -105,7 +110,7 @@ async def log_advertisement_issues(adv_dict: dict[str, Any]) -> None:
         )
 
 
-async def identify_bms_from_json(json_str: str) -> None:
+async def _identify_bms_from_json(json_str: str) -> None:
     """Identify BMS type from advertisement data provided as JSON string.
 
     Args:
@@ -129,24 +134,25 @@ async def identify_bms_from_json(json_str: str) -> None:
     try:
         # Convert dictionary to AdvertisementData
         adv_data: AdvertisementData = adv_dict_to_advdata(filtered_dict)
-    except (AssertionError, IndexError, ValueError) as exc:
+    except BMSConfigError as exc:
         logger.error("Failed to convert advertisement data: %s", exc)
         return
 
-    await log_advertisement_issues(adv_dict)  # Log any potential issues
+    await _log_advertisement_issues(adv_dict)  # Log any potential issues
 
     # Identify BMS
-    if (bms_cls_result := await bms_identify(adv_data, adv_dict.get("address", ""))) is not None:
-        logger.info("Detected BMS type: %s", bms_cls_result.bms_id())
+    if bms_classes := await identify(adv_data, adv_dict.get("address", "")):
+        for bms_class in bms_classes:
+            logger.info("Detected BMS: %s", bms_class.bms_descr())
         return
 
     logger.info("No matching BMS type found for the given advertisement data")
 
 
-async def detect_bms() -> None:
-    """Query a Bluetooth device based on the provided arguments."""
+async def _detect_bms() -> None:
+    """Scan for BLE devices and query each one identified as a supported BMS."""
 
-    scan_result: dict[str, tuple[BLEDevice, AdvertisementData]] = await scan_devices()
+    scan_result: dict[str, tuple[BLEDevice, AdvertisementData]] = await _scan_devices()
     for ble_dev, advertisement in scan_result.values():
         logger.info(
             "%s\nBT device '%s' (%s)\n\t%s",
@@ -156,20 +162,23 @@ async def detect_bms() -> None:
             repr(advertisement).replace(", ", ",\n\t"),
         )
 
-        if bms_cls := await bms_identify(advertisement, ble_dev.address):
-            bms_inst: BaseBMS = bms_cls(ble_device=ble_dev)
-            logger.info("Found matching BMS type: %s", bms_inst.bms_id())
+        for bms_cls in await identify(advertisement, ble_dev.address):
+            logger.info("Found matching BMS: %s", bms_cls.bms_descr())
 
             if not await _try_query(bms_cls, ble_dev):
-                if bms_cls.accept_secret:
+                if bms_cls.ACCEPT_SECRET:
                     secret: str = getpass.getpass(f"Enter secret for {bms_cls.__name__}: ")
                     await _try_query(bms_cls, ble_dev, secret)
 
     logger.info("done.")
 
 
-def setup_logging(args: argparse.Namespace) -> None:
+def _setup_logging(args: argparse.Namespace) -> None:
     """Configure logging based on command line arguments."""
+    logging.basicConfig(
+        format="%(levelname)s: %(message)s",
+        level=logging.INFO,
+    )
     loglevel: Final[int] = logging.DEBUG if args.verbose else logging.INFO
 
     if args.logfile:
@@ -195,14 +204,15 @@ def main() -> None:
     )
     parser.add_argument("-l", "--logfile", type=str, help="Path to the log file")
     parser.add_argument("-v", "--verbose", action="store_true", help="Enable debug logging")
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
 
     args: argparse.Namespace = parser.parse_args()
-    setup_logging(args)
+    _setup_logging(args)
 
     if args.json:
-        asyncio.run(identify_bms_from_json(args.json))
+        asyncio.run(_identify_bms_from_json(args.json))
     else:
-        asyncio.run(detect_bms())
+        asyncio.run(_detect_bms())
 
 
 if __name__ == "__main__":

@@ -8,9 +8,16 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 import pytest
 
-from aiobmsble import BMSConfig, BMSSample, TempSensor as TS
-from aiobmsble.basebms import crc_modbus
+from aiobmsble import (
+    BMSConfig,
+    BMSProblem,
+    BMSSample,
+    PrbType as PT,
+    Severity as SV,
+    TempSensor as TS,
+)
 from aiobmsble.bms.renogy_bms import BMS
+from aiobmsble.plugin import crc_modbus
 from tests.bluetooth import generate_ble_device
 from tests.conftest import MockBleakClient
 from tests.test_basebms import BMSBasicTests
@@ -24,7 +31,7 @@ _RESULT_DEFS: Final[BMSSample] = {
     "cell_voltages": [3.5, 3.3, 3.3, 3.3],
     "cell_count": 4,
     "current": -0.86,
-    "cycle_capacity": 1321.92,
+    "cycle_energy": 1321.92,
     "cycle_charge": 97.2,
     "cycles": 15,
     "delta_cell_voltage": 0.2,
@@ -32,6 +39,7 @@ _RESULT_DEFS: Final[BMSSample] = {
     "power": -11.696,
     "problem": False,
     "problem_code": 0,
+    "problems": [],
     "runtime": 406883,
     "temperature": [TS(17.0)] * 2,
     "temp_count": 2,
@@ -79,13 +87,13 @@ class MockRenogyBleakClient(MockBleakClient):
 
     def _response(
         self, char_specifier: BleakGATTCharacteristic | int | str | UUID, cmd: bytes
-    ) -> bytearray:
+    ) -> bytes:
         if isinstance(char_specifier, str) and normalize_uuid_str(
             char_specifier
         ) != normalize_uuid_str("ffd1"):
-            return bytearray()
+            return b""
 
-        return bytearray(self.RESP.get(cmd, b""))
+        return self.RESP.get(cmd, b"")
 
     async def write_gatt_char(
         self,
@@ -98,11 +106,11 @@ class MockRenogyBleakClient(MockBleakClient):
 
         assert self._notify_callback is not None
 
-        resp: bytearray = self._response(char_specifier, bytes(data))
+        resp: bytes = self._response(char_specifier, bytes(data))
         for notify_data in [
             resp[i : i + BT_FRAME_SIZE] for i in range(0, len(resp), BT_FRAME_SIZE)
         ]:
-            self._notify_callback("MockRenogyBleakClient", notify_data)
+            self._notify_callback("MockRenogyBleakClient", bytearray(notify_data))
 
 
 async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
@@ -112,10 +120,10 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
     bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
 
-    assert await bms.async_update() == _RESULT_DEFS
+    assert await bms.update() == _RESULT_DEFS
 
     # query again to check already connected state
-    await bms.async_update()
+    await bms.update()
     assert bms.is_connected is keep_alive_fixture
 
     await bms.disconnect()
@@ -125,37 +133,28 @@ async def test_device_info(patch_bleak_client) -> None:
     """Test that the BMS returns initialized dynamic device information."""
     patch_bleak_client(MockRenogyBleakClient)
     bms = BMS(generate_ble_device())
-    assert await bms.device_info() == {
+    assert await bms.device_info() == MockBleakClient.default_info | {
         "serial_number": "20210526",
         "name": "RBT100LFP12-BT",
         "sw_version": "0100",
     }
 
 
-@pytest.fixture(
-    name="wrong_response",
-    params=[
-        (
-            b"\x30\x03\x0c\x00\x00\x00\x88\x00\x01\x7b\xb0\x00\x01\x86\xa0\x0d\xeb",
-            "wrong_CRC",
-        ),
-        (
-            b"\x31\x03\x0c\x00\x00\x00\x88\x00\x01\x7b\xb0\x00\x01\x86\xa0\x0c\xeb",
-            "wrong_SOF",
-        ),
-        (
-            b"\x30\x03\x0d\x00\x00\x00\x88\x00\x01\x7b\xb0\x00\x01\x86\xa0\x0c\xeb",
-            "wrong_length",
-        ),
-        (bytes(2), "critical_length"),
+@pytest.mark.parametrize(
+    "wrong_response",
+    [
+        b"\x30\x03\x0c\x00\x00\x00\x88\x00\x01\x7b\xb0\x00\x01\x86\xa0\x0d\xeb",
+        b"\x31\x03\x0c\x00\x00\x00\x88\x00\x01\x7b\xb0\x00\x01\x86\xa0\x0c\xeb",
+        b"\x30\x03\x0d\x00\x00\x00\x88\x00\x01\x7b\xb0\x00\x01\x86\xa0\x0c\xeb",
+        bytes(2),
     ],
-    ids=lambda param: param[1],
+    ids=[
+        "wrong_CRC",
+        "wrong_SOF",
+        "wrong_length",
+        "critical_length",
+    ],
 )
-def fix_response(request) -> bytes:
-    """Return faulty response frame."""
-    return request.param[0]
-
-
 async def test_invalid_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
@@ -178,7 +177,7 @@ async def test_invalid_response(
 
     result: BMSSample = {}
     with pytest.raises(TimeoutError):
-        result = await bms.async_update()
+        result = await bms.update()
 
     assert not result
     await bms.disconnect()
@@ -202,8 +201,8 @@ async def test_short_alarm_response(monkeypatch: pytest.MonkeyPatch, patch_bleak
 
     bms = BMS(generate_ble_device())
 
-    with pytest.raises(ValueError, match="BMS data incomplete."):
-        await bms.async_update()
+    with pytest.raises(ValueError, match="BMS data incomplete\\."):
+        await bms.update()
 
     await bms.disconnect()
 
@@ -227,10 +226,29 @@ async def test_problem_response(monkeypatch: pytest.MonkeyPatch, patch_bleak_cli
 
     bms = BMS(generate_ble_device())
 
-    result: BMSSample = await bms.async_update()
+    result: BMSSample = await bms.update()
     assert result == _RESULT_DEFS | {
         "problem": True,
-        "problem_code": 0xFFFFFFFFFFFFFFFFFFFFFFFFFFF1,
+        "problem_code": 0xFFFFFFFFFFFFFFFFFFFFFFFFFFF100FF,
+        "problems": [
+            BMSProblem(PT.SHORT_CIRCUIT, SV.PROTECT, "Short circuit"),
+            BMSProblem(PT.CHARGE_OC, SV.PROTECT, "Charge overcurrent 2"),
+            BMSProblem(PT.DISCHARGE_OC, SV.PROTECT, "Discharge overcurrent 2"),
+            BMSProblem(PT.PACK_OV, SV.PROTECT, "Pack overvoltage"),
+            BMSProblem(PT.CELL_UV, SV.PROTECT, "Cell undervoltage"),
+            BMSProblem(PT.CELL_OV, SV.PROTECT, "Cell overvoltage"),
+            BMSProblem(PT.CHARGE_OC, SV.PROTECT, "Charge overcurrent 1"),
+            BMSProblem(PT.DISCHARGE_OC, SV.PROTECT, "Discharge overcurrent 1"),
+            BMSProblem(PT.DISCHARGE_UT, SV.PROTECT, "Discharge undertemperature"),
+            BMSProblem(PT.DISCHARGE_OT, SV.PROTECT, "Discharge overtemperature"),
+            BMSProblem(PT.CHARGE_UT, SV.PROTECT, "Charge undertemperature"),
+            BMSProblem(PT.CHARGE_OT, SV.PROTECT, "Charge overtemperature"),
+            BMSProblem(PT.PACK_UV, SV.PROTECT, "Pack undervoltage"),
+            *[
+                BMSProblem(PT.UNKNOWN, SV.WARN, f"Unknown problem bit {bit}")
+                for bit in range(32, 128)
+            ],
+        ],
         "chrg_mosfet": True,
         "dischrg_mosfet": True,
         "heater": True,

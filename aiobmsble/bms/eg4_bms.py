@@ -4,14 +4,16 @@ Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
 
+import logging
 from typing import Final, Literal
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSConfig, BMSDp, BMSInfo, BMSSample, MatcherPattern, TempSensor
-from aiobmsble.basebms import BaseBMS, crc_modbus
+from aiobmsble import BMSConfig, BMSInfo, BMSSample, PrbType as PT, Severity as SV, TSKind
+from aiobmsble.basebms import BaseBMS
+from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, crc_modbus
 
 
 class BMS(BaseBMS):
@@ -22,7 +24,7 @@ class BMS(BaseBMS):
     _MAX_CELLS: Final[int] = 16
     _MAX_TEMP: Final[int] = 6
     _MIN_LEN: Final[int] = 5
-    _FIELDS: Final[tuple[BMSDp, ...]] = (
+    _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp("voltage", 3, 2, False, lambda x: x / 100),
         BMSDp("current", 5, 2, True, lambda x: x / 10),
         BMSDp("battery_health", 49, 2, False),
@@ -34,6 +36,41 @@ class BMS(BaseBMS):
         BMSDp("problem_code", 55, 6, False),
         BMSDp("balancer", 79, 2, False),
     )
+    # problem_code contains registers 26 (warning), 27 (protection), and 28 (error code).
+    _PROBLEMS: tuple[BMSPrbDef, ...] = (
+        BMSPrbDef(1 << 32, PT.PACK_OV, SV.WARN),
+        BMSPrbDef(1 << 33, PT.CELL_OV, SV.WARN),
+        BMSPrbDef(1 << 34, PT.PACK_UV, SV.WARN),
+        BMSPrbDef(1 << 35, PT.CELL_UV, SV.WARN),
+        BMSPrbDef(1 << 36, PT.CHARGE_OC, SV.WARN),
+        BMSPrbDef(1 << 37, PT.DISCHARGE_OC, SV.WARN),
+        BMSPrbDef(1 << 38, PT.SYSTEM_OT, SV.WARN),
+        BMSPrbDef(1 << 39, PT.FET_OT, SV.WARN),
+        BMSPrbDef(1 << 40, PT.CHARGE_OT, SV.WARN),
+        BMSPrbDef(1 << 41, PT.DISCHARGE_OT, SV.WARN),
+        BMSPrbDef(1 << 42, PT.CHARGE_UT, SV.WARN),
+        BMSPrbDef(1 << 43, PT.DISCHARGE_UT, SV.WARN),
+        BMSPrbDef(1 << 44, PT.LOW_SOC, SV.WARN),
+        BMSPrbDef(1 << 45, PT.OTHER, SV.WARN, text="Float stopped"),
+        BMSPrbDef(1 << 16, PT.PACK_OV),
+        BMSPrbDef(1 << 17, PT.CELL_OV),
+        BMSPrbDef(1 << 18, PT.PACK_UV),
+        BMSPrbDef(1 << 19, PT.CELL_UV),
+        BMSPrbDef(1 << 20, PT.CHARGE_OC),
+        BMSPrbDef(1 << 21, PT.DISCHARGE_OC),
+        BMSPrbDef(1 << 22, PT.SYSTEM_OT),
+        BMSPrbDef(1 << 23, PT.FET_OT),
+        BMSPrbDef(1 << 24, PT.CHARGE_OT),
+        BMSPrbDef(1 << 25, PT.DISCHARGE_OT),
+        BMSPrbDef(1 << 26, PT.CHARGE_UT),
+        BMSPrbDef(1 << 27, PT.DISCHARGE_UT),
+        BMSPrbDef(1 << 28, PT.LOW_SOC, SV.PROTECT),
+        BMSPrbDef(1 << 29, PT.SHORT_CIRCUIT),
+        BMSPrbDef(1 << 0, PT.OTHER, SV.FAULT, text="Voltage"),
+        BMSPrbDef(1 << 1, PT.OTHER, SV.FAULT, text="Temperature"),
+        BMSPrbDef(1 << 2, PT.OTHER, SV.FAULT, text="Current flow"),
+        BMSPrbDef(1 << 4, PT.CELL_IMBALANCE),
+    )
     _OPT_FIELDS: Final[tuple[Literal["cycle_charge", "cycles", "design_capacity"], ...]] = (
         "cycle_charge",
         "cycles",
@@ -44,16 +81,16 @@ class BMS(BaseBMS):
         self,
         ble_device: BLEDevice,
         config: BMSConfig | None = None,
-        logger_name: str = "",
+        logger: logging.Logger | None = None,
     ) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config, logger_name)
+        super().__init__(ble_device, config, logger)
         self._msg: bytes = b""
         self._exp_len: int = 0
 
     @staticmethod
     def matcher_dict_list() -> list[MatcherPattern]:
-        """Provide BluetoothMatcher definition."""
+        """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return [
             {
                 "service_uuid": BMS.uuid_services()[0],
@@ -69,21 +106,21 @@ class BMS(BaseBMS):
         ]
 
     @staticmethod
-    def uuid_services() -> tuple[str]:
-        """Return list of 128-bit UUIDs of services required by BMS."""
+    def uuid_services() -> tuple[str, ...]:
+        """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("1000"),)
 
     @staticmethod
     def uuid_rx() -> str:
-        """Return 16-bit UUID of characteristic that provides notification/read property."""
+        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "1002"
 
     @staticmethod
     def uuid_tx() -> str:
-        """Return 16-bit UUID of characteristic that provides write property."""
+        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "1001"
 
-    def _notification_handler(self, _sender: BleakGATTCharacteristic, data: bytearray) -> None:
+    def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
 
         if (
@@ -112,7 +149,7 @@ class BMS(BaseBMS):
         self._msg = bytes(self._frame)
         self._msg_event.set()
 
-    async def _async_update(self) -> BMSSample:
+    async def _update(self) -> BMSSample:
         """Update battery status information."""
 
         await self._await_msg(BMS._cmd_modbus(dev_id=0x1, addr=0x0, count=0x27))
@@ -122,16 +159,16 @@ class BMS(BaseBMS):
             if not result.get(field):
                 del result[field]
 
-        result["cell_voltages"] = BMS._cell_voltages(
+        result["cell_voltages"] = BMS._decode_cells(
             self._msg, cells=min(result.get("cell_count", 0), BMS._MAX_CELLS), start=7
         )
-        result["temperature"] = BMS._temperature(
-            self._msg, values=1, start=39, types=(TempSensor.T.PCB,)
-        ) + BMS._temperature(
+        result["temperature"] = BMS._decode_temp(
+            self._msg, values=1, start=39, types=(TSKind.PCB,)
+        ) + BMS._decode_temp(
             self._msg,
             values=BMS._MAX_TEMP,
             start=69,
             size=1,
-            types=(TempSensor.T.CELL,) * BMS._MAX_TEMP,
+            types=(TSKind.CELL,) * BMS._MAX_TEMP,
         )
         return result

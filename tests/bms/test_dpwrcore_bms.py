@@ -1,7 +1,8 @@
 """Test the D-powercore BMS implementation."""
 
-from collections.abc import Buffer
-from typing import Final
+from collections.abc import Awaitable, Buffer, Callable
+from logging import DEBUG
+from typing import Any, Final, cast
 from uuid import UUID
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
@@ -52,7 +53,7 @@ _RESULT_DEFS: Final[BMSSample] = {
     "cell_count": 14,
     "delta_cell_voltage": 0.015,
     "temperature": [TS(21.05)],
-    "cycle_capacity": 980.175,
+    "cycle_energy": 980.175,
     "power": 1233.75,
     "battery_charging": True,
     "problem": False,
@@ -89,20 +90,20 @@ class MockDPwrcoreBleakClient(MockBleakClient):
 
     def _response(
         self, char_specifier: BleakGATTCharacteristic | int | str | UUID, data: Buffer
-    ) -> bytearray:
+    ) -> bytes:
         if isinstance(char_specifier, str) and normalize_uuid_str(
             char_specifier
         ) != normalize_uuid_str("fff3"):
-            return bytearray()
+            return b""
         cmd: int = bytes(data)[5]
 
         if cmd == 0x64:
-            assert bytearray(data)[8:10] == bytes.fromhex("C0FE"), "incorrect password"
-            assert bytearray(data)[0] == 0xE, "incorrect unlock CMD length"
-            resp = bytearray(data)
-            return bytearray(resp[0] | 0x80) + resp[1:]
+            assert bytes(data)[8:10] == bytes.fromhex("C0FE"), "incorrect password"
+            assert bytes(data)[0] == 0xE, "incorrect unlock CMD length"
+            resp = bytes(data)
+            return bytes(resp[0] | 0x80) + resp[1:]
 
-        return bytearray(self._RESP.get(cmd, b""))
+        return self._RESP.get(cmd, b"")
 
     async def write_gatt_char(
         self,
@@ -111,19 +112,16 @@ class MockDPwrcoreBleakClient(MockBleakClient):
         response: bool | None = None,
     ) -> None:
         """Issue write command to GATT."""
-        data_ba = bytearray(data)
+        data_ba = bytes(data)
         await super().write_gatt_char(char_specifier, data, response)
         if data_ba[0] & 0x80:  # ignore ACK messages # TODO: verify those?
             return
+        resp: bytearray = bytearray(self._response(char_specifier, data))
         assert self._notify_callback is not None
-        resp: bytearray = self._response(char_specifier, data)
-        await self._notify_callback(  # send acknowledge
-            "MockPwrcoreBleakClient", bytearray([data_ba[0] | 0x80]) + data_ba[1:]
-        )
+        notify = cast(Callable[[Any, bytearray], Awaitable[None]], self._notify_callback)
+        await notify("MockPwrcoreBleakClient", bytearray([data_ba[0] | 0x80]) + data_ba[1:])
         for pos in range(1 + int((len(resp) - 1) / self.PAGE_LEN)):
-            await self._notify_callback(
-                "MockPwrcoreBleakClient", resp[pos * 20 :][: self.PAGE_LEN]
-            )
+            await notify("MockPwrcoreBleakClient", resp[pos * 20 :][: self.PAGE_LEN])
 
 
 class MockWrongCRCBleakClient(MockDPwrcoreBleakClient):
@@ -159,13 +157,13 @@ class MockInvalidBleakClient(MockDPwrcoreBleakClient):
 
     def _response(
         self, char_specifier: BleakGATTCharacteristic | int | str | UUID, data: Buffer
-    ) -> bytearray:
+    ) -> bytes:
         if isinstance(char_specifier, str) and normalize_uuid_str(
             char_specifier
         ) == normalize_uuid_str("fff3"):
-            return bytearray(b"invalid_value")
+            return b"invalid_value"
 
-        return bytearray()
+        return b""
 
     async def disconnect(self) -> None:
         """Mock disconnect to raise BleakError."""
@@ -177,13 +175,13 @@ class MockProblemBleakClient(MockDPwrcoreBleakClient):
 
     def _response(
         self, char_specifier: BleakGATTCharacteristic | int | str | UUID, data: Buffer
-    ) -> bytearray:
+    ) -> bytes:
         if isinstance(char_specifier, str) and normalize_uuid_str(
             char_specifier
         ) != normalize_uuid_str("fff3"):
-            return bytearray()
-        if bytearray(data)[5] == 0x60:
-            return bytearray(
+            return b""
+        if bytes(data)[5] == 0x60:
+            return (
                 b"\x12\x12\x3a\x05\x03\x60\x00\x0a\x02\x0d\x00\xeb\xa0\x7e\x48\xee\x2d\xff\x04\xec"
                 b"\x02\x22\x0d\x0a\x03\x60\x00\x0a\x02\x0d\x00\xeb\xa0\x7e\x48\xee\x2d\x00\x04\xec"
             )  # 2nd line only 4 bytes valid!
@@ -191,27 +189,23 @@ class MockProblemBleakClient(MockDPwrcoreBleakClient):
         return super()._response(char_specifier, data)
 
 
-async def test_update(
-    patch_bleak_client, dev_name: str, keep_alive_fixture: bool
-) -> None:
+async def test_update(patch_bleak_client, dev_name: str, keep_alive_fixture: bool) -> None:
     """Test D-pwercore BMS data update."""
 
     patch_bleak_client(MockDPwrcoreBleakClient)
 
     bms = BMS(generate_ble_device("cc:cc:cc:cc:cc:cc", dev_name), BMSConfig(keep_alive_fixture))
 
-    assert await bms.async_update() == _RESULT_DEFS
+    assert await bms.update() == _RESULT_DEFS
 
     # query again to check already connected state
-    await bms.async_update()
+    await bms.update()
     assert bms.is_connected is keep_alive_fixture
 
     await bms.disconnect()
 
 
-async def test_invalid_response(
-    patch_bleak_client, patch_bms_timeout, dev_name: str
-) -> None:
+async def test_invalid_response(patch_bleak_client, patch_bms_timeout, dev_name: str) -> None:
     """Test data update with BMS returning invalid data."""
 
     patch_bms_timeout()
@@ -221,7 +215,7 @@ async def test_invalid_response(
 
     result: BMSSample = {}
     with pytest.raises(TimeoutError):
-        result = await bms.async_update()
+        result = await bms.update()
 
     assert not result
 
@@ -238,7 +232,7 @@ async def test_wrong_crc(patch_bleak_client, patch_bms_timeout, dev_name: str) -
 
     result: BMSSample = {}
     with pytest.raises(TimeoutError):
-        result = await bms.async_update()
+        result = await bms.update()
 
     assert not result
 
@@ -254,8 +248,46 @@ async def test_short_frame(patch_bleak_client, patch_bms_timeout) -> None:
     bms = BMS(generate_ble_device("cc:cc:cc:cc:cc:cc", "TBA-MockBLEDevice_C0FE"))
 
     with pytest.raises(TimeoutError):
-        await bms.async_update()
+        await bms.update()
 
+    await bms.disconnect()
+
+
+async def test_acknowledge_write_error(
+    monkeypatch: pytest.MonkeyPatch,
+    patch_bleak_client,
+    caplog: pytest.LogCaptureFixture,
+    dev_name: str,
+) -> None:
+    """Test that frame acknowledgment failures are logged and ignored."""
+    orig_write: Final = MockDPwrcoreBleakClient.write_gatt_char
+
+    async def _mock_write_error(
+        self: MockDPwrcoreBleakClient,
+        char_specifier: BleakGATTCharacteristic | int | str | UUID,
+        data: Buffer,
+        response: bool | None = None,
+    ) -> None:
+        if bytes(data)[0] & 0x80:
+            raise BleakError("acknowledge write failed")
+
+        await orig_write(self, char_specifier, data, response)
+
+    monkeypatch.setattr(
+        MockDPwrcoreBleakClient,
+        "write_gatt_char",
+        _mock_write_error,
+    )
+    patch_bleak_client(MockDPwrcoreBleakClient)
+
+    bms = BMS(
+        generate_ble_device("cc:cc:cc:cc:cc:cc", dev_name),
+        BMSConfig(keep_alive=False),
+    )
+
+    with caplog.at_level(DEBUG):
+        assert await bms.update() == _RESULT_DEFS
+    assert "acknowledge frame send failed (BMSTimeoutError)" in caplog.text
     await bms.disconnect()
 
 
@@ -266,7 +298,7 @@ async def test_problem_response(patch_bleak_client, dev_name: str) -> None:
 
     bms = BMS(generate_ble_device("cc:cc:cc:cc:cc:cc", dev_name), BMSConfig(False))
 
-    assert await bms.async_update() == _RESULT_DEFS | {
+    assert await bms.update() == _RESULT_DEFS | {
         "problem": True,
         "problem_code": 255,
     }
@@ -293,8 +325,8 @@ async def test_incomplete_msgs(monkeypatch, patch_bleak_client, dev_name: str) -
     bms = BMS(generate_ble_device("cc:cc:cc:cc:cc:cc", dev_name), BMSConfig(False))
 
     result: BMSSample = {}
-    with pytest.raises(ValueError, match="BMS data incomplete."):
-        result = await bms.async_update()
+    with pytest.raises(ValueError, match="BMS data incomplete\\."):
+        result = await bms.update()
 
     assert not result
 

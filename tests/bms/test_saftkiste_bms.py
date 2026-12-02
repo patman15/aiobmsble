@@ -9,8 +9,9 @@ from zlib import crc32
 from bleak.backends.characteristic import BleakGATTCharacteristic
 import pytest
 
-from aiobmsble import BMSConfig, BMSSample, TempSensor as TS
+from aiobmsble import BMSConfig, BMSSample, TempSensor as TS, TSKind
 from aiobmsble.bms.saftkiste_bms import BMS
+from aiobmsble.exceptions import BMSAuthError
 from tests.bluetooth import generate_ble_device
 from tests.conftest import MockBleakClient
 from tests.test_basebms import BMSBasicTests
@@ -61,12 +62,12 @@ _RESULT_DEFS: Final[BMSSample] = {
     "voltage": 13.836,
     "battery_level": 99.2,
     "cycle_charge": 297.639,
-    "cycle_capacity": 4118.133,
+    "cycle_energy": 4118.133,
     "runtime": 9740912,
     "balancer": False,
     "heater": False,
     "problem_code": 0,
-    "temperature": [TS(6.89, TS.T.CELL), TS(7.66, TS.T.PCB)],
+    "temperature": [TS(6.89, TSKind.CELL), TS(7.66, TSKind.PCB)],
 }
 
 
@@ -117,10 +118,10 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
         BMSConfig(keep_alive=keep_alive_fixture, secret="123456"),
     )
 
-    assert await bms.async_update() == _RESULT_DEFS
+    assert await bms.update() == _RESULT_DEFS
 
     # query again to check already connected state
-    await bms.async_update()
+    await bms.update()
     assert bms.is_connected is keep_alive_fixture
 
     await bms.disconnect()
@@ -128,7 +129,14 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
 @pytest.mark.parametrize(
     ("wrong_response"),
-    [b"", b"\xf0\xff", b"\x00\xff\x03", _PROTO_DEFS[b"\xf0\xff\x02"], b"\xf0\xff\x43\x01\x01\xe7\x80\x69\xff", b"\xf0\xff\x11"],
+    [
+        b"",
+        b"\xf0\xff",
+        b"\x00\xff\x03",
+        _PROTO_DEFS[b"\xf0\xff\x02"],
+        b"\xf0\xff\x43\x01\x01\xe7\x80\x69\xff",
+        b"\xf0\xff\x11",
+    ],
     ids=["empty", "no_type", "wrong_SOF", "wrong_response", "wrong_CRC", "wrong_type"],
 )
 async def test_invalid_response(
@@ -151,7 +159,7 @@ async def test_invalid_response(
 
     result: BMSSample = {}
     with pytest.raises((TimeoutError, ValueError)):
-        result = await bms.async_update()
+        result = await bms.update()
 
     assert not result
     await bms.disconnect()
@@ -161,7 +169,7 @@ async def test_invalid_response(
     ("secret", "exception"),
     [
         ("no_number", ValueError),
-        ("012345", ConnectionRefusedError),
+        ("012345", BMSAuthError),
     ],
     ids=["invalid_secret", "wrong_password"],
 )
@@ -178,9 +186,23 @@ async def test_invalid_secret(
 
     result: BMSSample = {}
     with pytest.raises(exception):
-        result = await bms.async_update()
+        result = await bms.update()
 
     assert not result
+    await bms.disconnect()
+
+
+async def test_device_info(patch_bleak_client) -> None:
+    """Test that the hardware/software version is reported."""
+
+    patch_bleak_client(MockSaftkisteBleakClient)
+
+    bms = BMS(generate_ble_device(), BMSConfig(secret="123456"))
+
+    assert await bms.device_info() == MockBleakClient.default_info | {
+        "hw_version": "0.4",
+        "sw_version": "1.4",
+    }
     await bms.disconnect()
 
 
@@ -191,7 +213,7 @@ async def test_missing_secret(patch_bleak_client, caplog: pytest.LogCaptureFixtu
 
     bms = BMS(generate_ble_device())
 
-    assert await bms.async_update() == _RESULT_DEFS
+    assert await bms.update() == _RESULT_DEFS
     assert "no password provided" in caplog.text
 
     await bms.disconnect()

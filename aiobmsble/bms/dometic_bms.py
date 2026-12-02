@@ -6,15 +6,19 @@ License: Apache-2.0, http://www.apache.org/licenses/
 
 import asyncio
 from enum import StrEnum
+import logging
 from typing import Final
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
+from bleak.exc import BleakError
 from bleak.uuids import normalize_uuid_str
 from bleak_retry_connector import BLEAK_TIMEOUT
 
-from aiobmsble import BMSConfig, BMSDp, BMSInfo, BMSSample, MatcherPattern, TempSensor as TS
+from aiobmsble import BMSConfig, BMSInfo, BMSSample, TempSensor as TS
 from aiobmsble.basebms import BaseBMS
+from aiobmsble.exceptions import BMSAuthError, BMSDataError, BMSError
+from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern
 
 
 class BMS(BaseBMS):
@@ -32,10 +36,10 @@ class BMS(BaseBMS):
 
     _HEAD: Final[bytes] = b"\x23\x85"
     _FRAME_LEN: Final[int] = 8
-    ALIVE_INTERVAL: float | None = 24.0  # seconds
+    _ALIVE_INTERVAL: float | None = 24.0  # seconds
     _GATHER_TIMEOUT: Final[float] = BLEAK_TIMEOUT
     _UUID_SLC: Final[slice] = slice(4, 8)
-    _FIELDS: Final[tuple[BMSDp, ...]] = (
+    _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp("voltage", 4, 2, False, lambda x: x / 100, 0x2),
         BMSDp(
             "current",
@@ -48,7 +52,7 @@ class BMS(BaseBMS):
         BMSDp("design_capacity", 4, 4, False, idx=0x7),
         BMSDp("battery_level", 4, 1, False, idx=0xB),
         BMSDp("temperature", 4, 2, False, lambda x: [TS((x - 500) / 10)], 0x0C),
-        BMSDp("cycle_capacity", 4, 2, False, idx=0x36),
+        BMSDp("cycle_energy", 4, 2, False, idx=0x36),
         BMSDp("battery_health", 4, 1, False, idx=0xE),
     )
     _CMDS: Final[set[int]] = {field.idx for field in _FIELDS if field.idx != 0x7} | {
@@ -56,16 +60,16 @@ class BMS(BaseBMS):
         0x57,
     }  # do not wait for design capacity (won't change anyway)
 
-    accept_secret: bool = True
+    ACCEPT_SECRET: bool = True
 
     def __init__(
         self,
         ble_device: BLEDevice,
         config: BMSConfig | None = None,
-        logger_name: str = "",
+        logger: logging.Logger | None = None,
     ) -> None:
         """Initialize BMS."""
-        super().__init__(ble_device, config, logger_name)
+        super().__init__(ble_device, config, logger)
         self._data_final: dict[int, dict[int, bytes]] = {}
         self._exp_reply: bytes = b""
         self._disconnect_event: asyncio.Event = asyncio.Event()
@@ -77,7 +81,7 @@ class BMS(BaseBMS):
 
     @staticmethod
     def matcher_dict_list() -> list[MatcherPattern]:
-        """Provide BluetoothMatcher definition."""
+        """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return [
             {
                 "manufacturer_id": 2117,
@@ -88,37 +92,35 @@ class BMS(BaseBMS):
 
     @staticmethod
     def uuid_services() -> tuple[str, ...]:
-        """Return list of 128-bit UUIDs of services required by BMS."""
+        """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("fefb"), normalize_uuid_str("2345"))
 
     @staticmethod
     def uuid_rx() -> str:
-        """Return UUID of characteristic that provides notification/read property."""
+        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return BMS._NotifyChars.ch_a_rx
 
     @staticmethod
     def uuid_tx() -> str:
-        """Return 16-bit UUID of characteristic that provides write property."""
+        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return BMS._NotifyChars.ch_a_tx
 
     async def _alive(self) -> None:
         """Continuously poll the module so it keeps streaming."""
-        await self._await_msg(b"APP+NET", wait_for_notify=False)
+        await self._await_msg(b"APP+NET", await_notify=False)
         await self._await_msg(
             self._ka_resp.to_bytes(1),
             BMS._NotifyChars.ch_b_tx,
-            False,
+            await_notify=False,
         )
         self._ka_resp ^= 0x20
 
-    async def _subscribe_and_wait(
-        self, char_uuid: _NotifyChars, event: asyncio.Event
-    ) -> None:
+    async def _subscribe_and_wait(self, char_uuid: _NotifyChars, event: asyncio.Event) -> None:
         self._log.debug("Subscribing to notify characteristic %s", char_uuid)
 
         await self._client.start_notify(char_uuid, self._keep_alive_handler)
         event.clear()
-        await asyncio.wait_for(event.wait(), timeout=BMS.TIMEOUT)
+        await asyncio.wait_for(event.wait(), timeout=BMS._TIMEOUT)
 
     async def _init_connection(
         self, char_notify: BleakGATTCharacteristic | int | str | None = None
@@ -132,42 +134,45 @@ class BMS(BaseBMS):
         await super()._init_connection(char_notify)
 
         self._exp_reply = b"MST+AEN"
-        await self._await_msg(
-            b"APP+AEN"
-            + (f"={self._cfg.secret}".encode("ASCII") if self._cfg.secret else b""),
-            wait_for_notify=True,
-        )
+        try:
+            await self._await_msg(
+                b"APP+AEN" + (f"={self._cfg.secret}".encode("ASCII") if self._cfg.secret else b""),
+                await_notify=True,
+            )
+        except TimeoutError as exc:
+            if self._disconnect_event.is_set():
+                raise BMSAuthError from exc
+            raise
 
         self._exp_reply = b"MST+NET="
-        await self._await_msg(b"APP+NET", wait_for_notify=True)
+        await self._await_msg(b"APP+NET", await_notify=True)
         self._msg_event.clear()
 
-    async def _keep_alive_handler(
-        self, sender: BleakGATTCharacteristic, data: bytearray
-    ) -> None:
+    async def _keep_alive_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         self._log.debug("RX BLE data (UUID=%s): %s", sender.uuid[BMS._UUID_SLC], data)
 
         if not len(data):
             self._log.debug("empty notification")
             return
 
-        match sender.uuid:
-            case BMS._NotifyChars.ch_b_rx:
-                await self._await_msg(
-                    self._ka_resp.to_bytes(1), BMS._NotifyChars.ch_b_tx, False
-                )
-                self._ka_resp ^= 0x20
-                self._ch_b_event.set()
-            case BMS._NotifyChars.ch_c_rx:
-                await self._await_msg(bytes(data), BMS._NotifyChars.ch_c_tx, False)
-                self._ch_c_event.set()
-            case _:
-                self._log.debug("unknown notification sender")
+        try:
+            match sender.uuid:
+                case BMS._NotifyChars.ch_b_rx:
+                    await self._await_msg(
+                        self._ka_resp.to_bytes(1), BMS._NotifyChars.ch_b_tx, await_notify=False
+                    )
+                    self._ka_resp ^= 0x20
+                    self._ch_b_event.set()
+                case BMS._NotifyChars.ch_c_rx:
+                    await self._await_msg(bytes(data), BMS._NotifyChars.ch_c_tx, await_notify=False)
+                    self._ch_c_event.set()
+                case _:
+                    self._log.debug("unknown notification sender")
+        except (BMSError, BleakError) as exc:
+            self._log.debug("keep-alive write failed (%s)", type(exc).__name__)
         return
 
-    async def _notification_handler(
-        self, sender: BleakGATTCharacteristic, data: bytearray
-    ) -> None:
+    async def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
         self._log.debug("RX BLE data (UUID=%s): %s", sender.uuid[BMS._UUID_SLC], data)
 
@@ -186,9 +191,7 @@ class BMS(BaseBMS):
             return
 
         if len(data) != BMS._FRAME_LEN:
-            self._log.debug(
-                "incorrect frame length %d != %d", len(data), BMS._FRAME_LEN
-            )
+            self._log.debug("incorrect frame length %d != %d", len(data), BMS._FRAME_LEN)
             return
 
         self._data_final.setdefault(data[2], {})[data[3]] = bytes(data)
@@ -214,17 +217,17 @@ class BMS(BaseBMS):
         """Return cell voltages from status message."""
         voltages: list[float] = []
         for i in range(int(cells // 2)):
-            voltages.extend(BMS._cell_voltages(data[0x56 + i], cells=2, start=4))
+            voltages.extend(BMS._decode_cells(data[0x56 + i], cells=2, start=4))
         return voltages
 
-    async def _async_update(self) -> BMSSample:
+    async def _update(self) -> BMSSample:
         """Update battery status information."""
 
         if self._disconnect_event.is_set():
             await super().disconnect()
             if not self._msg_event.is_set():
                 self._data_final.clear()
-                raise ValueError("BMS data incomplete")
+                raise BMSDataError
 
         if not self._msg_event.is_set():
             self._log.debug("requesting data update")
@@ -233,28 +236,30 @@ class BMS(BaseBMS):
             await self._await_msg(b"APP+RDN=1")
             self._msg_event.clear()
 
-        await asyncio.wait_for(self._wait_event(), timeout=BMS._GATHER_TIMEOUT)
+        try:
+            await asyncio.wait_for(self._wait_event(), timeout=BMS._GATHER_TIMEOUT)
+        except TimeoutError:
+            if self._disconnect_event.is_set():
+                raise BMSDataError from None
+            raise
 
         try:
             # restore design capacity if not received
             for dev, data in self._data_final.items():
                 # packs might start reporting after the data set was signalled complete
-                if not BMS._CMDS.issubset(data) or (
-                    cap_msg := data.get(0x7) or self._design_cap.get(dev)
-                ) is None:
-                    raise ValueError("BMS data incomplete.")
+                if (
+                    not BMS._CMDS.issubset(data)
+                    or (cap_msg := data.get(0x7) or self._design_cap.get(dev)) is None
+                ):
+                    raise BMSDataError
                 self._design_cap[dev] = data[0x7] = cap_msg
 
             self._known_packs |= self._data_final.keys()
 
             result: BMSSample = BMSSample(pack_count=len(self._data_final))
             for pack in sorted(self._data_final):
-                pack_result: BMSSample = self._decode_data(
-                    BMS._FIELDS, self._data_final[pack]
-                )
-                pack_result["cell_voltages"] = BMS._cellV(
-                    self._data_final[pack], cells=4
-                )
+                pack_result: BMSSample = self._decode_data(BMS._FIELDS, self._data_final[pack])
+                pack_result["cell_voltages"] = BMS._cellV(self._data_final[pack], cells=4)
                 result.setdefault("packs", []).append(pack_result)
         finally:
             self._data_final.clear()

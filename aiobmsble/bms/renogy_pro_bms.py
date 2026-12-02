@@ -4,12 +4,16 @@ Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
 
+import logging
+
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSConfig, BMSDp, BMSInfo, MatcherPattern
+from aiobmsble import BMSConfig, BMSInfo
 from aiobmsble.bms.renogy_bms import BMS as RenogyBMS
+from aiobmsble.exceptions import BMSUnsupportedError
+from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern
 
 
 class BMS(RenogyBMS):
@@ -17,7 +21,7 @@ class BMS(RenogyBMS):
 
     INFO: BMSInfo = {"manufacturer": "Renogy", "model": "BT battery pro"}
     _HEAD: bytes = b"\xff\x03"  # SOP, read fct (x03)
-    FIELDS: tuple[BMSDp, ...] = (
+    _FIELDS: tuple[BMSDp[BMSValue], ...] = (
         BMSDp("voltage", 5, 2, False, lambda x: x / 10),
         BMSDp("current", 3, 2, True, lambda x: x / 10),
         BMSDp("design_capacity", 11, 4, False, lambda x: x // 1000),
@@ -31,22 +35,22 @@ class BMS(RenogyBMS):
         self,
         ble_device: BLEDevice,
         config: BMSConfig | None = None,
-        logger_name: str = "",
+        logger: logging.Logger | None = None,
     ) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config, logger_name)
+        super().__init__(ble_device, config, logger)
         self._char_write_handle: int = -1
 
     @staticmethod
     def matcher_dict_list() -> list[MatcherPattern]:
-        """Provide BluetoothMatcher definition."""
+        """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return [
             {
                 "local_name": pattern,
                 "manufacturer_id": 0xE14C,
                 "connectable": True,
             }
-            for pattern in ("RNGRBP*", "RNGC*")
+            for pattern in ("RNGRBP*", "RNGC*", "RNGPRO*")
         ]
 
     async def _init_connection(
@@ -74,10 +78,7 @@ class BMS(RenogyBMS):
                 if (
                     service.uuid == BMS.uuid_services()[0]
                     and char.uuid == normalize_uuid_str(BMS.uuid_tx())
-                    and any(
-                        prop in char.properties
-                        for prop in ("write", "write-without-response")
-                    )
+                    and any(prop in char.properties for prop in ("write", "write-without-response"))
                 ):
                     self._char_write_handle = char.handle
                 if (
@@ -90,7 +91,7 @@ class BMS(RenogyBMS):
         if char_notify_handle == -1 or self._char_write_handle == -1:
             self._log.debug("failed to detect characteristics")
             await self._client.disconnect()
-            raise ConnectionError(f"Failed to detect characteristics from {self.name}.")
+            raise BMSUnsupportedError(f"Failed to detect characteristics from {self.name}.")
         self._log.debug(
             "using characteristics handle #%i (notify), #%i (write).",
             char_notify_handle,
@@ -103,11 +104,12 @@ class BMS(RenogyBMS):
         self,
         data: bytes,
         char: int | str | None = None,
-        wait_for_notify: bool = True,
+        *,
+        await_notify: bool = True,
         max_size: int = 0,
     ) -> None:
         """Send data to the BMS and wait for valid reply notification."""
 
         await super()._await_msg(
-            data, self._char_write_handle, wait_for_notify, max_size
+            data, self._char_write_handle, await_notify=await_notify, max_size=max_size
         )

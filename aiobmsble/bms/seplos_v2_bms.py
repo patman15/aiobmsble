@@ -5,6 +5,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 from functools import lru_cache
+import logging
 from typing import Final
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
@@ -13,16 +14,17 @@ from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import (
     BMSConfig,
-    BMSDp,
     BMSInfo,
     BMSLimits,
     BMSSample,
     Limit,
-    LimitDp,
-    MatcherPattern,
-    TempSensor,
+    PrbType as PT,
+    Severity as SV,
+    TSKind,
 )
-from aiobmsble.basebms import BaseBMS, b2str, crc_xmodem
+from aiobmsble.basebms import BaseBMS
+from aiobmsble.exceptions import BMSDataError
+from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, LimitDp, MatcherPattern, b2str, crc_xmodem
 
 
 class BMS(BaseBMS):
@@ -39,8 +41,79 @@ class BMS(BaseBMS):
     _PACK_POS: Final[int] = 42
     _SWV_POS: Final[int] = 38
     _PRB_MAX: Final[int] = 8  # max number of alarm event bytes
-    _PRB_MASK: Final[int] = ~(0x80FFC0)  # mask alarm event 6-8 (internal bits)
-    _PFIELDS: Final[tuple[BMSDp, ...]] = (  # Seplos V2: single machine data
+    _PRB_MASK: Final[int] = ~0x80CFC0  # clear internal bits of alarm events 6-8
+    # alarm event bytes 1..8 are big-endian: event n occupies bits (8-n)*8 .. (8-n)*8+7
+    _PROBLEMS: tuple[BMSPrbDef, ...] = (
+        # alarm event 1: sensing and switch failures
+        BMSPrbDef(1 << 56, PT.SENSOR_FAILURE, text="Voltage sensing"),
+        BMSPrbDef(1 << 57, PT.SENSOR_FAILURE, text="Temperature sensing"),
+        BMSPrbDef(1 << 58, PT.SENSOR_FAILURE, text="Current sensing"),
+        BMSPrbDef(1 << 59, PT.OTHER, SV.FAULT, text="Key switch"),
+        BMSPrbDef(1 << 60, PT.CELL_IMBALANCE, SV.FAULT),
+        BMSPrbDef(1 << 61, PT.FET_FAILURE, text="Charging switch"),
+        BMSPrbDef(1 << 62, PT.FET_FAILURE, text="Discharge switch"),
+        BMSPrbDef(1 << 63, PT.FET_FAILURE, text="Current limit switch"),
+        # alarm event 2: cell and pack voltage
+        BMSPrbDef(1 << 48, PT.CELL_OV, SV.WARN),
+        BMSPrbDef(1 << 49, PT.CELL_OV),
+        BMSPrbDef(1 << 50, PT.CELL_UV, SV.WARN),
+        BMSPrbDef(1 << 51, PT.CELL_UV),
+        BMSPrbDef(1 << 52, PT.PACK_OV, SV.WARN),
+        BMSPrbDef(1 << 53, PT.PACK_OV),
+        BMSPrbDef(1 << 54, PT.PACK_UV, SV.WARN),
+        BMSPrbDef(1 << 55, PT.PACK_UV),
+        # alarm event 3: cell temperature
+        BMSPrbDef(1 << 40, PT.CHARGE_OT, SV.WARN),
+        BMSPrbDef(1 << 41, PT.CHARGE_OT),
+        BMSPrbDef(1 << 42, PT.CHARGE_UT, SV.WARN),
+        BMSPrbDef(1 << 43, PT.CHARGE_UT),
+        BMSPrbDef(1 << 44, PT.DISCHARGE_OT, SV.WARN),
+        BMSPrbDef(1 << 45, PT.DISCHARGE_OT),
+        BMSPrbDef(1 << 46, PT.DISCHARGE_UT, SV.WARN),
+        BMSPrbDef(1 << 47, PT.DISCHARGE_UT),
+        # alarm event 4: ambient and power temperature
+        BMSPrbDef(1 << 32, PT.SYSTEM_OT, SV.WARN),
+        BMSPrbDef(1 << 33, PT.SYSTEM_OT),
+        BMSPrbDef(1 << 34, PT.SYSTEM_UT, SV.WARN),
+        BMSPrbDef(1 << 35, PT.SYSTEM_UT),
+        BMSPrbDef(1 << 36, PT.FET_OT),
+        BMSPrbDef(1 << 37, PT.FET_OT, SV.WARN),
+        BMSPrbDef(1 << 38, PT.OTHER, SV.INFO, text="Battery core low temperature heating"),
+        BMSPrbDef(1 << 39, PT.OTHER, SV.PROTECT, text="Secondary trip"),
+        # alarm event 5: current
+        BMSPrbDef(1 << 24, PT.CHARGE_OC, SV.WARN),
+        BMSPrbDef(1 << 25, PT.CHARGE_OC),
+        BMSPrbDef(1 << 26, PT.DISCHARGE_OC, SV.WARN),
+        BMSPrbDef(1 << 27, PT.DISCHARGE_OC),
+        BMSPrbDef(1 << 28, PT.DISCHARGE_OC, text="Transient overcurrent"),
+        BMSPrbDef(1 << 29, PT.SHORT_CIRCUIT, text="Output short circuit"),
+        BMSPrbDef(1 << 30, PT.FET_LOCKED, SV.PROTECT, text="Transient overcurrent lockout"),
+        BMSPrbDef(1 << 31, PT.FET_LOCKED, SV.PROTECT, text="Output short circuit lockout"),
+        # alarm event 6: charge voltage, capacity and output
+        BMSPrbDef(1 << 16, PT.PACK_OV, SV.PROTECT, text="Charging over voltage"),
+        BMSPrbDef(1 << 17, PT.OTHER, SV.INFO, text="Waiting for intermittent power replenishment"),
+        BMSPrbDef(1 << 18, PT.LOW_SOC, SV.WARN),
+        BMSPrbDef(1 << 19, PT.LOW_SOC, SV.PROTECT),
+        BMSPrbDef(
+            1 << 20,
+            PT.CELL_UV,
+            SV.PROTECT,
+            text="Battery cell low voltage charging prohibited",
+        ),
+        BMSPrbDef(1 << 21, PT.OTHER, SV.PROTECT, text="Output reverse polarity"),
+        BMSPrbDef(1 << 22, PT.OTHER, SV.FAULT, text="Output connection"),
+        # alarm event 7: charging waiting states
+        BMSPrbDef(1 << 12, PT.OTHER, SV.INFO, text="Automatic charging waiting"),
+        BMSPrbDef(1 << 13, PT.OTHER, SV.INFO, text="Manual charging waiting"),
+        # alarm event 8: storage, clock and calibration
+        BMSPrbDef(1 << 0, PT.OTHER, SV.FAULT, text="EEP storage"),
+        BMSPrbDef(1 << 1, PT.OTHER, SV.WARN, text="RTC clock"),
+        BMSPrbDef(1 << 2, PT.OTHER, SV.WARN, text="Voltage calibration not done"),
+        BMSPrbDef(1 << 3, PT.OTHER, SV.WARN, text="Current calibration not done"),
+        BMSPrbDef(1 << 4, PT.OTHER, SV.WARN, text="Zero point calibration not done"),
+        BMSPrbDef(1 << 5, PT.OTHER, SV.WARN, text="Perpetual calendar not synchronized"),
+    )
+    _PFIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (  # Seplos V2: single machine data
         BMSDp("voltage", 2, 2, False, lambda x: x / 100),
         BMSDp("current", 0, 2, True, lambda x: x / 100),  # /10 for 0x62
         BMSDp("cycle_charge", 4, 2, False, lambda x: x / 100),  # /10 for 0x62
@@ -67,8 +140,8 @@ class BMS(BaseBMS):
         LimitDp(Limit.DISCHARGE_OTP, "release", 75, scale=0.1, offset=273.1),
         LimitDp(Limit.DISCHARGE_UTP, "trip", 77, scale=0.1, offset=273.1),
         LimitDp(Limit.DISCHARGE_UTP, "release", 79, scale=0.1, offset=273.1),
-        LimitDp(Limit.MOS_OTP, "trip", 105, scale=0.1, offset=273.1),
-        LimitDp(Limit.MOS_OTP, "release", 107, scale=0.1, offset=273.1),
+        LimitDp(Limit.FET_OTP, "trip", 105, scale=0.1, offset=273.1),
+        LimitDp(Limit.FET_OTP, "release", 107, scale=0.1, offset=273.1),
         LimitDp(Limit.CHARGE_OCP, "trip", 117, scale=0.01),
         LimitDp(Limit.DISCHARGE_OCP, "trip", 119, scale=-0.01, signed=True),
         LimitDp(Limit.CHARGE_OCP, "delay", 136, size=1),
@@ -81,17 +154,17 @@ class BMS(BaseBMS):
         self,
         ble_device: BLEDevice,
         config: BMSConfig | None = None,
-        logger_name: str = "",
+        logger: logging.Logger | None = None,
     ) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config, logger_name)
+        super().__init__(ble_device, config, logger)
         self._msg: dict[int, bytes] = {}
         self._exp_len: int = BMS._MIN_LEN
         self._exp_reply: set[int] = set()
 
     @staticmethod
     def matcher_dict_list() -> list[MatcherPattern]:
-        """Provide BluetoothMatcher definition."""
+        """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return [
             {
                 "local_name": "BP[0-2][0-9]*",
@@ -102,17 +175,17 @@ class BMS(BaseBMS):
 
     @staticmethod
     def uuid_services() -> tuple[str, ...]:
-        """Return list of 128-bit UUIDs of services required by BMS."""
+        """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("ff00"),)
 
     @staticmethod
     def uuid_rx() -> str:
-        """Return 16-bit UUID of characteristic that provides notification/read property."""
+        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "ff01"
 
     @staticmethod
     def uuid_tx() -> str:
-        """Return 16-bit UUID of characteristic that provides write property."""
+        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "ff02"
 
     async def _fetch_device_info(self) -> BMSInfo:
@@ -121,13 +194,26 @@ class BMS(BaseBMS):
         await self._await_msg(BMS._cmd(0x51))
         _dat: Final[bytes] = self._msg[0x51]
         if len(_dat) <= BMS._SWV_POS:
-            raise ValueError("BMS data incomplete")
+            raise BMSDataError
         return {
             "model": b2str(_dat[26:36]),
-            "sw_version": f"{int(_dat[BMS._SWV_POS-1])}.{int(_dat[BMS._SWV_POS])}",
+            "sw_version": f"{int(_dat[BMS._SWV_POS - 1])}.{int(_dat[BMS._SWV_POS])}",
         }
 
-    def _notification_handler(self, _sender: BleakGATTCharacteristic, data: bytearray) -> None:
+    async def _fetch_limits(self) -> BMSLimits:
+        """Fetch the protection thresholds (0x47 parameter frame, group 0)."""
+        self._exp_reply = {0x47}
+        await self._await_msg(BMS._cmd(0x47, data=b"\x00"))
+        return BMS._decode_limits(BMS._LIMIT_FIELDS, self._msg.pop(0x47))
+
+    async def _init_connection(
+        self, char_notify: BleakGATTCharacteristic | int | str | None = None
+    ) -> None:
+        """Initialize protocol state."""
+        await super()._init_connection()
+        self._exp_len = BMS._MIN_LEN
+
+    def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
         if (
             len(data) > BMS._MIN_LEN
@@ -181,19 +267,6 @@ class BMS(BaseBMS):
         finally:
             self._frame.clear()
 
-    async def _fetch_limits(self) -> BMSLimits:
-        """Fetch the protection thresholds (0x47 parameter frame, group 0)."""
-        self._exp_reply = {0x47}
-        await self._await_msg(BMS._cmd(0x47, data=b"\x00"))
-        return BMS._decode_limits(self._msg.pop(0x47), BMS._LIMIT_FIELDS)
-
-    async def _init_connection(
-        self, char_notify: BleakGATTCharacteristic | int | str | None = None
-    ) -> None:
-        """Initialize protocol state."""
-        await super()._init_connection()
-        self._exp_len = BMS._MIN_LEN
-
     @staticmethod
     @lru_cache(maxsize=32)
     def _cmd(cmd: int, address: int = 0, data: bytes = b"") -> bytes:
@@ -204,7 +277,7 @@ class BMS(BaseBMS):
         frame.extend(int.to_bytes(crc_xmodem(frame[1:]), 2, byteorder="big") + BMS._TAIL)
         return bytes(frame)
 
-    async def _async_update(self) -> BMSSample:
+    async def _update(self) -> BMSSample:
         """Update battery status information."""
 
         for cmd, data in BMS._CMDS:
@@ -215,7 +288,7 @@ class BMS(BaseBMS):
         result["cell_count"] = self._msg[0x61][BMS._CELL_POS]
         temp_pos: Final[int] = BMS._CELL_POS + result["cell_count"] * 2 + 1
         if len(self._msg[0x51]) <= BMS._PACK_POS or len(self._msg[0x61]) <= temp_pos:
-            raise ValueError("BMS data incomplete")
+            raise BMSDataError
 
         # get extension pack count from manufacturer information (only main unit != 0)
         result["pack_count"] = self._msg[0x51][BMS._PACK_POS]
@@ -223,7 +296,7 @@ class BMS(BaseBMS):
         ct_blk_len: Final[int] = (result["cell_count"] + result["temp_count"]) * 2 + 2
 
         if (BMS._GSMD_LEN + ct_blk_len) > len(self._msg[0x61]):
-            raise ValueError("BMS data incomplete")
+            raise BMSDataError
 
         result |= BMS._decode_data(BMS._PFIELDS, self._msg[0x61], start=BMS._CELL_POS + ct_blk_len)
 
@@ -232,7 +305,7 @@ class BMS(BaseBMS):
         )
         cst_alarm_pos: Final[int] = states_pos + 1
         if len(self._msg[0x61]) <= cst_alarm_pos:
-            raise ValueError("BMS data incomplete")
+            raise BMSDataError
 
         # get switches from parallel data (main pack)
         states: Final[int] = self._msg[0x61][states_pos]
@@ -252,26 +325,28 @@ class BMS(BaseBMS):
         alarm_evt: Final[int] = min(self._msg[0x61][cst_alarm_pos], BMS._PRB_MAX)
         result["problem_code"] = (
             int.from_bytes(
-                self._msg[0x61][cst_alarm_pos + 1 : cst_alarm_pos + 1 + alarm_evt],
+                self._msg[0x61][cst_alarm_pos + 1 : cst_alarm_pos + 1 + alarm_evt].ljust(
+                    BMS._PRB_MAX, b"\x00"
+                ),
                 byteorder="big",
             )
             & BMS._PRB_MASK
         )
 
-        result["cell_voltages"] = BMS._cell_voltages(
+        result["cell_voltages"] = BMS._decode_cells(
             self._msg[0x61],
             cells=self._msg[0x61][BMS._CELL_POS],
             start=10,
         )
-        result["temperature"] = BMS._temperature(
+        result["temperature"] = BMS._decode_temp(
             self._msg[0x61],
             values=result.get("temp_count", 0),
             start=BMS._CELL_POS + result.get("cell_count", 0) * 2 + 2,
             signed=False,
             offset=2731,
             divider=10,
-            types=(TempSensor.T.CELL,) * (result.get("temp_count", 2) - 2)
-            + (TempSensor.T.AMBIENT, TempSensor.T.MOSFET),
+            types=(TSKind.CELL,) * (result.get("temp_count", 2) - 2)
+            + (TSKind.AMBIENT, TSKind.MOSFET),
         )
 
         self._msg.clear()
