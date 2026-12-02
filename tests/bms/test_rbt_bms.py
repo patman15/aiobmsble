@@ -51,7 +51,7 @@ _RESULT_DEFS: Final[BMSSample] = {
     "delta_cell_voltage": 0.002,
     "battery_charging": False,
     "cycle_charge": 5.7,
-    "cycle_capacity": 73.245,
+    "cycle_energy": 73.245,
     "power": -14.777,
     "problem": False,
     "runtime": 17843,
@@ -67,6 +67,7 @@ class TestBasicBMS(BMSBasicTests):
 class MockRBTBleakClient(MockBleakClient):
     """Emulate a Changfa / RBT BMS BleakClient."""
 
+    _BT_FRAME_SIZE = BT_FRAME_SIZE
     _RESP: bytes = _PROTO_DEFS[0x41]
 
     async def write_gatt_char(
@@ -83,7 +84,8 @@ class MockRBTBleakClient(MockBleakClient):
             return  # ignore unexpected requests
 
         for chunk in [
-            self._RESP[i : i + BT_FRAME_SIZE] for i in range(0, len(self._RESP), BT_FRAME_SIZE)
+            self._RESP[i : i + self._BT_FRAME_SIZE]
+            for i in range(0, len(self._RESP), self._BT_FRAME_SIZE)
         ]:
             self._notify_callback("MockRBTBleakClient", bytearray(chunk))
 
@@ -105,10 +107,10 @@ async def test_update(
 
     bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
 
-    assert await bms.async_update() == _RESULT_DEFS
+    assert await bms.update() == _RESULT_DEFS
 
     # query again to check already connected state
-    await bms.async_update()
+    await bms.update()
     assert bms.is_connected is keep_alive_fixture
 
     await bms.disconnect()
@@ -119,10 +121,11 @@ async def test_update(
     [
         _PROTO_DEFS[0x41][:-1] + b"\x00",
         _PROTO_DEFS[0x41][:-5],
+        _PROTO_DEFS[0x41] + bytes(183),
         _PROTO_DEFS[0x5A],
         b"",
     ],
-    ids=["bad_checksum", "truncated", "wrong_register", "no_response"],
+    ids=["bad_checksum", "truncated", "oversized", "wrong_register", "no_response"],
 )
 async def test_invalid_frame(
     patch_bleak_client,
@@ -133,9 +136,10 @@ async def test_invalid_frame(
     """Test that invalid telemetry frames are discarded and never yield a sample."""
     patch_bms_timeout()
     monkeypatch.setattr(MockRBTBleakClient, "_RESP", response)
+    monkeypatch.setattr(MockRBTBleakClient, "_BT_FRAME_SIZE", BMS._BLE_MAX_ATTR_SIZE)
     patch_bleak_client(MockRBTBleakClient)
 
     bms = BMS(generate_ble_device(), BMSConfig(keep_alive=False))
     with pytest.raises(TimeoutError):
-        await bms.async_update()
+        await bms.update()
     await bms.disconnect()
