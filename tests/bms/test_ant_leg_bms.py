@@ -226,7 +226,7 @@ async def test_update_empty_battery(monkeypatch, patch_bms_timeout, patch_bleak_
         "battery_level": 0.0,
         "problems": [
             BMSProblem(PT.CELL_OV, SV.PROTECT, "Cell overvoltage"),
-            BMSProblem(PT.SENSOR_FAILURE, SV.WARN, "Battery level"),
+            BMSProblem(PT.LOW_SOC, SV.WARN, "Low state of charge"),
         ],
     }
     _expected.pop("design_capacity")
