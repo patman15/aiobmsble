@@ -11,6 +11,7 @@ from collections.abc import AsyncGenerator, Awaitable, Callable, Iterable, Mutab
 from contextlib import asynccontextmanager, suppress
 from functools import lru_cache
 import logging
+from math import isfinite
 import struct
 from types import TracebackType
 from typing import Any, Final, Literal, Self, final
@@ -28,6 +29,7 @@ from bleak_retry_connector import (
 )
 
 from aiobmsble import (
+    BatterySample,
     BMSConfig,
     BMSInfo,
     BMSLimits,
@@ -111,6 +113,9 @@ class BaseBMS(ABC):
     _MAX_MSG_LEN: Final[int] = 0xFF  # maximum allowed frame length
     _MAX_RETRY: Final[int] = 3  # max number of retries for data requests
     _MAX_TIMEOUT_FACTOR: Final[int] = 8  # limit timeout increase to 8x
+    _NON_NEGATIVE: Final[frozenset[str]] = frozenset(
+        {"cycles", "cycle_energy", "design_capacity", "runtime", "total_charge"}
+    )
     _PROBLEMS: tuple[BMSPrbDef, ...] = ()  # decoding of problem_code, empty: not supported
     # calculate time between retries to complete all retries (2 modes) in _TIMEOUT seconds
     _RETRY_TIMEOUT: Final[float] = _TIMEOUT / (2**_MAX_RETRY - 1)
@@ -387,38 +392,11 @@ class BaseBMS(ABC):
 
         derive_missing_fields(data, raw_values)
 
-        battery_level: Final[float | None] = data.get("battery_level")
-        cell_voltages: Final[list[float]] = data.get("cell_voltages", [])
         problems: list[BMSProblem] | None = data.get("problems")
-
-        # sanity checks on values, each failing check is reported as a problem in sequence
-        checks: Final[list[tuple[bool, BMSProblem]]] = [
-            (
-                data.get("voltage") is not None and data.get("voltage", 0) <= 0,
-                BMSProblem(PrbType.SENSOR_FAILURE, Severity.FAULT, "Overall voltage"),
-            ),
-            (
-                any(v <= 0 or v > BaseBMS._MAX_CELL_VOLT for v in cell_voltages),
-                BMSProblem(PrbType.CELL_FAILURE, Severity.FAULT, "Cell voltage"),
-            ),
-            (
-                data.get("delta_cell_voltage", 0) > BaseBMS._MAX_CELL_VOLT,
-                BMSProblem(PrbType.CELL_FAILURE, Severity.FAULT, "Cell voltage delta"),
-            ),
-            (
-                battery_level is not None and battery_level <= 0,
-                BMSProblem(PrbType.LOW_SOC),
-            ),
-            (
-                data.get("cycle_charge") is not None and data.get("cycle_charge", 0.0) <= 0.0,
-                BMSProblem(PrbType.SENSOR_FAILURE, Severity.WARN, "Cycle charge"),
-            ),
-            (
-                battery_level is not None and battery_level > 100,
-                BMSProblem(PrbType.SENSOR_FAILURE, Severity.INFO, "Battery level"),
-            ),
-        ]
-        if failed := [problem for check, problem in checks if check]:
+        failed: Final[list[BMSProblem]] = BaseBMS._check_values(data)
+        for idx, pack in enumerate(data.get("packs", []), start=1):
+            failed.extend(BaseBMS._check_values(pack, f"Pack {idx}: "))
+        if failed:
             problems = [*(problems or []), *failed]
             data["problems"] = problems
 
@@ -433,6 +411,102 @@ class BaseBMS(ABC):
                 ),
             ]
         )
+
+    @final
+    @staticmethod
+    def _check_values(data: BatterySample, prefix: str = "") -> list[BMSProblem]:
+        """Return a problem for each failing sanity check on the values of a sample.
+
+        Args:
+            data: (pack) sample to check
+            prefix: prefix for the problem text, e.g. to identify the pack
+
+        Returns:
+            Problems of the failing checks, empty if all values are plausible
+
+        """
+        battery_level: Final[float | None] = data.get("battery_level")
+        battery_health: Final[float | None] = data.get("battery_health")
+        cell_count: Final[int] = data.get("cell_count", 0)
+        cell_voltages: Final[list[float]] = data.get("cell_voltages", [])
+        delta: Final[float] = data.get("delta_cell_voltage", 0)
+        temps: Final[list[float]] = [float(t) for t in data.get("temperature", [])]
+        voltage: Final[float | None] = data.get("voltage")
+
+        checks: Final[list[tuple[bool, PrbType, Severity | None, str]]] = [
+            (
+                voltage is not None and voltage <= 0,
+                PrbType.SENSOR_FAILURE,
+                Severity.FAULT,
+                "Overall voltage",
+            ),
+            (
+                any(v <= 0 or v > BaseBMS._MAX_CELL_VOLT for v in cell_voltages),
+                PrbType.CELL_FAILURE,
+                Severity.FAULT,
+                "Cell voltage",
+            ),
+            (
+                delta < 0 or delta > BaseBMS._MAX_CELL_VOLT,
+                PrbType.CELL_FAILURE,
+                Severity.FAULT,
+                "Cell voltage delta",
+            ),
+            (  # NaN fails all comparisons, so the range checks are not triggered by it
+                any(
+                    isinstance(v, float) and not isfinite(v)
+                    for v in (*data.values(), *cell_voltages, *temps)
+                ),
+                PrbType.SENSOR_FAILURE,
+                Severity.FAULT,
+                "Non-finite value",
+            ),
+            (
+                battery_level is not None and battery_level <= 0,
+                PrbType.LOW_SOC,
+                None,
+                "",
+            ),
+            (
+                any(
+                    isinstance(v, int | float) and v < 0
+                    for k, v in data.items()
+                    if k in BaseBMS._NON_NEGATIVE
+                ),
+                PrbType.SENSOR_FAILURE,
+                Severity.WARN,
+                "Negative absolute value",
+            ),
+            (  # cells reading 0 V are dropped by `_decode_cells()`
+                "cell_voltages" in data and cell_count != len(cell_voltages),
+                PrbType.CELL_FAILURE,
+                Severity.WARN,
+                "Cell count",
+            ),
+            (
+                data.get("cycle_charge") is not None and data.get("cycle_charge", 0.0) <= 0.0,
+                PrbType.SENSOR_FAILURE,
+                Severity.WARN,
+                "Cycle charge",
+            ),
+            (
+                battery_level is not None and battery_level > 100,
+                PrbType.SENSOR_FAILURE,
+                Severity.INFO,
+                "Battery level",
+            ),
+            ( # doi:10.2760/0701373
+                battery_health is not None and (battery_health < 70 or battery_health > 100),
+                PrbType.SENSOR_FAILURE,
+                Severity.INFO,
+                "Battery health",
+            ),
+        ]
+        return [
+            BMSProblem(kind, level, f"{prefix}{text}")
+            for failed, kind, level, text in checks
+            if failed
+        ]
 
     @final
     def _on_disconnect(self, client: BleakClient) -> None:
