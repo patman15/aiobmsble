@@ -391,7 +391,7 @@ class BaseBMS(ABC):
         cell_voltages: Final[list[float]] = data.get("cell_voltages", [])
         problems: list[BMSProblem] | None = data.get("problems")
 
-        # sanity checks on values, each failing check is reported as a problem
+        # sanity checks on values, each failing check is reported as a problem in sequence
         checks: Final[list[tuple[bool, BMSProblem]]] = [
             (
                 data.get("voltage") is not None and data.get("voltage", 0) <= 0,
@@ -406,12 +406,12 @@ class BaseBMS(ABC):
                 BMSProblem(PrbType.CELL_FAILURE, Severity.FAULT, "Cell voltage delta"),
             ),
             (
-                data.get("cycle_charge") is not None and data.get("cycle_charge", 0.0) <= 0.0,
-                BMSProblem(PrbType.SENSOR_FAILURE, Severity.WARN, "Cycle charge"),
+                battery_level is not None and battery_level <= 0,
+                BMSProblem(PrbType.LOW_SOC),
             ),
             (
-                battery_level is not None and battery_level <= 0,
-                BMSProblem(PrbType.SENSOR_FAILURE, Severity.WARN, "Battery level"),
+                data.get("cycle_charge") is not None and data.get("cycle_charge", 0.0) <= 0.0,
+                BMSProblem(PrbType.SENSOR_FAILURE, Severity.WARN, "Cycle charge"),
             ),
             (
                 battery_level is not None and battery_level > 100,
