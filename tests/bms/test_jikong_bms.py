@@ -8,7 +8,6 @@ from uuid import UUID
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.service import BleakGATTService, BleakGATTServiceCollection
-from bleak.exc import BleakError
 from bleak.uuids import normalize_uuid_str
 import pytest
 
@@ -510,7 +509,6 @@ class MockJikongBleakClient(MockBleakClient):
     CMD_INFO: Final = b"\x96"
     DEV_INFO: Final = b"\x97"
     _FRAME: dict[str, bytes] = _PROTO_DEFS["JK02_32S"]
-
     _task: asyncio.Task[None] | None = None
 
     def _response(
@@ -526,11 +524,6 @@ class MockJikongBleakClient(MockBleakClient):
             return bytearray(self._FRAME["dev"])
 
         return bytearray()
-
-    async def _send_confirm(self) -> None:
-        assert self._notify_callback, "send confirm called but notification not enabled"
-        await asyncio.sleep(0)
-        self._notify_callback("MockJikongBleakClient", bytearray(self._FRAME.get("ack", b"")))
 
     async def write_gatt_char(
         self,
@@ -549,18 +542,10 @@ class MockJikongBleakClient(MockBleakClient):
             resp[i : i + BT_FRAME_SIZE] for i in range(0, len(resp), BT_FRAME_SIZE)
         ]:
             self._notify_callback("MockJikongBleakClient", notify_data)
-        if bytes(data).startswith(
-            self.HEAD_CMD + self.DEV_INFO
-        ):  # JK BMS confirms commands with a command in reply
-            self._task = asyncio.create_task(self._send_confirm(), name="send_confirm")
-            await asyncio.sleep(0)  # yield control to allow task to start
-
-    async def disconnect(self) -> None:
-        """Mock disconnect and wait for send task."""
-        if self._task is not None:
-            await asyncio.wait_for(self._task, 0.1)
-            assert self._task.done(), "send task still running!"
-        await super().disconnect()
+        if bytes(data).startswith(self.HEAD_CMD + self.DEV_INFO):
+            if ack := self._FRAME.get("ack"):
+                # send the ready confirmation immediately after the version response
+                self._notify_callback("MockJikongBleakClient", bytearray(ack))
 
     @property
     def services(self) -> BleakGATTServiceCollection:
@@ -618,17 +603,6 @@ class MockWrongBleakClient(MockBleakClient):
         return BleakGATTServiceCollection()
 
 
-class MockInvalidBleakClient(MockJikongBleakClient):
-    """Emulate a Jikong BMS BleakClient with disconnect error."""
-
-    async def disconnect(self) -> None:
-        """Mock disconnect to raise BleakError."""
-        if self._task is not None:
-            await asyncio.wait_for(self._task, 0.1)
-            assert self._task.done(), "send task still running!"
-        raise BleakError
-
-
 class MockOversizedBleakClient(MockJikongBleakClient):
     """Emulate a Jikong BMS BleakClient returning wrong data length."""
 
@@ -645,6 +619,35 @@ class MockOversizedBleakClient(MockJikongBleakClient):
             return bytearray(self._FRAME["dev"] + bytes(6))  # oversized
 
         return bytearray()
+
+
+async def test_wait_for_bms_ready(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) -> None:
+    """Exercise the readiness wait during connection setup."""
+    monkeypatch.setattr(
+        MockJikongBleakClient,
+        "_FRAME",
+        _PROTO_DEFS["JK02_32S"] | {"ack": b""},
+    ) # set ack message to empty to trigger waiting
+    patch_bleak_client(MockJikongBleakClient)
+
+    ready_waited: list[bool] = []
+    wait_event = BMS._wait_event
+
+    async def wait_for_ready(bms: BMS) -> None:
+        if bms._valid_reply == 0x02 and not bms._bms_ready and bms._msg[4] == 0x03:
+            ready_waited.append(True)
+            bms._bms_ready = True
+            return
+        await wait_event(bms)
+
+    monkeypatch.setattr(BMS, "_wait_event", wait_for_ready)
+    bms = BMS(generate_ble_device())
+
+    await bms.update()
+
+    assert ready_waited == [True]
+    assert bms._bms_ready
+    await bms.disconnect()
 
 
 async def test_update(
@@ -796,12 +799,12 @@ async def test_invalid_response(
 
     # return type 0x03 (first requested message) with incorrect CRC
     monkeypatch.setattr(
-        MockInvalidBleakClient,
+        MockJikongBleakClient,
         "_response",
         lambda _s, _c, _d: bytearray(b"\x55\xaa\xeb\x90\x03") + bytearray(295),
     )
 
-    patch_bleak_client(MockInvalidBleakClient)
+    patch_bleak_client(MockJikongBleakClient)
 
     bms = BMS(generate_ble_device())
 
@@ -821,14 +824,14 @@ async def test_invalid_frame_type(
     patch_bms_timeout()
 
     monkeypatch.setattr(
-        MockInvalidBleakClient,
+        MockJikongBleakClient,
         "_response",
         lambda _s, _c, _d: (
             bytearray(b"\x55\xaa\xeb\x90\x05") + bytearray(295)
         ),  # invalid frame type (0x5)
     )
 
-    patch_bleak_client(MockInvalidBleakClient)
+    patch_bleak_client(MockJikongBleakClient)
 
     bms = BMS(generate_ble_device())
 

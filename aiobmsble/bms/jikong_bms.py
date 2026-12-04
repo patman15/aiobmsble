@@ -184,7 +184,6 @@ class BMS(BaseBMS):
         self._log.debug("device information: %s", _bms_info)
         self._prot_offset = -32 if self._sw_version < 11 else 0
         if not self._bms_ready:
-            self._valid_reply = 0xC8  # BMS ready confirmation
             await asyncio.wait_for(self._wait_event(), timeout=BMS._TIMEOUT)
         self._valid_reply = 0x02  # cell information
 
@@ -210,7 +209,7 @@ class BMS(BaseBMS):
             return
 
         # check that message type is expected
-        if self._frame[BMS._TYPE_POS] != self._valid_reply:
+        if self._frame[BMS._TYPE_POS] not in (self._valid_reply, 0xC8):
             self._log.debug(
                 "unexpected message type 0x%X (length %i)",
                 self._frame[BMS._TYPE_POS],
@@ -234,6 +233,13 @@ class BMS(BaseBMS):
             del self._frame[BMS._INFO_LEN :]
 
         if not self._check_integrity(self._frame, crc_sum, slice(None, -1), slice(-1, None)):
+            return
+
+        # handle the ready message at any time
+        if self._frame.startswith(BMS._READY_MSG):
+            self._log.debug("BMS ready")
+            self._bms_ready = True
+            self._frame.clear()
             return
 
         self._msg = bytes(self._frame)
