@@ -6,9 +6,9 @@ License: Apache-2.0, http://www.apache.org/licenses/
 
 from typing import Final
 
-from aiobmsble import BMSDp, BMSInfo, MatcherPattern, TempSensor as TS
-from aiobmsble.basebms import b2str, swap32
+from aiobmsble import BMSInfo, TSKind
 from aiobmsble.bms.jbd_bms import BMS as JBDBMS
+from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, b2str, swap32
 
 
 class BMS(JBDBMS):
@@ -17,8 +17,11 @@ class BMS(JBDBMS):
     INFO: BMSInfo = {"manufacturer": "Daren", "model": "smart BMS"}
     _VALID_CMD: frozenset[int] = frozenset({0x03, 0x04, 0x05, 0x08, 0xFF})
     _MAX_TEMP_COUNT: Final[int] = 4
-    _TEMP_TYPES: tuple[TS.T, ...] = (TS.T.CELL,) * 4 + (TS.T.MOSFET, TS.T.AMBIENT)
-    _FIELDS: tuple[BMSDp, ...] = (
+    _TEMP_TYPES: tuple[TSKind, ...] = (TSKind.CELL,) * 4 + (
+        TSKind.MOSFET,
+        TSKind.AMBIENT,
+    )
+    _FIELDS: tuple[BMSDp[BMSValue], ...] = (
         BMSDp("voltage", 4, 2, False, lambda x: x / 100),
         BMSDp("current", 6, 2, True, lambda x: x / 100),
         BMSDp("cycle_charge", 8, 2, False, lambda x: x / 100),
@@ -30,7 +33,7 @@ class BMS(JBDBMS):
         BMSDp("chrg_mosfet", 24, 1, False, lambda x: bool(x & 0x1)),
         BMSDp("dischrg_mosfet", 24, 1, False, lambda x: bool(x & 0x2)),
         BMSDp("cell_count", 25, 1, False, lambda x: min(x, BMS._MAX_CELL_COUNT)),
-        BMSDp("temp_sensors", 26, 1, False, lambda x: min(x, BMS._MAX_TEMP_COUNT) + 2),
+        BMSDp("temp_count", 26, 1, False, lambda x: min(x, BMS._MAX_TEMP_COUNT) + 2),
         # extended frame fields, overwrite previous fields
         BMSDp("battery_health", 39, 1, False),
         BMSDp("cycle_charge", 43, 2, False, lambda x: x / 10),
@@ -38,11 +41,11 @@ class BMS(JBDBMS):
         BMSDp("current", 49, 2, True, lambda x: x / 10),
     )
 
-    accept_secret: bool = False
+    ACCEPT_SECRET: bool = False
 
     @staticmethod
     def matcher_dict_list() -> list[MatcherPattern]:
-        """Provide BluetoothMatcher definition."""
+        """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return [
             MatcherPattern(
                 local_name=pattern,

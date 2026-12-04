@@ -5,14 +5,16 @@ License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 import asyncio
+import logging
 from typing import Final
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSConfig, BMSDp, BMSInfo, BMSSample, MatcherPattern, TempSensor as TS
-from aiobmsble.basebms import BaseBMS, crc_sum
+from aiobmsble import BMSConfig, BMSInfo, BMSSample, PrbType as PT, TempSensor as TS
+from aiobmsble.basebms import BaseBMS
+from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, crc_sum
 
 
 class BMS(BaseBMS):
@@ -25,32 +27,43 @@ class BMS(BaseBMS):
     _MAX_CELLS: Final[int] = 16
     _INFO_LEN: Final[int] = 113
     _CRC_LEN: Final[int] = 4
-    FIELDS: tuple[BMSDp, ...] = (
+    _FIELDS: tuple[BMSDp[BMSValue], ...] = (
         BMSDp("voltage", 0, 4, False, lambda x: x / 1000),
         BMSDp("current", 4, 4, True, lambda x: x / 1000),
         BMSDp("battery_level", 14, 2, False),
         BMSDp("cycle_charge", 8, 4, False, lambda x: x / 1000),
         BMSDp("cycles", 12, 2, False),
-        BMSDp("temp_values", 16, 2, False, lambda x: [TS(round(x / 10 - 273.15, 3))]),
+        BMSDp("temperature", 16, 2, False, lambda x: [TS(round(x / 10 - 273.15, 3))]),
         BMSDp("problem_code", 18, 1, False),
+    )
+    _PROBLEMS: tuple[BMSPrbDef, ...] = (
+        BMSPrbDef(1 << 0, PT.CHARGE_OT),
+        BMSPrbDef(1 << 1, PT.DISCHARGE_OT),
+        BMSPrbDef(1 << 2, PT.CHARGE_UT),
+        BMSPrbDef(1 << 3, PT.DISCHARGE_UT),
+        BMSPrbDef(1 << 4, PT.DISCHARGE_OC),
+        BMSPrbDef(1 << 5, PT.CHARGE_OC),
+        BMSPrbDef(1 << 6, PT.PACK_UV),
+        BMSPrbDef(1 << 7, PT.PACK_OV),
     )
 
     def __init__(
         self,
         ble_device: BLEDevice,
         config: BMSConfig | None = None,
-        logger_name: str = "",
+        logger: logging.Logger | None = None,
     ) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config, logger_name)
+        super().__init__(ble_device, config, logger)
         self._msg: bytes = b""
 
     @staticmethod
     def matcher_dict_list() -> list[MatcherPattern]:
-        """Provide BluetoothMatcher definition."""
+        """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return [
             {
                 "service_uuid": BMS.uuid_services()[0],
+                "service_data_uuid": "",
                 "connectable": True,
                 "manufacturer_id": m_id,
             }
@@ -59,22 +72,24 @@ class BMS(BaseBMS):
 
     @staticmethod
     def uuid_services() -> tuple[str, ...]:
-        """Return list of 128-bit UUIDs of services required by BMS."""
+        """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("ffe0"),)
 
     @staticmethod
     def uuid_rx() -> str:
-        """Return 16-bit UUID of characteristic that provides notification/read property."""
+        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "ffe4"
 
     @staticmethod
     def uuid_tx() -> str:
-        """Return 16-bit UUID of characteristic that provides write property."""
+        """Return the UUID (16/32/128-bit) of the characteristic used to send commands.
+
+        Raises:
+            NotImplementedError: if the BMS is receive-only and has no write characteristic.
+        """
         raise NotImplementedError
 
-    def _notification_handler(
-        self, _sender: BleakGATTCharacteristic, data: bytearray
-    ) -> None:
+    def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
 
         # check for beginning of frame
@@ -111,12 +126,12 @@ class BMS(BaseBMS):
         self._msg_event.set()
         self._frame.clear()
 
-    async def _async_update(self) -> BMSSample:
+    async def _update(self) -> BMSSample:
         """Update battery status information."""
 
-        await asyncio.wait_for(self._wait_event(), timeout=BMS.TIMEOUT)
-        return self._decode_data(BMS.FIELDS, self._msg, byteorder="little") | {
-            "cell_voltages": BMS._cell_voltages(
+        await asyncio.wait_for(self._wait_event(), timeout=BMS._TIMEOUT)
+        return self._decode_data(BMS._FIELDS, self._msg, byteorder="little") | {
+            "cell_voltages": BMS._decode_cells(
                 self._msg, cells=BMS._MAX_CELLS, start=22, byteorder="little"
             )
         }

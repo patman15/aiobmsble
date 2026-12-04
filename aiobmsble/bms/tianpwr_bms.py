@@ -4,14 +4,17 @@ Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
 
+import logging
 from typing import Final
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSConfig, BMSDp, BMSInfo, BMSSample, MatcherPattern, TempSensor
-from aiobmsble.basebms import BaseBMS, b2str
+from aiobmsble import BMSConfig, BMSInfo, BMSSample, PrbType as PT, Severity as SV, TSKind
+from aiobmsble.basebms import BaseBMS
+from aiobmsble.exceptions import BMSDataError
+from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, b2str
 
 
 class BMS(BaseBMS):
@@ -25,14 +28,15 @@ class BMS(BaseBMS):
     _MAX_TEMP: Final[int] = 6
     _MIN_LEN: Final[int] = 4
     _DEF_LEN: Final[int] = 20
-    _FIELDS: Final[tuple[BMSDp, ...]] = (
+    _PRB_MASK: Final[int] = 0x7FFFFFFCFFFFFFFF
+    _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp("battery_level", 3, 2, False, idx=0x83),
         BMSDp("voltage", 5, 2, False, lambda x: x / 100, 0x83),
         BMSDp("current", 13, 2, True, lambda x: x / 100, 0x83),
         BMSDp("battery_health", 17, 2, False, idx=0x83),
-        BMSDp("problem_code", 11, 8, False, idx=0x84),
+        BMSDp("problem_code", 11, 8, False, lambda x: x & BMS._PRB_MASK, 0x84),
         BMSDp("cell_count", 3, 1, False, idx=0x84),
-        BMSDp("temp_sensors", 4, 1, False, idx=0x84),
+        BMSDp("temp_count", 4, 1, False, idx=0x84),
         BMSDp("design_capacity", 5, 2, False, lambda x: x // 100, 0x84),
         BMSDp("cycle_charge", 7, 2, False, lambda x: x / 100, 0x84),
         BMSDp("cycles", 9, 2, False, idx=0x84),
@@ -40,36 +44,92 @@ class BMS(BaseBMS):
         BMSDp("chrg_mosfet", 4, 1, False, lambda x: bool(x & 0x2), 0x85),
         BMSDp("dischrg_mosfet", 4, 1, False, lambda x: bool(x & 0x1), 0x85),
     )
+    # problem_code bit layout (64 bit, MSB first): voltage status 63-48, current status 47-32,
+    # temperature status 31-16 (warnings 31-24, protections 23-16), alarms 15-0
+    _PROBLEMS: tuple[BMSPrbDef, ...] = (
+        # alarms (bits 0-15)
+        BMSPrbDef(1 << 0, PT.CELL_IMBALANCE, SV.WARN),
+        BMSPrbDef(1 << 1, PT.FET_FAILURE),
+        BMSPrbDef(1 << 2, PT.OTHER, SV.FAULT, text="SD card"),
+        BMSPrbDef(1 << 3, PT.OTHER, SV.FAULT, text="SPI"),
+        BMSPrbDef(1 << 4, PT.OTHER, SV.FAULT, text="EEPROM"),
+        BMSPrbDef(1 << 5, PT.OTHER, SV.FAULT, text="LED"),
+        BMSPrbDef(1 << 6, PT.OTHER, SV.FAULT, text="Buzzer"),
+        BMSPrbDef(1 << 7, PT.LOW_SOC),
+        BMSPrbDef(1 << 8, PT.FET_OT),
+        BMSPrbDef(1 << 9, PT.FET_OT, SV.WARN),
+        BMSPrbDef(1 << 10, PT.OTHER, SV.FAULT, text="Current limiter board"),
+        BMSPrbDef(1 << 11, PT.SENSOR_FAILURE, text="Sampling"),
+        BMSPrbDef(1 << 12, PT.CELL_FAILURE),
+        BMSPrbDef(1 << 13, PT.SENSOR_FAILURE, text="NTC"),
+        BMSPrbDef(1 << 14, PT.FET_FAILURE, text="Charge MOSFET"),
+        BMSPrbDef(1 << 15, PT.FET_FAILURE, text="Discharge MOSFET"),
+        # temperature protections (bits 16-23) and warnings (bits 24-31), same order
+        BMSPrbDef(1 << 16, PT.CHARGE_OT),
+        BMSPrbDef(1 << 17, PT.CHARGE_UT),
+        BMSPrbDef(1 << 18, PT.DISCHARGE_OT),
+        BMSPrbDef(1 << 19, PT.DISCHARGE_UT),
+        BMSPrbDef(1 << 20, PT.SYSTEM_OT),
+        BMSPrbDef(1 << 21, PT.SYSTEM_UT),
+        BMSPrbDef(1 << 22, PT.FET_OT),
+        BMSPrbDef(1 << 23, PT.FET_UT),
+        BMSPrbDef(1 << 24, PT.CHARGE_OT, SV.WARN),
+        BMSPrbDef(1 << 25, PT.CHARGE_UT, SV.WARN),
+        BMSPrbDef(1 << 26, PT.DISCHARGE_OT, SV.WARN),
+        BMSPrbDef(1 << 27, PT.DISCHARGE_UT, SV.WARN),
+        BMSPrbDef(1 << 28, PT.SYSTEM_OT, SV.WARN),
+        BMSPrbDef(1 << 29, PT.SYSTEM_UT, SV.WARN),
+        BMSPrbDef(1 << 30, PT.FET_OT, SV.WARN),
+        BMSPrbDef(1 << 31, PT.FET_UT, SV.WARN),
+        # current status (bits 32-47), bits 32 and 33 are FET state (not a problem)
+        BMSPrbDef(1 << 34, PT.CHARGE_OC),
+        BMSPrbDef(1 << 35, PT.SHORT_CIRCUIT),
+        BMSPrbDef(1 << 36, PT.DISCHARGE_OC, SV.PROTECT, text="Discharge overcurrent 1"),
+        BMSPrbDef(1 << 37, PT.DISCHARGE_OC, SV.PROTECT, text="Discharge overcurrent 2"),
+        BMSPrbDef(1 << 38, PT.CHARGE_OC, SV.WARN, text="Charge current"),
+        BMSPrbDef(1 << 39, PT.DISCHARGE_OC, SV.WARN, text="Discharge current"),
+        BMSPrbDef(1 << 46, PT.FET_LOCKED, SV.PROTECT, text="Anti-theft lock"),
+        # voltage status (bits 48-63), bit 63 is sleep (not a problem)
+        BMSPrbDef(1 << 48, PT.CELL_OV),
+        BMSPrbDef(1 << 49, PT.CELL_UV),
+        BMSPrbDef(1 << 50, PT.PACK_OV),
+        BMSPrbDef(1 << 51, PT.PACK_UV),
+        BMSPrbDef(1 << 52, PT.CELL_OV, SV.WARN),
+        BMSPrbDef(1 << 53, PT.CELL_UV, SV.WARN),
+        BMSPrbDef(1 << 54, PT.PACK_OV, SV.WARN),
+        BMSPrbDef(1 << 55, PT.PACK_UV, SV.WARN),
+        BMSPrbDef(1 << 56, PT.CELL_IMBALANCE, SV.WARN),
+    )
     _CMDS: Final = frozenset(field.idx for field in _FIELDS) | set({0x87})
 
     def __init__(
         self,
         ble_device: BLEDevice,
         config: BMSConfig | None = None,
-        logger_name: str = "",
+        logger: logging.Logger | None = None,
     ) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config, logger_name)
+        super().__init__(ble_device, config, logger)
         self._msg: dict[int, bytes] = {}
 
     @staticmethod
     def matcher_dict_list() -> list[MatcherPattern]:
-        """Provide BluetoothMatcher definition."""
+        """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return [{"local_name": "TP_*", "connectable": True}]
 
     @staticmethod
     def uuid_services() -> tuple[str, ...]:
-        """Return list of 128-bit UUIDs of services required by BMS."""
+        """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("ff00"),)
 
     @staticmethod
     def uuid_rx() -> str:
-        """Return 16-bit UUID of characteristic that provides notification/read property."""
+        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "ff01"
 
     @staticmethod
     def uuid_tx() -> str:
-        """Return 16-bit UUID of characteristic that provides write property."""
+        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "ff02"
 
     async def _fetch_device_info(self) -> BMSInfo:
@@ -81,9 +141,7 @@ class BMS(BaseBMS):
             "hw_version": b2str(self._msg[0x82][3:-1]),
         }
 
-    def _notification_handler(
-        self, _sender: BleakGATTCharacteristic, data: bytearray
-    ) -> None:
+    def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
         self._log.debug("RX BLE data: %s", data)
 
@@ -108,7 +166,7 @@ class BMS(BaseBMS):
         """Assemble a TianPwr BMS command."""
         return BMS._HEAD + BMS._RDCMD + addr.to_bytes(1) + BMS._TAIL
 
-    async def _async_update(self) -> BMSSample:
+    async def _update(self) -> BMSSample:
         """Update battery status information."""
 
         self._msg.clear()
@@ -117,27 +175,25 @@ class BMS(BaseBMS):
 
         if not BMS._CMDS.issubset(self._msg):
             self._log.debug("incomplete data set %s", self._msg.keys())
-            raise ValueError("BMS data incomplete.")
+            raise BMSDataError
 
         result: BMSSample = BMS._decode_data(BMS._FIELDS, self._msg)
 
-        for cmd in range(
-            0x88, 0x89 + min(result.get("cell_count", 0), BMS._MAX_CELLS) // 8
-        ):
+        for cmd in range(0x88, 0x89 + min(result.get("cell_count", 0), BMS._MAX_CELLS) // 8):
             await self._await_msg(BMS._cmd(cmd))
-            result["cell_voltages"] = result.setdefault(
-                "cell_voltages", []
-            ) + BMS._cell_voltages(self._msg.get(cmd, b""), cells=8, start=3)
+            result["cell_voltages"] = result.setdefault("cell_voltages", []) + BMS._decode_cells(
+                self._msg.get(cmd, b""), cells=8, start=3
+            )
 
-        result["temp_values"] = BMS._temp_values(
+        result["temperature"] = BMS._decode_temp(
             self._msg[0x87],
-            values=min(BMS._MAX_TEMP, result.get("temp_sensors", 0)),
+            values=min(BMS._MAX_TEMP, result.get("temp_count", 0)),
             start=3,
             divider=10,
         )
 
-        for idx, sensor_t in ((9, TempSensor.T.AMBIENT), (11, TempSensor.T.MOSFET)):
-            result["temp_values"] += BMS._temp_values(
+        for idx, sensor_t in ((9, TSKind.AMBIENT), (11, TSKind.MOSFET)):
+            result["temperature"] += BMS._decode_temp(
                 self._msg[0x83], start=idx, divider=10, types=(sensor_t,)
             )
 

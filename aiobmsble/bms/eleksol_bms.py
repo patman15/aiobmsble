@@ -1,4 +1,4 @@
-"""Module to support JBD smart BMS.
+"""Module to support Eleksol BMS.
 
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
@@ -6,22 +6,21 @@ License: Apache-2.0, http://www.apache.org/licenses/
 
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSInfo, MatcherPattern
-from aiobmsble.bms.jbd_bms import BMS as JbdBMS
+from aiobmsble import BMSInfo
+from aiobmsble.bms.jbd_bms import BMS as JBDBMS
+from aiobmsble.plugin import MatcherPattern
 
 
-class BMS(JbdBMS):
+class BMS(JBDBMS):
     """Eleksol battery BMS class implementation."""
 
     INFO: BMSInfo = {"manufacturer": "Jiabaida", "model": "Eleksol BMS"}
 
     @staticmethod
     def matcher_dict_list() -> list[MatcherPattern]:
-        """Provide BluetoothMatcher definition."""
+        """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return [
-            MatcherPattern(
-                oui=oui, service_uuid=BMS.uuid_services()[0], connectable=True
-            )
+            MatcherPattern(oui=oui, service_uuid=BMS.uuid_services()[0], connectable=True)
             for oui in (
                 "A4:C1:37",
                 "A4:C1:38",
@@ -33,15 +32,15 @@ class BMS(JbdBMS):
 
     @staticmethod
     def uuid_services() -> tuple[str, ...]:
-        """Return list of 128-bit UUIDs of services required by BMS."""
+        """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("ff06"),)
 
     @staticmethod
     def uuid_rx() -> str:
-        """Return 16-bit UUID of characteristic that provides notification/read property."""
+        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "ff07"
 
     @staticmethod
     def uuid_tx() -> str:
-        """Return 16-bit UUID of characteristic that provides write property."""
+        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "ff08"

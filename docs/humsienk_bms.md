@@ -20,8 +20,8 @@ Checksum: 16-bit LE sum of bytes from CMD through end of DATA.
 | `0x21` | Battery info (voltage, current, SOC, SOH, capacity, cycles, temps) |
 | `0x22` | Cell voltages (up to 24 cells, 2 bytes each, millivolts LE) |
 | `0x23` | Current info, redundant to 0x21 |
-| `0x40` | Battery chemistry type — single byte at data offset 13 indicating pack composition (e.g. 0=NMC/ternary, 1=LiFePO4). Could be exposed via BMSInfo once a "chemistry" field exists in the schema (see [#136](https://github.com/patman15/aiobmsble/issues/136)) |
-| `0x58` | Configuration (protection thresholds, capacity, cell count) |
+| `0x40` | Pack info (rated capacity, cell count, chemistry), documented below, not decoded by the driver |
+| `0x58` | Configuration (protection thresholds, capacity, cell count), exposed via `limits()` |
 | `0xF5` | Firmware/hardware version (ASCII string) |
 
 ## Write Commands (not implemented)
@@ -73,40 +73,46 @@ Checksum: 16-bit LE sum of bytes from CMD through end of DATA.
 |-----|---------|
 | 0 | Charge overcurrent protection |
 | 1 | Charge over-temperature protection |
-| 2 | Charge under-temperature protection |
+| 2 | Charge undertemperature protection |
 | 3 | Cell overvoltage protection |
 | 4 | Pack overvoltage protection |
 | 5 | Analogue front end error |
 | 6 | Charging stopped |
 | 7 | Charge FET status (1 = on) |
 | 8 | Charge overcurrent warning |
-| 9 | Charge over-temperature warning |
-| 10 | Charge under-temperature warning |
+| 9 | Charge overtemperature warning |
+| 10 | Charge undertemperature warning |
 | 11 | Cell overvoltage warning |
 | 12 | Pack overvoltage warning |
-| 13 | Voltage-difference warning |
+| 13 | Voltage difference warning |
 | 14 | Voltage difference too large |
 | 15 | Heater status (1 = on) |
 | 16 | Discharge overcurrent protection |
-| 17 | Discharge over-temperature protection |
-| 18 | Discharge under-temperature protection |
+| 17 | Discharge overtemperature protection |
+| 18 | Discharge undertemperature protection |
 | 19 | Cell undervoltage protection |
 | 20 | Short circuit protection |
 | 21 | Pack undervoltage protection |
 | 22 | Discharging stopped |
 | 23 | Discharge FET status (1 = on) |
 | 24 | Discharge overcurrent warning |
-| 25 | Discharge over-temperature warning |
-| 26 | Discharge under-temperature warning |
+| 25 | Discharge overtemperature warning |
+| 26 | Discharge undertemperature warning |
 | 27 | Cell undervoltage warning |
 | 28 | Pack undervoltage warning |
-| 29 | MOS over-temperature warning |
-| 30 | MOS over-temperature protection |
+| 29 | MOS overtemperature warning |
+| 30 | MOS overtemperature protection |
 | 31 | Pre-discharge FET on |
 
 > **Note:** Bits 7, 15 and 23 form a coherent set of switch states (charge FET,
 > heater, discharge FET) rather than alarms, and are masked out of `problem_code`
-> by `_ALARM_MASK`. Balancing is *not* reported here — see `cell_balance` below.
+> by `_PRB_MASK`. Balancing is *not* reported here — see `cell_balance` below.
+
+> **Note:** The driver decodes these bits into `problems` (`BMSProblem` entries). Warning
+> bits (8–13, 24–29) map to the same problem kinds as their protection counterparts with
+> `WARN` severity. Bits 6, 22 and 31 are reported as `INFO`. Bits 14 and 30 are protection
+> states.
+> Bits 7, 15 and 23 are switch states and produce no problem.
 
 ### cell_balance / cell_disconnect bitmaps
 
@@ -124,15 +130,38 @@ Each is a 24-bit bitmap where bit 0 = cell 1, bit 1 = cell 2, etc.
 
 Up to 24 cells, 2 bytes each (unsigned 16-bit LE, millivolts).
 
+## 0x40 — Pack Info (16 data bytes)
+
+Recorded from a 12 V 640 Ah LiFePO4 pack (firmware `BMC4S-20251021-OTAV14`):
+
+```
+aa 40 10 00 00 00 00 00 00 00 00 20 95 09 00 04 01 01 00 14 01
+```
+
+| Offset | Size | Type | Field | Description |
+|--------|------|------|-------|-------------|
+| 0 | 8 | | *unknown* | Reads all zero on the recorded frame |
+| 8 | 4 | u32 LE | rated_capacity | Rated capacity in mAh (628000 on the recorded frame) |
+| 12 | 1 | u8 | cell_count | Number of cells in series |
+| 13 | 1 | u8 | chemistry | Battery chemistry, `1` = LiFePO4 (confirmed). `0` is presumed NMC/ternary but has not been observed |
+| 14 | 1 | u8 | *unknown* | Reads 1 on the recorded frame |
+| 15 | 1 | u8 | *unknown* | Reads 0 on the recorded frame |
+
+The driver does not decode this frame; the layout is documented for reference
+(see [#136](https://github.com/patman15/aiobmsble/issues/136)).
+
 ## 0x58 — Configuration (48 data bytes)
 
 All fields are 2-byte unsigned LE unless noted, giving 24 values.
 
 > **Warning:** These are **protection trip points**. They do not track the
 > operating envelope, in either direction, and must not be fed to a charge
-> controller as operating limits.
+> controller as operating limits. The driver exposes the voltage, current
+> (level 1 for discharge), and temperature trip/recovery points via
+> `BMS.limits()` as `BMSLimits`; cell count, capacity, delays, and the unknown
+> fields are not exposed.
 >
-> Measured on a 12 V 640 Ah pack, against its
+> Measured on a 12 V 640 Ah pack (frame recorded in the tests), against its
 > [datasheet](https://www.humsienk.com/collections/12v-batteries/products/12v-640ah-bluetooth-lifepo4-battery)
 > rating of 250 A maximum continuous and a 0–45 °C charge range:
 >

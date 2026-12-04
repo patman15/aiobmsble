@@ -2,7 +2,6 @@
 
 from asyncio import sleep
 from collections.abc import Buffer
-from copy import deepcopy
 from typing import Final
 from uuid import UUID
 
@@ -21,24 +20,23 @@ BT_MODULE_MSG: Final[bytes] = b"AT+STAT\r\n"  # AT cmd from BLE module
 
 
 _RESULT_DEFS: Final[BMSSample] = {
-        "temp_sensors": 4,
-        "voltage": 13.48,
-        "current": 0.35,
-        "battery_level": 96,
-        "cycle_charge": 98.056,
-        "cycles": 2,
-        "temperature": 19.25,
-        "cycle_capacity": 1321.795,
-        "power": 4.718,
-        "battery_charging": True,
-        "cell_count": 4,
-        "cell_voltages": [3.375, 3.370, 3.369, 3.372],
-        "temp_values": [TS(19), TS(19), TS(19), TS(20)],
-        "delta_voltage": 0.006,
-        "problem": False,
-        "problem_code": 0,
-        "chrg_mosfet": True,
-        "dischrg_mosfet": True,
+    "temp_count": 4,
+    "voltage": 13.48,
+    "current": 0.35,
+    "battery_level": 96,
+    "cycle_charge": 98.056,
+    "cycles": 2,
+    "cycle_energy": 1321.795,
+    "power": 4.718,
+    "battery_charging": True,
+    "cell_count": 4,
+    "cell_voltages": [3.375, 3.370, 3.369, 3.372],
+    "temperature": [TS(19), TS(19), TS(19), TS(20)],
+    "delta_cell_voltage": 0.006,
+    "problem": False,
+    "problem_code": 0,
+    "chrg_mosfet": True,
+    "dischrg_mosfet": True,
 }
 
 
@@ -56,17 +54,16 @@ class MockRoyPowBleakClient(MockBleakClient):
         0x03: b"\xea\xd1\x01\x04\xff\x03\xf8\xf5",
         0x04: b"\xea\xd1\x01\x04\xff\x04\xff\xf5",
     }
-    RESP: Final[dict[int, bytearray]] = {
-        0x02: bytearray(  # cell info
+    RESP: Final[dict[int, bytes]] = {
+        0x02: (  # cell info
             BT_MODULE_MSG  # add BT message in front
             + b"\xea\xd1\x01\x0f\xff\x02\x04\x04\x04\x0d\x2f\x0d\x2a\x0d\x29\x0d\x2c\xf6\xf5"
         ),
-        0x03: bytearray(  # +0.35A
+        0x03: (  # +0.35A
             b"\xea\xd1\x01\x1a\xff\x03\x32\x00\x23\x00\x00\x00\x00\x04\x3b\x3b\x3b\x3c\x00\x10"
-            b"\x00\x00\x00\x0c\x07\x00\x00\x00\xef\xf5"
-            + BT_MODULE_MSG  # BT message at the end
+            b"\x00\x00\x00\x0c\x07\x00\x00\x00\xef\xf5" + BT_MODULE_MSG  # BT message at the end
         ),
-        0x04: bytearray(  # 13.5V, 96%, 98.2Ah/105.0Ah
+        0x04: (  # 13.5V, 96%, 98.2Ah/105.0Ah
             b"\xea\xd1\x01\x39\xff\x04\x01\x60\x02\x00\x02\x03\x00\x01\x04\x9a\x28\x05\x00\x01\x06"
             b"\x9e\x24\x07\x00\x01\x08\x7f\x7d\x09\xff\xff\x0a\x04\xd4\x0b\x00\x16\x4a\x70\x0c\x25"
             b"\x03\x17\x00\x51\x45\x05\x44\x0d\x2e\x0d\x29\x0d\x14\x4e\x00\x00\x00\x6f\xf5"
@@ -75,16 +72,16 @@ class MockRoyPowBleakClient(MockBleakClient):
 
     def _response(
         self, char_specifier: BleakGATTCharacteristic | int | str | UUID, data: Buffer
-    ) -> bytearray:
+    ) -> bytes:
 
         if isinstance(char_specifier, str) and normalize_uuid_str(
             char_specifier
         ) == normalize_uuid_str("ffe1"):
             for k, v in self.CMDS.items():
-                if bytearray(data).startswith(v):
+                if bytes(data).startswith(v):
                     return self.RESP[k]
 
-        return bytearray()
+        return b""
 
     async def write_gatt_char(
         self,
@@ -94,18 +91,16 @@ class MockRoyPowBleakClient(MockBleakClient):
     ) -> None:
         """Issue write command to GATT."""
 
-        assert (
-            self._notify_callback
-        ), "write to characteristics but notification not enabled"
+        assert self._notify_callback, "write to characteristics but notification not enabled"
 
-        self._notify_callback("MockRoyPowBleakClient", BT_MODULE_MSG)
+        self._notify_callback("MockRoyPowBleakClient", bytearray(BT_MODULE_MSG))
         await sleep(0)
 
-        resp: Final[bytearray] = self._response(char_specifier, data)
+        resp: Final[bytes] = self._response(char_specifier, data)
         for notify_data in [
             resp[i : i + BT_FRAME_SIZE] for i in range(0, len(resp), BT_FRAME_SIZE)
         ]:
-            self._notify_callback("MockRoyPowBleakClient", notify_data)
+            self._notify_callback("MockRoyPowBleakClient", bytearray(notify_data))
 
 
 async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
@@ -115,32 +110,34 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
     bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
 
-    assert await bms.async_update() == _RESULT_DEFS
+    assert await bms.update() == _RESULT_DEFS
 
     # query again to check already connected state
-    await bms.async_update()
+    await bms.update()
     assert bms.is_connected is keep_alive_fixture
 
     await bms.disconnect()
 
 
-async def test_update_dischrg(monkeypatch, patch_bleak_client) -> None:
+async def test_update_dischrg(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) -> None:
     """Test RoyPow BMS data update."""
 
     patch_bleak_client(MockRoyPowBleakClient)
 
-    negative_response: dict[int, bytearray] = deepcopy(MockRoyPowBleakClient.RESP)
+    neg_resp: dict[int, bytearray] = {
+        k: bytearray(v) for k, v in MockRoyPowBleakClient.RESP.items()
+    }
 
-    negative_response[0x3][6] |= 0x1  # make current negative
-    negative_response[0x3][28] ^= 0x1  # patch CRC
-    negative_response[0x4][30] = 0x0  # make runtime 255
-    negative_response[0x4][-2] ^= 0xFF  # patch CRC
+    neg_resp[0x3][6] |= 0x1  # make current negative
+    neg_resp[0x3][28] ^= 0x1  # patch CRC
+    neg_resp[0x4][30] = 0x0  # make runtime 255
+    neg_resp[0x4][-2] ^= 0xFF  # patch CRC
 
-    monkeypatch.setattr(MockRoyPowBleakClient, "RESP", negative_response)
+    monkeypatch.setattr(MockRoyPowBleakClient, "RESP", neg_resp)
 
     bms = BMS(generate_ble_device(), BMSConfig(False))
 
-    assert await bms.async_update() == _RESULT_DEFS | {
+    assert await bms.update() == _RESULT_DEFS | {
         "battery_charging": False,
         "current": -0.35,
         "power": -4.718,
@@ -150,48 +147,28 @@ async def test_update_dischrg(monkeypatch, patch_bleak_client) -> None:
     await bms.disconnect()
 
 
-@pytest.fixture(
-    name="wrong_response",
-    params=[
-        (
-            bytearray(
-                b"\xee\xd1\x01\x0f\xff\x02\x04\x04\x04\x0d\x2f\x0d\x2a\x0d\x29\x0d\x2c\xf6\xf5"
-            ),
-            "wrong_SOF",
-        ),
-        (
-            bytearray(
-                b"\xea\xd1\x01\x0f\xff\x02\x04\x04\x04\x0d\x2f\x0d\x2a\x0d\x29\x0d\x2c\xf6\xe5"
-            ),
-            "wrong_EOF",
-        ),
-        (
-            bytearray(
-                b"\xea\xd1\x01\x0e\xff\x02\x04\x04\x04\x0d\x2f\x0d\x2a\x0d\x29\x0d\x2c\xf6\xf5"
-            ),
-            "wrong_length",
-        ),
-        (
-            bytearray(
-                b"\xea\xd1\x01\x0f\xff\x02\x04\x04\x04\x0d\x2f\x0d\x2a\x0d\x29\x0d\x2c\x00\xf5"
-            ),
-            "wrong_CRC",
-        ),
-        (bytearray(b"\x00\x00\x00\xf5"), "critical_length"),
+@pytest.mark.parametrize(
+    "wrong_response",
+    [
+        b"\xee\xd1\x01\x0f\xff\x02\x04\x04\x04\x0d\x2f\x0d\x2a\x0d\x29\x0d\x2c\xf6\xf5",
+        b"\xea\xd1\x01\x0f\xff\x02\x04\x04\x04\x0d\x2f\x0d\x2a\x0d\x29\x0d\x2c\xf6\xe5",
+        b"\xea\xd1\x01\x0e\xff\x02\x04\x04\x04\x0d\x2f\x0d\x2a\x0d\x29\x0d\x2c\xf6\xf5",
+        b"\xea\xd1\x01\x0f\xff\x02\x04\x04\x04\x0d\x2f\x0d\x2a\x0d\x29\x0d\x2c\x00\xf5",
+        b"\x00\x00\x00\xf5",
     ],
-    ids=lambda param: param[1],
+    ids=[
+        "wrong_SOF",
+        "wrong_EOF",
+        "wrong_length",
+        "wrong_CRC",
+        "critical_length",
+    ],
 )
-def fix_response(request: pytest.FixtureRequest) -> bytearray:
-    """Return faulty response frame."""
-    assert isinstance(request.param[0], bytearray)
-    return request.param[0]
-
-
 async def test_invalid_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
     patch_bms_timeout,
-    wrong_response: bytearray,
+    wrong_response: bytes,
 ) -> None:
     """Test data up date with BMS returning invalid data."""
 
@@ -209,7 +186,7 @@ async def test_invalid_response(
 
     result: BMSSample = {}
     with pytest.raises(TimeoutError):
-        result = await bms.async_update()
+        result = await bms.update()
 
     assert not result
     await bms.disconnect()
@@ -226,34 +203,30 @@ async def test_missing_message(
         MockRoyPowBleakClient,
         "RESP",
         MockRoyPowBleakClient.RESP
-        | {
-            0x4: bytearray(
-                b"\xea\xd1\x01\x0f\xff\x08\x04\x04\x04\x0d\x2f\x0d\x2a\x0d\x29\x0d\x2c\xfc\xf5"
-            )
-        },
+        | {0x4: b"\xea\xd1\x01\x0f\xff\x08\x04\x04\x04\x0d\x2f\x0d\x2a\x0d\x29\x0d\x2c\xfc\xf5"},
     )
 
     patch_bleak_client(MockRoyPowBleakClient)
 
     bms = BMS(generate_ble_device())
 
-    with pytest.raises(ValueError, match="BMS data incomplete."):
-        assert await bms.async_update() == {}
+    with pytest.raises(ValueError, match="BMS data incomplete\\."):
+        assert await bms.update() == {}
     await bms.disconnect()
 
 
-@pytest.fixture(
-    name="problem_response",
-    params=[
+@pytest.mark.parametrize(
+    "problem_response",
+    [
         (
-            bytearray(
+            (
                 b"\xea\xd1\x01\x1a\xff\x03\x32\x00\x23\x00\x00\x01\x00\x04\x3b\x3b\x3b\x3c\x00\x10"
                 b"\x00\x00\x00\x0c\x07\x00\x00\x00\xee\xf5"
             ),
             "first_bit",
         ),
         (
-            bytearray(
+            (
                 b"\xea\xd1\x01\x1a\xff\x03\x32\x00\x23\x80\x00\x00\x00\x04\x3b\x3b\x3b\x3c\x00\x10"
                 b"\x00\x00\x00\x0c\x07\x00\x00\x00\x6f\xf5"
             ),
@@ -262,20 +235,10 @@ async def test_missing_message(
     ],
     ids=lambda param: param[1],
 )
-def prb_response(request: pytest.FixtureRequest) -> tuple[bytearray, str]:
-    """Return faulty response frame."""
-    assert (
-        isinstance(request.param, tuple)
-        and isinstance(request.param[0], bytearray)
-        and isinstance(request.param[1], str)
-    )
-    return request.param
-
-
 async def test_problem_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
-    problem_response: tuple[bytearray, str],
+    problem_response: tuple[bytes, str],
 ) -> None:
     """Test data update with BMS returning error flags."""
 
@@ -289,7 +252,7 @@ async def test_problem_response(
 
     bms = BMS(generate_ble_device())
 
-    result: BMSSample = await bms.async_update()
+    result: BMSSample = await bms.update()
     assert result == _RESULT_DEFS | {
         "problem": True,
         "problem_code": 1 << (0 if problem_response[1] == "first_bit" else 23),

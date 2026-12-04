@@ -22,16 +22,17 @@ On basic info (`0x03`), aiobmsble maps a 16-bit little-endian field at data offs
 | 1 | `0x0002` | Cell undervoltage |
 | 2 | `0x0004` | Pack overvoltage |
 | 3 | `0x0008` | Pack undervoltage |
-| 4 | `0x0010` | Charge over-temperature |
-| 5 | `0x0020` | Charge under-temperature |
-| 6 | `0x0040` | Discharge over-temperature |
-| 7 | `0x0080` | Discharge under-temperature |
+| 4 | `0x0010` | Charge overtemperature |
+| 5 | `0x0020` | Charge undertemperature |
+| 6 | `0x0040` | Discharge overtemperature |
+| 7 | `0x0080` | Discharge undertemperature |
 | 8 | `0x0100` | Charge overcurrent |
 | 9 | `0x0200` | Discharge overcurrent |
 | 10 | `0x0400` | Short circuit |
 | 11 | `0x0800` | Frontend IC error |
 | 12 | `0x1000` | Software lock MOS |
-| 13-15 | | Reserved |
+| 13 | `0x2000` | Charge timeout |
+| 14-15 | | Reserved |
 
 ### Cell OV release hysteresis
 
@@ -50,9 +51,11 @@ References: [JBD Smart BMS protocol](https://github.com/syssi/esphome-jbd-bms/bl
 ### Overview
 
 Chins JBD batteries (matched by OUI `A4:C1:38`, `10:A5:62`, etc.) return
-a longer 0x03 info response than standard JBD devices. The standard frame
-has `data_len=0x1D` (29 bytes); the Chins frame has `data_len=0x22`
-(34 bytes). The extra 7 bytes appear after the temperature sensor data.
+a longer 0x03 info response than standard JBD devices: 9 extra bytes
+follow the temperature sensor data. A standard frame has
+`data_len = 23 + 2 * temp_count` (for example `0x1D`, 29 bytes, with three
+sensors); the Chins frame adds 9 to that (`0x22`, 34 bytes, with its one
+sensor).
 
 The standard JBD parsing ignores these bytes — all core fields (voltage,
 current, SOC, temperature, cell voltages, MOSFET states, problem codes)
@@ -63,7 +66,7 @@ reference implementation in case they need to be added in the future.
 
 ### Extended Field Layout
 
-The extended fields begin at offset `27 + (temp_sensors * 2)` in the
+The extended fields begin at offset `27 + (temp_count * 2)` in the
 response frame:
 
 | Offset (from ext_start) | Size | Field | Notes |
@@ -72,6 +75,7 @@ response frame:
 | +1 | 2 | alter | Big-endian, purpose unclear |
 | +3 | 2 | learnCapacity | Big-endian, units: 10 mAh |
 | +5 | 2 | balanceCurrent | Big-endian, units: 10 mA |
+| +7 | 2 | (unknown) | `0x0000` on observed firmware |
 
 The frame ends with CRC (2 bytes) + tail (`0x77`) after the extended data.
 
@@ -87,17 +91,24 @@ independent data:
 
 This produces a spurious `balance_current` reading of ~196 A on a 300 Ah
 battery if parsed without validation, because the remaining capacity
-raw value (19630 = 196.30 Ah) is interpreted as current (196.30 A).
+raw value (19629 = 196.29 Ah) is interpreted as current (196.29 A).
 
 ### Example Frame
 
-Chins 0x03 response (1 temp sensor, `data_len=0x22`):
+Chins 0x03 response as captured (41 bytes, 1 temp sensor, `data_len=0x22`):
+
+```
+dd 03 00 22 05 32 00 00 4c ad 75 30 00 1b 31 2c 00 00 00 00 00 00 29 41 03 04 01 0b 34
+00 00 00 75 30 4c ad 00 00 fb 42 77
+```
+
+The same frame, field by field:
 
 ```
 dd 03 00 22                         # header: resp, cmd, status, data_len=34
 05 32                               # voltage: 13.30 V
 00 00                               # current: 0.00 A
-4c ae                               # cycle_charge: 196.30 Ah (remaining)
+4c ad                               # cycle_charge: 196.29 Ah (remaining)
 75 30                               # design_capacity: 300 Ah
 00 1b                               # cycles: 27
 31 2c                               # production date
@@ -108,15 +119,16 @@ dd 03 00 22                         # header: resp, cmd, status, data_len=34
 41                                  # battery_level: 65%
 03                                  # MOSFET status
 04                                  # cell count: 4
-01                                  # temp_sensors: 1
-0b 3d                               # temp[0]: 14.6 °C (raw 2877 - 2731)
+01                                  # temp_count: 1
+0b 34                               # temp[0]: 13.7 °C (raw 2868 - 2731)
 -- extended fields start here --
 00                                  # humidity: 0
 00 00                               # alter: 0
 75 30                               # learnCapacity: 300 Ah (echoes design_capacity)
-4c ae                               # balanceCurrent: 196.30 (echoes cycle_charge)
+4c ad                               # balanceCurrent: 196.29 (echoes cycle_charge)
+00 00                               # unknown: 0
 -- end extended fields --
-fb 37                               # CRC
+fb 42                               # CRC
 77                                  # tail
 ```
 
@@ -127,7 +139,7 @@ firmware begins populating them with independent data), the echo must be
 detected to avoid reporting spurious values:
 
 ```python
-ext_start: int = 27 + data.get("temp_sensors", 0) * 2
+ext_start: int = 27 + data.get("temp_count", 0) * 2
 if len(self._msg) >= ext_start + 7 + 3:  # +3 for CRC (2) + tail (1)
     learn_cap = int.from_bytes(self._msg[ext_start + 3 : ext_start + 5], "big")
     bal_cur = int.from_bytes(self._msg[ext_start + 5 : ext_start + 7], "big")

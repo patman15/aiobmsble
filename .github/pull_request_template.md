@@ -7,15 +7,14 @@
 <!--
   Put an `x` in the boxes that apply. You can also fill these out after
   creating the PR. If you're unsure about any of them, don't hesitate to ask.
-  This is simply a reminder of what I'm are going to look for before merging 
-  your code. Please see the CONTRIBUTING.md for more information.
+  This is simply a reminder of what I'm going to look for before merging 
+  your code. Please see the [CONTRIBUTING.md][contribution-guide] for more information.
 -->
 
 ### [Code Requirements][coding-guide]
 - [ ] There is no commented out code in this PR.
-- [ ] The code has been formatted according to Ruff. (`ruff check .`)
-- [ ] The code passes code quality checks of mypy. (`mypy .`)
-- [ ] The code passes spelling checks of codespell. (`codespell .`)
+- [ ] The code passes quality checks. (`pre-commit run --all-files`)
+- [ ] The runtime code passes `mypy aiobmsble --strict`
 
 ### [Architecture][architecture-guide] for new BMS types
 - [ ] The `BMSSample` structure is being filled with all available BMS data.
@@ -24,8 +23,8 @@
 - [ ] The code does not require persistent values.
 
 ### Testing
-- [ ] Local tests pass and coverage is 100% branch.
 - [ ] Tests have been added to verify that the new code works.
+- [ ] Local tests (`pytest`) pass and coverage is 100% branch.
 - [ ] Tests use recorded data from the BMS, i.e. test data shall not be generated.
 
 ### Contributing

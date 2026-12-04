@@ -6,14 +6,17 @@ License: Apache-2.0, http://www.apache.org/licenses/
 
 from enum import IntEnum
 from functools import cache
+import logging
 from typing import Final
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSConfig, BMSDp, BMSInfo, BMSSample, MatcherPattern
-from aiobmsble.basebms import BaseBMS, b2str, crc_sum
+from aiobmsble import BMSConfig, BMSInfo, BMSSample
+from aiobmsble.basebms import BaseBMS
+from aiobmsble.exceptions import BMSDataError
+from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, b2str, crc_sum
 
 
 class MsgT(IntEnum):
@@ -49,7 +52,7 @@ class BMS(BaseBMS):
     _HEAD_RSP: Final[bytes] = b"\x47\x16\x01"
     _LEN_POS: Final[int] = 4
     _MIN_LEN: Final[int] = 6
-    _FIELDS: Final[tuple[BMSDp, ...]] = (
+    _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp("voltage", 0, 4, False, lambda x: x / 1000, MsgT.VOLTAGE),
         BMSDp("current", 0, 4, True, lambda x: x / 1000, MsgT.CURRENT),
         BMSDp("battery_level", 0, 4, False, idx=MsgT.SOC),
@@ -63,24 +66,23 @@ class BMS(BaseBMS):
         (MsgT.VERSION, MsgT.MANUF, MsgT.CELL_TYPE, MsgT.SERIAL)
     )
     _MSG_SET: Final[frozenset[int]] = frozenset(
-        [field.idx for field in _FIELDS]
-        + [MsgT.TEMP, MsgT.CELL_VOLTAGES1, MsgT.CELL_VOLTAGES2]
+        [field.idx for field in _FIELDS] + [MsgT.TEMP, MsgT.CELL_VOLTAGES1, MsgT.CELL_VOLTAGES2]
     )
 
     def __init__(
         self,
         ble_device: BLEDevice,
         config: BMSConfig | None = None,
-        logger_name: str = "",
+        logger: logging.Logger | None = None,
     ) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config, logger_name)
+        super().__init__(ble_device, config, logger)
         self._msg: dict[int, bytes] = {}
         self._exp_reply: int = 0
 
     @staticmethod
     def matcher_dict_list() -> list[MatcherPattern]:
-        """Provide BluetoothMatcher definition."""
+        """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return [
             {
                 "oui": "C4:A9:B8",
@@ -91,17 +93,17 @@ class BMS(BaseBMS):
 
     @staticmethod
     def uuid_services() -> tuple[str, ...]:
-        """Return list of 128-bit UUIDs of services required by BMS."""
+        """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("fff0"),)
 
     @staticmethod
     def uuid_rx() -> str:
-        """Return 16-bit UUID of characteristic that provides notification/read property."""
+        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "fff1"
 
     @staticmethod
     def uuid_tx() -> str:
-        """Return 16-bit UUID of characteristic that provides write property."""
+        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "fff1"
 
     async def _fetch_device_info(self) -> BMSInfo:
@@ -112,6 +114,8 @@ class BMS(BaseBMS):
             await self._await_msg(BMS._cmd(addr))
 
         ver: bytes = self._msg[MsgT.VERSION][BMS._LEN_POS + 1 : -1]
+        if len(ver) < 4:
+            raise BMSDataError
         return BMSInfo(
             manufacturer=b2str(self._msg[MsgT.MANUF][BMS._LEN_POS + 1 : -1]),
             model=b2str(self._msg[MsgT.BMS_TYPE][BMS._LEN_POS + 1 : -1]),
@@ -121,9 +125,7 @@ class BMS(BaseBMS):
             sw_version=f"{ver[1]}.{ver[0]}",
         )
 
-    def _notification_handler(
-        self, _sender: BleakGATTCharacteristic, data: bytearray
-    ) -> None:
+    def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
         self._log.debug("RX BLE data: %s", data)
 
@@ -151,9 +153,7 @@ class BMS(BaseBMS):
             )
             return
 
-        if not self._check_integrity(
-            self._frame, crc_sum, slice(None, -1), slice(-1, None)
-        ):
+        if not self._check_integrity(self._frame, crc_sum, slice(None, -1), slice(-1, None)):
             return
 
         self._msg[self._frame[3]] = bytes(self._frame)
@@ -200,7 +200,7 @@ class BMS(BaseBMS):
             ]
         )
 
-    async def _async_update(self) -> BMSSample:
+    async def _update(self) -> BMSSample:
         """Update battery status information."""
 
         for addr in BMS._MSG_SET:
@@ -212,7 +212,7 @@ class BMS(BaseBMS):
         )
         for msg_type in (MsgT.CELL_VOLTAGES1, MsgT.CELL_VOLTAGES2):
             result.setdefault("cell_voltages", []).extend(
-                self._cell_voltages(
+                self._decode_cells(
                     self._msg[msg_type],
                     cells=16,
                     start=BMS._LEN_POS + 1,
@@ -221,8 +221,8 @@ class BMS(BaseBMS):
                 )
             )
 
-        result.setdefault("temp_values", []).extend(
-            self._temp_values(
+        result.setdefault("temperature", []).extend(
+            self._decode_temp(
                 self._msg[MsgT.TEMP],
                 values=7,
                 start=BMS._LEN_POS + 1,

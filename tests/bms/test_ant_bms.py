@@ -7,8 +7,17 @@ from uuid import UUID
 from bleak.backends.characteristic import BleakGATTCharacteristic
 import pytest
 
-from aiobmsble import BMSConfig, BMSSample, TempSensor as TS
+from aiobmsble import (
+    BMSConfig,
+    BMSProblem,
+    BMSSample,
+    PrbType as PT,
+    Severity as SV,
+    TempSensor as TS,
+    TSKind,
+)
 from aiobmsble.bms.ant_bms import BMS
+from aiobmsble.plugin import crc_modbus
 from tests.bluetooth import generate_ble_device
 from tests.conftest import MockBleakClient
 from tests.test_basebms import BMSBasicTests
@@ -17,7 +26,7 @@ BT_FRAME_SIZE: Final[int] = 20  # ANT BMS frame size
 
 _RESULT_DEFS: Final[BMSSample] = {
     "cell_count": 22,
-    "temp_sensors": 4,
+    "temp_count": 4,
     "voltage": 50.88,
     "current": 2.1,
     "battery_level": 10,
@@ -26,8 +35,7 @@ _RESULT_DEFS: Final[BMSSample] = {
     "design_capacity": 80,
     "total_charge": 15265,
     "cycles": 190,
-    "temperature": 29.333,
-    "cycle_capacity": 506.651,
+    "cycle_energy": 506.651,
     "power": 106.0,
     "battery_charging": False,
     "cell_voltages": [
@@ -54,10 +62,11 @@ _RESULT_DEFS: Final[BMSSample] = {
         2.337,
         2.335,
     ],
-    "temp_values": [TS(29.0)] * 4 + [TS(30.0, TS.T.MOSFET), TS(30.0, TS.T.BALANCER)],
-    "delta_voltage": 0.148,
+    "temperature": [TS(29.0)] * 4 + [TS(30.0, TSKind.MOSFET), TS(30.0, TSKind.BALANCER)],
+    "delta_cell_voltage": 0.148,
     "problem": False,
     "problem_code": 0,
+    "problems": [],
     "balancer": False,
     "chrg_mosfet": True,
     "dischrg_mosfet": True,
@@ -109,9 +118,7 @@ class MockANTBleakClient(MockBleakClient):
     ) -> None:
         """Issue write command to GATT."""
 
-        assert (
-            self._notify_callback
-        ), "write to characteristics but notification not enabled"
+        assert self._notify_callback, "write to characteristics but notification not enabled"
 
         if bytes(data) == self.DEFAULT_PASS_MSG:
             self.UNLOCKED = True
@@ -124,9 +131,7 @@ class MockANTBleakClient(MockBleakClient):
                 self._notify_callback("MockANTBleakClient", notify_data)
 
 
-async def test_update(
-    patch_bms_timeout, patch_bleak_client, keep_alive_fixture
-) -> None:
+async def test_update(patch_bms_timeout, patch_bleak_client, keep_alive_fixture) -> None:
     """Test ANT BMS data update."""
 
     patch_bms_timeout()
@@ -134,18 +139,16 @@ async def test_update(
 
     bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
 
-    assert await bms.async_update() == _RESULT_DEFS
+    assert await bms.update() == _RESULT_DEFS
 
     # query again to check already connected state
-    await bms.async_update()
+    await bms.update()
     assert bms.is_connected is keep_alive_fixture
 
     await bms.disconnect()
 
 
-@pytest.mark.parametrize(
-    "secret", ["12345678", "wrong"], ids=["correct_secret", "wrong_secret"]
-)
+@pytest.mark.parametrize("secret", ["12345678", "wrong"], ids=["correct_secret", "wrong_secret"])
 async def test_update_secret(
     monkeypatch: pytest.MonkeyPatch, patch_bms_timeout, patch_bleak_client, secret: str
 ) -> None:
@@ -158,9 +161,9 @@ async def test_update_secret(
     bms = BMS(generate_ble_device(), BMSConfig(secret=secret))
     if secret == "wrong":
         with pytest.raises(TimeoutError):
-            await bms.async_update()
+            await bms.update()
     else:
-        assert await bms.async_update() == _RESULT_DEFS
+        assert await bms.update() == _RESULT_DEFS
 
     await bms.disconnect()
 
@@ -169,35 +172,35 @@ async def test_device_info(patch_bleak_client) -> None:
     """Test that the BMS returns initialized dynamic device information."""
     patch_bleak_client(MockANTBleakClient)
     bms = BMS(generate_ble_device())
-    assert await bms.device_info() == {
+    assert await bms.device_info() == MockBleakClient.default_info | {
         "hw_version": "24BH",
         "sw_version": "24BHUB00-211026A",
     }
 
 
-@pytest.fixture(
-    name="wrong_response",
-    params=[
-        (b"\x6e" + MockANTBleakClient.RESP[0x1][1:], "wrong_SOF"),
-        (b"\x7e\xa1\x12" + MockANTBleakClient.RESP[0x1][3:], "wrong_type"),
-        (b"\x7e\xa1\x1f" + MockANTBleakClient.RESP[0x1][3:], "unknown_type"),
-        (
-            b"\x7e\xa1\x11\x00\x00\x01" + MockANTBleakClient.RESP[0x1][6:],
-            "wrong_length",
-        ),
-        (MockANTBleakClient.RESP[0x1][:-2] + b"\xa1\x55", "wrong_EOF"),
-        (b"\x7e\xa1\x11", "too_short"),
-        (MockANTBleakClient.RESP[0x1][:-4] + b"\xff\xff\xaa\x55", "wrong_CRC"),
-        (bytes(1), "empty_response"),
+@pytest.mark.parametrize(
+    "wrong_response",
+    [
+        b"\x6e" + MockANTBleakClient.RESP[0x1][1:],
+        b"\x7e\xa1\x12" + MockANTBleakClient.RESP[0x1][3:],
+        b"\x7e\xa1\x1f" + MockANTBleakClient.RESP[0x1][3:],
+        b"\x7e\xa1\x11\x00\x00\x01" + MockANTBleakClient.RESP[0x1][6:],
+        MockANTBleakClient.RESP[0x1][:-2] + b"\xa1\x55",
+        b"\x7e\xa1\x11",
+        MockANTBleakClient.RESP[0x1][:-4] + b"\xff\xff\xaa\x55",
+        bytes(1),
     ],
-    ids=lambda param: param[1],
+    ids=[
+        "wrong_SOF",
+        "wrong_type",
+        "unknown_type",
+        "wrong_length",
+        "wrong_EOF",
+        "too_short",
+        "wrong_CRC",
+        "empty_response",
+    ],
 )
-def fix_response(request: pytest.FixtureRequest) -> bytes:
-    """Return faulty response frame."""
-    assert isinstance(request.param, tuple) and isinstance(request.param[0], bytes)
-    return request.param[0]
-
-
 async def test_invalid_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
@@ -220,17 +223,17 @@ async def test_invalid_response(
 
     result: BMSSample = {}
     with pytest.raises(TimeoutError):
-        result = await bms.async_update()
+        result = await bms.update()
 
     assert not result
     await bms.disconnect()
 
 
-@pytest.fixture(
-    name="problem_response",
-    params=[
+@pytest.mark.parametrize(
+    "problem_response",
+    [
         (
-            bytearray(
+            (
                 b"\x7e\xa1\x11\x00\x00\x9e\x05\x04\x04\x16\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
                 b"\x88\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x1e\x09\x1b\x09\x1e\x09"
                 b"\x1d\x09\x1d\x09\x1e\x09\x20\x09\x1e\x09\x8f\x08\x8e\x08\x90\x08\x22\x09\xeb\x08"
@@ -244,7 +247,7 @@ async def test_invalid_response(
             "low_value",
         ),
         (
-            bytearray(
+            (
                 b"\x7e\xa1\x11\x00\x00\x9e\x05\x04\x04\x16\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
                 b"\x88\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x1e\x09\x1b\x09\x1e\x09"
                 b"\x1d\x09\x1d\x09\x1e\x09\x20\x09\x1e\x09\x8f\x08\x8e\x08\x90\x08\x22\x09\xeb\x08"
@@ -260,17 +263,11 @@ async def test_invalid_response(
     ],
     ids=lambda param: param[1],
 )
-def prb_response(request: pytest.FixtureRequest) -> tuple[bytearray, str]:
-    """Return faulty response frame."""
-    assert isinstance(request.param, tuple)
-    return request.param
-
-
 async def test_problem_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bms_timeout,
     patch_bleak_client,
-    problem_response: tuple[bytearray, str],
+    problem_response: tuple[bytes, str],
 ) -> None:
     """Test data update with BMS returning error flags."""
 
@@ -285,12 +282,89 @@ async def test_problem_response(
 
     bms = BMS(generate_ble_device())
 
-    result: BMSSample = await bms.async_update()
+    result: BMSSample = await bms.update()
+    low: bool = problem_response[1] == "low_value"
     assert result == _RESULT_DEFS | {
         "problem": True,
-        "problem_code": (0x202 if problem_response[1] == "low_value" else 0xE0E),
+        "problem_code": (0x202 if low else 0xE0E),
+        "problems": (
+            [
+                BMSProblem(PT.CELL_UV, SV.PROTECT, "Cell undervoltage"),
+                BMSProblem(PT.CELL_OV, SV.PROTECT, "Cell overvoltage"),
+            ]
+            if low
+            else [
+                BMSProblem(PT.FET_FAILURE, SV.FAULT, "Discharge MOSFET failed to open"),
+                BMSProblem(PT.FET_LOCKED, SV.INFO, "Charge MOSFET manually closed"),
+            ]
+        ),
         "chrg_mosfet": False,
         "dischrg_mosfet": False,
     }
+
+    await bms.disconnect()
+
+
+@pytest.mark.parametrize(
+    ("dischrg_state", "chrg_state", "expected"),
+    [
+        (
+            0x0B,
+            0x01,
+            {
+                "problem": False,
+                "problem_code": 0x000B,
+                "problems": [BMSProblem(PT.OTHER, SV.INFO, "Charger connected")],
+                "chrg_mosfet": True,
+                "dischrg_mosfet": False,
+            },
+        ),
+        (
+            0x01,
+            0x0E,
+            {
+                "problem": False,
+                "problem_code": 0x0E00,
+                "problems": [BMSProblem(PT.FET_LOCKED, SV.INFO, "Charge MOSFET manually closed")],
+                "chrg_mosfet": False,
+                "dischrg_mosfet": True,
+            },
+        ),
+        (
+            0x01,
+            0x13,
+            {
+                "problem": True,
+                "problem_code": 0x1300,
+                "problems": [BMSProblem(PT.UNKNOWN, SV.WARN, "Unknown problem value 0x13")],
+                "chrg_mosfet": False,
+                "dischrg_mosfet": True,
+            },
+        ),
+    ],
+    ids=["charger_connected", "charge_manually_closed", "unknown_charge_state"],
+)
+async def test_fet_states(
+    monkeypatch: pytest.MonkeyPatch,
+    patch_bms_timeout,
+    patch_bleak_client,
+    dischrg_state: int,
+    chrg_state: int,
+    expected: BMSSample,
+) -> None:
+    """Test that charge and discharge MOSFET states are decoded independently."""
+
+    frame: bytearray = bytearray(MockANTBleakClient.RESP[0x1])
+    pos: Final[int] = 46 + (frame[BMS._TEMP_POS] + frame[BMS._CELL_COUNT]) * 2
+    frame[pos : pos + 2] = bytes([dischrg_state, chrg_state])
+    frame[-4:-2] = crc_modbus(frame[1:-4]).to_bytes(2, "little")
+
+    patch_bms_timeout()
+    monkeypatch.setattr(MockANTBleakClient, "RESP", MockANTBleakClient.RESP | {0x1: frame})
+    patch_bleak_client(MockANTBleakClient)
+
+    bms = BMS(generate_ble_device())
+
+    assert await bms.update() == _RESULT_DEFS | expected
 
     await bms.disconnect()

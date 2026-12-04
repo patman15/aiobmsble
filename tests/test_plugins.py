@@ -1,37 +1,58 @@
-"""Test the aiobmsble library base class functions."""
+"""Test the common functionality of aiobmsble library plugins."""
 
-# Discover all subclasses of BaseBMS in the aiobmsble package
+from collections.abc import Awaitable, Callable
 import importlib
 import inspect
 from pathlib import Path
 import pkgutil
+import random
 from types import ModuleType
 from typing import Final
 
+from bleak.backends.characteristic import BleakGATTCharacteristic
+from bleak.backends.service import BleakGATTService
+import pytest
+
 import aiobmsble
+from aiobmsble import PROBLEM_DEFAULTS, BMSProblem, PrbType
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.test_data import bms_advertisements, ignore_advertisements
-from aiobmsble.utils import bms_supported, load_bms_plugins
+from aiobmsble.utils import load_bms_plugins
+from tests.bluetooth import generate_ble_device
+from tests.conftest import MockBleakClient
+
+_SEVERITY_WORDS: Final[frozenset[str]] = frozenset(
+    {
+        "warning",
+        "protection",
+        "protect",
+        "protected",
+        "fault",
+        "faulty",
+        "failure",
+        "alarm",
+        "alarmed",
+        "error",
+    }
+)
 
 
 def test_advertisements_unique() -> None:
     """Check that each advertisement only matches one, the right BMS."""
     for adv, mac_addr, bms_real, _comments in bms_advertisements():
         for bms_under_test in load_bms_plugins():
-            supported: bool = bms_supported(bms_under_test.BMS, adv, mac_addr)
-            assert supported == (
-                f"aiobmsble.bms.{bms_real}" == bms_under_test.__name__
-            ), f"{adv} {"incorrectly matches"if supported else "does not match"} {bms_under_test.__name__}!"
+            supported: bool = bms_under_test.BMS.matches(adv, mac_addr)
+            assert supported == (f"aiobmsble.bms.{bms_real}" == bms_under_test.__name__), (
+                f"{adv} {'incorrectly matches' if supported else 'does not match'} {bms_under_test.__name__}!"
+            )
 
 
 def test_advertisements_ignore() -> None:
     """Check that each advertisement to be ignored is actually ignored."""
     for adv, mac_addr, reason, _comments in ignore_advertisements():
         for bms_under_test in load_bms_plugins():
-            supported: bool = bms_supported(bms_under_test.BMS, adv, mac_addr)
-            assert (
-                not supported
-            ), f"{adv} incorrectly matches {bms_under_test.__name__}! {reason=}"
+            supported: bool = bms_under_test.BMS.matches(adv, mac_addr)
+            assert not supported, f"{adv} incorrectly matches {bms_under_test.__name__}! {reason=}"
 
 
 def get_defined_methods(cls: type) -> list[str]:
@@ -66,9 +87,7 @@ def _get_bms_subclasses() -> list[tuple[type[BaseBMS], str]]:
     subclasses: list[tuple[type[BaseBMS], str]] = []
 
     # Find all subclasses of BaseBMS
-    for _, module_name, _ in pkgutil.walk_packages(
-        aiobmsble.__path__, aiobmsble.__name__ + "."
-    ):
+    for _, module_name, _ in pkgutil.walk_packages(aiobmsble.__path__, aiobmsble.__name__ + "."):
         module: ModuleType = importlib.import_module(module_name)
         for _name, obj in inspect.getmembers(module, inspect.isclass):
             if issubclass(obj, BaseBMS) and obj is not BaseBMS:
@@ -103,16 +122,90 @@ def test_subclass_method_order() -> None:
         )
 
 
+async def test_stale_data_cleared(
+    monkeypatch: pytest.MonkeyPatch, plugin_fixture: ModuleType
+) -> None:
+    """Verify that sustained max-size random notifications never raise BufferError.
+
+    Delivers more _BLE_MAX_ATTR_SIZE chunks of random (invalid) data than the frame
+    buffer can hold, to check that each plugin discards stale data instead of
+    overflowing its buffer.
+    """
+
+    async def patch_init() -> None:
+        """Skip the connection init to allow direct notification delivery."""
+
+    monkeypatch.setattr("aiobmsble.basebms.BleakClient", MockBleakClient)
+
+    bms: BaseBMS = plugin_fixture.BMS(generate_ble_device(name="MockChunk BMS"))
+    # skip connection init (e.g. JK BMS overloads) to allow direct notification delivery
+    monkeypatch.setattr(bms, "_init_connection", patch_init)
+
+    char = BleakGATTCharacteristic(
+        None, 1, "fff4", ["notify"], lambda: 512, BleakGATTService(None, 0, "fff0")
+    )
+    handler: Callable[..., Awaitable[None] | None] = bms._notification_handler  # type: ignore[attr-defined]
+    rng = random.Random(42)
+
+    # buffer capacity is max(_MAX_MSG_LEN, _BLE_MAX_ATTR_SIZE) * 2, so delivering
+    # this many chunks overflows it unless stale data is cleared
+    size = BaseBMS._BLE_MAX_ATTR_SIZE
+    chunk_count = max(BaseBMS._MAX_MSG_LEN, size) // size + 2
+
+    await bms._connect()
+    try:
+        for _ in range(chunk_count):
+            try:
+                if inspect.isawaitable(result := handler(char, bytearray(rng.randbytes(size)))):
+                    await result
+            except BufferError as exc:
+                pytest.fail(f"{plugin_fixture.__name__}: {exc!r}")
+    finally:
+        await bms.disconnect()
+
+
 def test_alive_interval_requires_alive_override() -> None:
     """Verify plugins with an alive interval override the keep-alive hook."""
     subclasses: list[tuple[type[BaseBMS], str]] = _get_bms_subclasses()
 
     for subclass, file_path in subclasses:
-        if subclass.ALIVE_INTERVAL is not None:
+        if subclass._ALIVE_INTERVAL is not None:
             assert "_alive" in subclass.__dict__, (
-                f"{subclass.__name__} sets ALIVE_INTERVAL but does not override _alive\n"
+                f"{subclass.__name__} sets _ALIVE_INTERVAL but does not override _alive\n"
                 f"File: {file_path}"
             )
+
+
+def test_problem_definitions() -> None:
+    """Verify the problem definitions of all plugins are consistent."""
+    for subclass, file_path in _get_bms_subclasses():
+        prb_mask: int | None = getattr(subclass, "_PRB_MASK", None)
+        seen: set[tuple[int, int | None]] = set()
+        for prb_def in subclass._PROBLEMS:
+            where: str = f"{file_path}: {prb_def}"
+            assert prb_def.mask > 0, f"empty mask\n{where}"
+            assert prb_def.value is None or not prb_def.value & ~prb_def.mask, (
+                f"value outside of mask\n{where}"
+            )
+            assert prb_mask is None or not prb_def.mask & ~prb_mask, (
+                f"definition is unreachable, bits are cleared by _PRB_MASK\n{where}"
+            )
+            assert (prb_def.mask, prb_def.value) not in seen, f"duplicate definition\n{where}"
+            seen.add((prb_def.mask, prb_def.value))
+            if prb_def.value is None:  # single flags must not overlap value coded fields
+                assert not any(prb_def.mask & mask for mask, value in seen if value is not None), (
+                    f"flag overlaps a value coded field\n{where}"
+                )
+            if prb_def.text:
+                assert not any(word in prb_def.text.lower() for word in _SEVERITY_WORDS), (
+                    f"text repeats the severity level, {BMSProblem!s} appends it\n{where}"
+                )
+                default: str = PROBLEM_DEFAULTS[prb_def.kind].text
+                assert sorted(prb_def.text.lower().split()) != sorted(default.lower().split()), (
+                    f"text duplicates the generic text of {prb_def.kind}\n{where}"
+                )
+            if prb_def.kind is PrbType.OTHER:
+                assert prb_def.text, f"OTHER problem requires vendor specific text\n{where}"
 
 
 def test_no_pragma_no_cover() -> None:
@@ -129,6 +222,30 @@ def test_no_pragma_no_cover() -> None:
                 if "pragma" in line and "no cover" in line:
                     pragma_no_cover_files.append((file_path.name, line_num))
 
-    assert (
-        not pragma_no_cover_files
-    ), f"Found pragma no cover in: {pragma_no_cover_files}"
+    assert not pragma_no_cover_files, f"Found pragma no cover in: {pragma_no_cover_files}"
+
+
+def test_module_naming() -> None:
+    """Check that each BMS plugin has a test module named tests/bms/test_<name>_bms.py."""
+    tests_dir: Final[Path] = Path(__file__).parent / "bms"
+    missing: list[str] = [
+        plugin.__name__
+        for plugin in load_bms_plugins()
+        if not (tests_dir / f"test_{plugin.__name__.rsplit('.', 1)[-1]}.py").is_file()
+    ]
+    assert not missing, f"Missing test module for plugins: {missing}"
+
+
+def test_docs_naming() -> None:
+    """Check that each BMS doc page is named docs/<name>_bms.md after its plugin module."""
+    docs_dir: Final[Path] = Path(__file__).parent.parent / "docs"
+    extra_docs: Final[tuple[str, ...]] = ("quickstart.md",)
+    plugin_names: Final[set[str]] = {
+        plugin.__name__.rsplit(".", 1)[-1] for plugin in load_bms_plugins()
+    }
+    misnamed: list[str] = [
+        doc.name
+        for doc in sorted(docs_dir.glob("*.md"))
+        if doc.name not in extra_docs and doc.stem not in plugin_names
+    ]
+    assert not misnamed, f"Doc pages not named docs/<plugin_module>.md: {misnamed}"

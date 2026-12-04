@@ -8,14 +8,17 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import IntEnum
+import logging
 from typing import Final, NamedTuple
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSConfig, BMSDp, BMSInfo, BMSSample, MatcherPattern, TempSensor
-from aiobmsble.basebms import BaseBMS, b2str, crc_modbus
+from aiobmsble import BMSConfig, BMSInfo, BMSSample, TempSensor, TSKind
+from aiobmsble.basebms import BaseBMS
+from aiobmsble.exceptions import BMSDataError, BMSTimeoutError
+from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, b2str, crc_modbus
 
 
 class Proto(IntEnum):
@@ -49,7 +52,7 @@ class BMS(BaseBMS):
         cmds: tuple[BMS._dcmd, ...]
         info: BMS._dcmd
         mos: BMS._dcmd | None
-        fields: tuple[BMSDp, ...]
+        fields: tuple[BMSDp[BMSValue], ...]
 
     _PROTOS: Final[dict[Proto, BMS._ProtoDef]] = {
         Proto.D2: _ProtoDef(
@@ -64,9 +67,9 @@ class BMS(BaseBMS):
                 BMSDp("battery_level", 84, 2, False, lambda x: x / 10, 62),
                 BMSDp("cycle_charge", 96, 2, False, lambda x: x / 10, 62),
                 BMSDp("cell_count", 98, 2, False, lambda x: min(x, 32), 62),
-                BMSDp("temp_sensors", 100, 2, False, lambda x: min(x, 8), 62),
+                BMSDp("temp_count", 100, 2, False, lambda x: min(x, 8), 62),
                 BMSDp("cycles", 102, 2, False, idx=62),
-                BMSDp("delta_voltage", 112, 2, False, lambda x: x / 1000, 62),
+                BMSDp("delta_cell_voltage", 112, 2, False, lambda x: x / 1000, 62),
                 BMSDp("problem_code", 116, 8, False, lambda x: x % 2**64, 62),
                 BMSDp("balancer", 104, 2, False, idx=62),
                 BMSDp("chrg_mosfet", 106, 2, False, bool, 62),
@@ -85,7 +88,7 @@ class BMS(BaseBMS):
                 BMSDp("battery_level", 116, 2, False, lambda x: x / 10, 64),
                 BMSDp("cell_count", 120, 2, False, lambda x: min(x, 48), 64),
                 BMSDp("cycle_charge", 20, 2, False, lambda x: x / 10, 62),
-                BMSDp("temp_sensors", 122, 2, False, lambda x: min(x, 8), 64),
+                BMSDp("temp_count", 122, 2, False, lambda x: min(x, 8), 64),
                 BMSDp("cycles", 22, 2, False, idx=62),
                 BMSDp("problem_code", 88, 4, False, idx=62),
                 BMSDp("balancer", 24, 2, False, idx=62),
@@ -100,17 +103,17 @@ class BMS(BaseBMS):
         self,
         ble_device: BLEDevice,
         config: BMSConfig | None = None,
-        logger_name: str = "",
+        logger: logging.Logger | None = None,
     ) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config, logger_name)
+        super().__init__(ble_device, config, logger)
         self._proto: Proto = Proto.D2
         self._msg: bytes = b""
-        self._mos_avail: bool | None = None
+        self._fet_avail: bool | None = None
 
     @staticmethod
     def matcher_dict_list() -> list[MatcherPattern]:
-        """Provide BluetoothMatcher definition."""
+        """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return [
             MatcherPattern(
                 local_name="DL-*",
@@ -122,29 +125,27 @@ class BMS(BaseBMS):
                 manufacturer_id=m_id,
                 connectable=True,
             )
-            for m_id in (0x102, 0x104, 0x302, 0x303, 0x402)
+            for m_id in (0x102, 0x104, 0x107, 0x302, 0x303, 0x402)
         ]
 
     @staticmethod
     def uuid_services() -> tuple[str, ...]:
-        """Return list of 128-bit UUIDs of services required by BMS."""
+        """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("fff0"),)
 
     @staticmethod
     def uuid_rx() -> str:
-        """Return 16-bit UUID of characteristic that provides notification/read property."""
+        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "fff1"
 
     @staticmethod
     def uuid_tx() -> str:
-        """Return 16-bit UUID of characteristic that provides write property."""
+        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "fff2"
 
     async def _fetch_device_info(self) -> BMSInfo:
         """Fetch the device information via BLE."""
-        await self._await_msg(
-            BMS._cmd_modbus(self._proto, *BMS._PROTOS[self._proto].info)
-        )
+        await self._await_msg(BMS._cmd_modbus(self._proto, *BMS._PROTOS[self._proto].info))
         if self._msg[0] == BMS._PROTOS[Proto.X81].resp:
             return {
                 "sw_version": b2str(self._msg[3:31]),
@@ -168,17 +169,15 @@ class BMS(BaseBMS):
                 )
                 self._log.debug("detected protocol: 0x%X", self._proto)
                 if BMS._PROTOS[self._proto].mos is None:
-                    self._mos_avail = False
+                    self._fet_avail = False
                 break
             except TimeoutError:
                 ...  # try next protocol
         else:
             self._proto = Proto.D2  # fallback to first protocol
-            raise TimeoutError
+            raise BMSTimeoutError
 
-    def _notification_handler(
-        self, _sender: BleakGATTCharacteristic, data: bytearray
-    ) -> None:
+    def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         self._log.debug("RX BLE data: %s", data)
 
         if (
@@ -202,35 +201,35 @@ class BMS(BaseBMS):
         self._msg = bytes(data)
         self._msg_event.set()
 
-    async def _async_update(self) -> BMSSample:
+    async def _update(self) -> BMSSample:
         """Update battery status information."""
         result: BMSSample = {}
         proto_def = BMS._PROTOS[self._proto]
-        if self._mos_avail in (True, None) and proto_def.mos is not None:
+        if self._fet_avail in (True, None) and proto_def.mos is not None:
             try:
                 # request MOS temperature (possible: response, stuck response, no response)
                 await self._await_msg(BMS._cmd_modbus(self._proto, *proto_def.mos))
 
-                if self._mos_avail is None and self._msg[
+                if self._fet_avail is None and self._msg[
                     BMS._MOSTEMP_POS : BMS._MOSTEMP_POS + 2
                 ] in (b"\x00\x00", b"\xff\xff"):
                     self._log.debug("MOS temperature invalid, deactivating")
-                    self._mos_avail = False
+                    self._fet_avail = False
                 else:
-                    result["temp_values"] = [
+                    result["temperature"] = [
                         TempSensor(
                             int.from_bytes(
                                 self._msg[BMS._MOSTEMP_POS : BMS._MOSTEMP_POS + 2],
                                 byteorder="big",
                             )
                             - 40,
-                            TempSensor.T.MOSFET,
+                            TSKind.MOSFET,
                         )
                     ]
-                    self._mos_avail = True
+                    self._fet_avail = True
             except TimeoutError:
                 self._log.debug("MOS temperature read failed, deactivating")
-                self._mos_avail = False
+                self._fet_avail = False
 
         rt_msgs: dict[int, bytes] = {}
         for cmd in proto_def.cmds:
@@ -241,23 +240,23 @@ class BMS(BaseBMS):
             rt_msgs[cmd.length] = self._msg
 
         if len(rt_msgs) != len(proto_def.cmds):
-            raise ValueError("BMS data incomplete.")
+            raise BMSDataError
 
         result |= BMS._decode_data(proto_def.fields, rt_msgs, start=BMS._HEAD_LEN)
 
         rt1_msg: Final[bytes] = next(iter(rt_msgs.values()))
         # add temperature sensors
-        result.setdefault("temp_values", []).extend(
-            BMS._temp_values(
+        result.setdefault("temperature", []).extend(
+            BMS._decode_temp(
                 rt1_msg,
-                values=result.get("temp_sensors", 0),
+                values=result.get("temp_count", 0),
                 start=proto_def.max_cells * 2 + BMS._HEAD_LEN,
                 offset=40,
             )
         )
 
         # get cell voltages
-        result["cell_voltages"] = BMS._cell_voltages(
+        result["cell_voltages"] = BMS._decode_cells(
             rt1_msg, cells=result.get("cell_count", 0), start=BMS._HEAD_LEN
         )
 

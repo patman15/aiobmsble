@@ -7,8 +7,9 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 import pytest
 
-from aiobmsble import BMSConfig, BMSSample, TempSensor as TS
+from aiobmsble import BMSConfig, BMSSample, PrbType as PT, TempSensor as TS
 from aiobmsble.bms.ej_bms import BMS
+from aiobmsble.plugin import decode_problems
 from tests.bluetooth import generate_ble_device
 from tests.conftest import MockBleakClient
 from tests.test_basebms import BMSBasicTests
@@ -27,20 +28,20 @@ class MockEJBleakClient(MockBleakClient):
 
     def _response(
         self, char_specifier: BleakGATTCharacteristic | int | str | UUID, data: Buffer
-    ) -> bytearray:
+    ) -> bytes:
         if isinstance(char_specifier, str) and normalize_uuid_str(
             char_specifier
         ) != normalize_uuid_str("6e400002-b5a3-f393-e0a9-e50e24dcca9e"):
-            return bytearray()
+            return b""
         cmd: int = int(bytes(data)[3:5], 16)
         if cmd == 0x02:
-            return bytearray(
+            return (
                 b":0082310080000101C00000880F540F3C0F510FD70F310F2C0F340F3A0FED0FED0000000000000000"
                 b"000000000000000248424242F0000000000000000001AB~"
-            )  # TODO: put numbers
+            )  # 39.517 V, -0.02 A, 1%, 0 cycles, 10 cells, 32 °C; MOSFETs on
         if cmd == 0x10:
-            return bytearray(b":009031001E00000002000A000AD8~")  # TODO: put numbers
-        return bytearray()
+            return b":009031001E00000002000A000AD8~"  # cycle_charge=0.2 Ah
+        return b""
 
     async def write_gatt_char(
         self,
@@ -57,7 +58,7 @@ class MockEJBleakClient(MockBleakClient):
             self._response(char_specifier, data)[i : i + BT_FRAME_SIZE]
             for i in range(0, len(self._response(char_specifier, data)), BT_FRAME_SIZE)
         ]:
-            self._notify_callback("MockEJBleakClient", notify_data)
+            self._notify_callback("MockEJBleakClient", bytearray(notify_data))
 
 
 class MockEJsfBleakClient(MockEJBleakClient):
@@ -65,18 +66,18 @@ class MockEJsfBleakClient(MockEJBleakClient):
 
     def _response(
         self, char_specifier: BleakGATTCharacteristic | int | str | UUID, data: Buffer
-    ) -> bytearray:
+    ) -> bytes:
         if isinstance(char_specifier, str) and normalize_uuid_str(
             char_specifier
         ) != normalize_uuid_str("6e400002-b5a3-f393-e0a9-e50e24dcca9e"):
-            return bytearray()
+            return b""
 
-        if int(bytearray(data)[3:5], 16) == 0x02:
-            return bytearray(
+        if int(bytes(data)[3:5], 16) == 0x02:
+            return (
                 b":008231008C000000000000000CBF0CC00CEA0CD50000000000000000000000000000000000000000"
                 b"00000000008C000041282828F000000000000100004B044C05DC05DCB2~"
             )
-        return bytearray()
+        return b""
 
     @staticmethod
     def values() -> BMSSample:
@@ -89,14 +90,14 @@ class MockEJsfBleakClient(MockEJBleakClient):
             "cycle_charge": 110.0,
             "cell_count": 4,
             "cell_voltages": [3.263, 3.264, 3.306, 3.285],
-            "delta_voltage": 0.043,
-            "temperature": 25,
-            "temp_values": [TS(25)],
-            "cycle_capacity": 1442.98,
+            "delta_cell_voltage": 0.043,
+            "temperature": [TS(25)],
+            "cycle_energy": 1442.98,
             "power": 18.365,
             "battery_charging": True,
             "problem": False,
             "problem_code": 0,
+            "problems": [],
             "balancer": 0,
             "chrg_mosfet": True,
             "dischrg_mosfet": True,
@@ -110,10 +111,9 @@ class MockEJsfnoCRCBleakClient(MockEJsfBleakClient):
 
     def _response(
         self, char_specifier: BleakGATTCharacteristic | int | str | UUID, data: Buffer
-    ) -> bytearray:
-        ret: bytearray = MockEJsfBleakClient._response(self, char_specifier, data)
-        ret[-3:-1] = b"00"  # patch to wrong CRC
-        return ret
+    ) -> bytes:
+        resp: bytes = MockEJsfBleakClient._response(self, char_specifier, data)
+        return resp[:-3] + b"00" + resp[-1:]  # patch to wrong CRC
 
 
 class MockEJinvalidBleakClient(MockEJBleakClient):
@@ -121,16 +121,27 @@ class MockEJinvalidBleakClient(MockEJBleakClient):
 
     def _response(
         self, char_specifier: BleakGATTCharacteristic | int | str | UUID, data: Buffer
-    ) -> bytearray:
+    ) -> bytes:
         if isinstance(char_specifier, str) and normalize_uuid_str(
             char_specifier
         ) != normalize_uuid_str("6e400002-b5a3-f393-e0a9-e50e24dcca9e"):
-            return bytearray()
+            return b""
 
-        return bytearray(
+        return (
             b":0082310080000101C00000880F540F3C0F510FD70F310F2C0F340F3A0FED0FED0000000000000000"
             b"000000000000000248424242F0000000000000000001AB~"
-        )  # TODO: put numbers
+        )  # 39.517 V, -0.02 A, 1%, 0 cycles, 10 cells, 32 °C; MOSFETs on
+
+
+class MockEJwrongCmdBleakClient(MockEJBleakClient):
+    """Emulate a E&J technology BMS BleakClient replying with unexpected commands."""
+
+    def _response(
+        self, char_specifier: BleakGATTCharacteristic | int | str | UUID, data: Buffer
+    ) -> bytes:
+        if int(bytes(data)[3:5], 16) == 0x02:
+            return b":009031001E00000002000A000AD8~"  # CAP reply to RT request
+        return b":009131001E00000002000A000AD7~"  # unknown command 0x11
 
 
 async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
@@ -140,7 +151,7 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
     bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
 
-    assert await bms.async_update() == {
+    assert await bms.update() == {
         "voltage": 39.517,
         "current": -0.02,
         "battery_level": 1,
@@ -159,15 +170,15 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
             4.077,
             4.077,
         ],
-        "delta_voltage": 0.193,
-        "temperature": 32,
-        "temp_values": [32],
-        "cycle_capacity": 7.903,
+        "delta_cell_voltage": 0.193,
+        "temperature": [32],
+        "cycle_energy": 7.903,
         "power": -0.79,
         "runtime": 36000,
         "battery_charging": False,
         "problem": False,
         "problem_code": 0,
+        "problems": [],
         "balancer": False,
         "chrg_mosfet": True,
         "dischrg_mosfet": True,
@@ -175,25 +186,23 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
     }
 
     # query again to check already connected state
-    await bms.async_update()
+    await bms.update()
     assert bms.is_connected is keep_alive_fixture
 
     await bms.disconnect()
 
 
-async def test_update_single_frame(
-    patch_bleak_client, keep_alive_fixture: bool
-) -> None:
+async def test_update_single_frame(patch_bleak_client, keep_alive_fixture: bool) -> None:
     """Test E&J technology BMS data update."""
 
     patch_bleak_client(MockEJsfBleakClient)
 
     bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
 
-    assert await bms.async_update() == MockEJsfBleakClient.values()
+    assert await bms.update() == MockEJsfBleakClient.values()
 
     # query again to check already connected state
-    await bms.async_update()
+    await bms.update()
     assert bms.is_connected is keep_alive_fixture
 
     await bms.disconnect()
@@ -206,7 +215,7 @@ async def test_update_sf_no_crc(patch_bleak_client) -> None:
 
     bms = BMS(generate_ble_device("cc:cc:cc:cc:cc:cc", "libattU_MockBLEDevice"), BMSConfig(True))
 
-    assert await bms.async_update() == MockEJsfnoCRCBleakClient.values()
+    assert await bms.update() == MockEJsfnoCRCBleakClient.values()
 
     await bms.disconnect()
 
@@ -218,27 +227,38 @@ async def test_invalid(patch_bleak_client) -> None:
 
     bms = BMS(generate_ble_device())
 
-    assert await bms.async_update() == {}
+    assert await bms.update() == {}
     await bms.disconnect()
 
 
-@pytest.fixture(
-    name="wrong_response",
-    params=[
-        (b"x009031001E0000001400080016F4~", "wrong SOI"),
-        (b":009031001E0000001400080016F4x", "wrong EOI"),
-        (b":009031001D0000001400080016F4~", "wrong length"),
-        (b":009031001E00000002000A000AD9~", "wrong CRC"),
-        (b":009031001E000X001400080016F4~", "wrong encoding"),
+async def test_unexpected_reply(patch_bleak_client) -> None:
+    """Test E&J technology BMS data update with replies to wrong commands."""
+
+    patch_bleak_client(MockEJwrongCmdBleakClient)
+
+    bms = BMS(generate_ble_device())
+
+    assert await bms.update() == {}
+    await bms.disconnect()
+
+
+@pytest.mark.parametrize(
+    "wrong_response",
+    [
+        b"x009031001E0000001400080016F4~",
+        b":009031001E0000001400080016F4x",
+        b":009031001D0000001400080016F4~",
+        b":009031001E00000002000A000AD9~",
+        b":009031001E000X001400080016F4~",
     ],
-    ids=lambda param: param[1],
+    ids=[
+        "wrong SOI",
+        "wrong EOI",
+        "wrong length",
+        "wrong CRC",
+        "wrong encoding",
+    ],
 )
-def fix_response(request: pytest.FixtureRequest) -> bytes:
-    """Return faulty response frame."""
-    assert isinstance(request.param[0], bytes)
-    return request.param[0]
-
-
 async def test_invalid_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
@@ -249,9 +269,7 @@ async def test_invalid_response(
 
     patch_bms_timeout()
 
-    monkeypatch.setattr(
-        MockEJBleakClient, "_response", lambda _s, _c, _d: wrong_response
-    )
+    monkeypatch.setattr(MockEJBleakClient, "_response", lambda _s, _c, _d: wrong_response)
 
     patch_bleak_client(MockEJBleakClient)
 
@@ -259,24 +277,24 @@ async def test_invalid_response(
 
     result: BMSSample = {}
     with pytest.raises(TimeoutError):
-        result = await bms.async_update()
+        result = await bms.update()
 
     assert not result
     await bms.disconnect()
 
 
-@pytest.fixture(
-    name="problem_response",
-    params=[
+@pytest.mark.parametrize(
+    "problem_response",
+    [
         (
-            bytearray(
+            (
                 b":008231008C000000000000000CBF0CC00CEA0CD50000000000000000000000000000000000000000"
                 b"00000000008C000041282828F004000000000100004B044C05DC05DCAE~"
             ),
             "first_bit",
         ),
         (
-            bytearray(
+            (
                 b":008231008C000000000000000CBF0CC00CEA0CD50000000000000000000000000000000000000000"
                 b"00000000008C000041282828F800000000000100004B044C05DC05DCAA~"
             ),
@@ -285,35 +303,38 @@ async def test_invalid_response(
     ],
     ids=lambda param: param[1],
 )
-def prb_response(request: pytest.FixtureRequest) -> tuple[bytearray, str]:
-    """Return faulty response frame."""
-    assert (
-        isinstance(request.param, tuple)
-        and isinstance(request.param[0], bytearray)
-        and isinstance(request.param[1], str)
-    )
-    return request.param
-
-
 async def test_problem_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
-    problem_response: tuple[bytearray, str],
+    problem_response: tuple[bytes, str],
 ) -> None:
     """Test data update with BMS returning error flags."""
 
-    monkeypatch.setattr(
-        MockEJBleakClient, "_response", lambda _s, _c, _d: problem_response[0]
-    )
+    monkeypatch.setattr(MockEJBleakClient, "_response", lambda _s, _c, _d: problem_response[0])
 
     patch_bleak_client(MockEJBleakClient)
 
     bms = BMS(generate_ble_device())
 
-    result: BMSSample = await bms.async_update()
+    result: BMSSample = await bms.update()
     assert result.get("problem", False)  # we expect a problem
-    assert result.get("problem_code", 0) == (
-        0x4 if problem_response[1] == "first_bit" else 0x800
-    )
+    assert result.get("problem_code", 0) == (0x4 if problem_response[1] == "first_bit" else 0x800)
+    assert [problem.kind for problem in result.get("problems", [])] == [
+        PT.PACK_OV if problem_response[1] == "first_bit" else PT.DISCHARGE_UT
+    ]
 
     await bms.disconnect()
+
+
+@pytest.mark.parametrize(
+    ("code", "expected"),
+    [
+        (0x0014, [PT.PACK_OV, PT.CHARGE_OC]),
+        (0x0A00, [PT.CHARGE_UT, PT.DISCHARGE_UT]),
+        (0x0FFC, [definition.kind for definition in BMS._PROBLEMS]),
+    ],
+    ids=["voltage_and_current", "low_temperature", "all"],
+)
+def test_combined_problems(code: int, expected: list[PT]) -> None:
+    """Test that simultaneously reported problems are all decoded."""
+    assert [problem.kind for problem in decode_problems(code, BMS._PROBLEMS)] == expected

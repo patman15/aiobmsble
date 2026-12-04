@@ -7,7 +7,7 @@ from uuid import UUID
 from bleak.backends.characteristic import BleakGATTCharacteristic
 import pytest
 
-from aiobmsble import BMSConfig, BMSSample, TempSensor as TS
+from aiobmsble import BMSConfig, BMSSample, PrbType as PT, TempSensor as TS
 from aiobmsble.bms.ws_nova_bms import BMS
 from tests.bluetooth import generate_ble_device
 from tests.conftest import MockBleakClient
@@ -15,7 +15,7 @@ from tests.test_basebms import BMSBasicTests
 
 BT_FRAME_SIZE = 20
 
-_PROTO_DEFS: Final[bytearray] = bytearray(
+_PROTO_DEFS: Final[bytes] = (
     b"\x3a\x32\x31\x37\x34\x32\x31\x32\x30\x43\x43\x32\x30\x32\x31\x32\x32\x34\x39\x33"
     b"\x38\x38\x30\x43\x31\x32\x43\x39\x35\x32\x43\x39\x35\x32\x43\x39\x39\x32\x43\x39"
     b"\x34\x32\x30\x32\x30\x32\x30\x32\x30\x32\x30\x32\x30\x32\x30\x32\x30\x32\x30\x32"
@@ -34,15 +34,14 @@ _RESULT_DEFS: Final[BMSSample] = {
     "voltage": 13.015,
     "current": -1.52,
     "battery_level": 52,
-    "delta_voltage": 0.005,
+    "delta_cell_voltage": 0.005,
     "power": -19.783,
     "runtime": 262537,
     "battery_charging": False,
     "cycle_charge": 110.849,
     "cycles": 5,
     "design_capacity": 200,
-    "temp_values": [TS(9.0)] * 4,
-    "temperature": 9.0,
+    "temperature": [TS(9.0)] * 4,
     "cell_voltages": [
         3.253,
         3.253,
@@ -50,10 +49,11 @@ _RESULT_DEFS: Final[BMSSample] = {
         3.252,
     ],
     "cell_count": 4,
-    "cycle_capacity": 1442.7,
+    "cycle_energy": 1442.7,
     "heater": False,
     "problem": False,
     "problem_code": 0,
+    "problems": [],
 }
 
 
@@ -66,7 +66,7 @@ class TestBasicBMS(BMSBasicTests):
 class MockWSNovaBleakClient(MockBleakClient):
     """Emulate a Wattstunde Nova BMS BleakClient."""
 
-    _RESP: bytearray = _PROTO_DEFS
+    _RESP: bytes = _PROTO_DEFS
 
     async def write_gatt_char(
         self,
@@ -80,16 +80,15 @@ class MockWSNovaBleakClient(MockBleakClient):
         if char_specifier != "FFF1":
             return
         for notify_data in [
-            self._RESP[i : i + BT_FRAME_SIZE]
-            for i in range(0, len(self._RESP), BT_FRAME_SIZE)
+            self._RESP[i : i + BT_FRAME_SIZE] for i in range(0, len(self._RESP), BT_FRAME_SIZE)
         ]:
-            self._notify_callback("MockStreamBleakClient", notify_data)
+            self._notify_callback("MockStreamBleakClient", bytearray(notify_data))
 
 
 class MockStreamBleakClient(MockWSNovaBleakClient):
     """Emulate a Wattstunde Nova BMS BleakClient sending data in stream mode."""
 
-    _RESP_NOTIFY: bytearray = _PROTO_DEFS
+    _RESP_NOTIFY: bytes = _PROTO_DEFS
 
     async def _notify(self) -> None:
         assert self._notify_callback is not None
@@ -97,7 +96,7 @@ class MockStreamBleakClient(MockWSNovaBleakClient):
             self._RESP_NOTIFY[i : i + BT_FRAME_SIZE]
             for i in range(0, len(self._RESP_NOTIFY), BT_FRAME_SIZE)
         ]:
-            self._notify_callback("MockStreamBleakClient", notify_data)
+            self._notify_callback("MockStreamBleakClient", bytearray(notify_data))
 
 
 async def test_update(
@@ -110,10 +109,10 @@ async def test_update(
 
     bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
 
-    assert await bms.async_update() == _RESULT_DEFS
+    assert await bms.update() == _RESULT_DEFS
 
     # query again to check already connected state
-    await bms.async_update()
+    await bms.update()
     assert bms.is_connected is keep_alive_fixture
 
     await bms.disconnect()
@@ -130,29 +129,29 @@ async def test_stream_update(
 
     bms = BMS(generate_ble_device())
 
-    assert await bms.async_update() == _RESULT_DEFS
+    assert await bms.update() == _RESULT_DEFS
     assert bms._msg_event.is_set() is False, "BMS does not request fresh data"
     assert "requesting BMS data" in caplog.text
 
     _client: MockStreamBleakClient = cast(MockStreamBleakClient, bms._client)
     caplog.clear()
-    _frame: bytearray = _PROTO_DEFS.copy()
+    _frame: bytearray = bytearray(_PROTO_DEFS)
     _frame[135:139] = b"2029"  # change cycles from 5 to 9
     monkeypatch.setattr(_client, "_RESP_NOTIFY", _frame)
     await _client._notify()
 
     # query again to see if updated streaming data is used
-    assert await bms.async_update() == _RESULT_DEFS | {"cycles": 0x9}
+    assert await bms.update() == _RESULT_DEFS | {"cycles": 0x9}
     assert "requesting BMS data" not in caplog.text, "BMS did not use streaming data"
 
     caplog.clear()
     # do not automatically send data this time
-    _frame = _PROTO_DEFS.copy()
+    _frame = bytearray(_PROTO_DEFS)
     _frame[135:139] = b"2429"  # change cycles from 9 to 73
     monkeypatch.setattr(_client, "_RESP_NOTIFY", _frame)
 
     # query again to see if BMS recovers if no data is sent
-    assert await bms.async_update() == _RESULT_DEFS
+    assert await bms.update() == _RESULT_DEFS
     assert "requesting BMS data" in caplog.text, "BMS did not use streaming data"
 
 
@@ -160,7 +159,7 @@ async def test_device_info(patch_bleak_client) -> None:
     """Test that the BMS returns initialized dynamic device information."""
     patch_bleak_client(MockWSNovaBleakClient)
     bms = BMS(generate_ble_device())
-    assert await bms.device_info() == {
+    assert await bms.device_info() == MockBleakClient.default_info | {
         "serial_number": "5500724211093",
     }
 
@@ -195,38 +194,62 @@ async def test_invalid_response(
     """Test data up date with BMS returning invalid data."""
 
     patch_bms_timeout()
-    monkeypatch.setattr(MockWSNovaBleakClient, "_RESP", bytearray(wrong_response))
+    monkeypatch.setattr(MockWSNovaBleakClient, "_RESP", wrong_response)
     patch_bleak_client(MockWSNovaBleakClient)
 
     bms = BMS(generate_ble_device())
 
     result: BMSSample = {}
     with pytest.raises(TimeoutError):
-        result = await bms.async_update()
+        result = await bms.update()
 
     assert not result
     await bms.disconnect()
 
 
 @pytest.mark.parametrize(
-    ("problem_response", "expected"),
+    ("problem_response", "expected", "expected_problem"),
     [
-        (b"\x43\x38\x32\x30", 0x0800),
-        (b"\x45\x30\x33\x30", 0x0010),
-        (b"\x46\x30\x32\x34", 0x0004),
-        (b"\x43\x30\x32\x38", 0x0008),
+        (b"\x46\x30\x32\x34", 0x0004, [PT.PACK_OV]),
+        (b"\x43\x30\x32\x38", 0x0008, [PT.PACK_UV]),
+        (b"\x45\x30\x33\x30", 0x0010, [PT.CHARGE_OC]),
+        (b"\x45\x30\x30\x30", 0x0020, [PT.SHORT_CIRCUIT]),
+        (b"\x45\x30\x36\x30", 0x0040, [PT.DISCHARGE_OC]),
+        (b"\x45\x30\x41\x30", 0x0080, [PT.DISCHARGE_OC]),
+        (b"\x46\x31\x32\x30", 0x0100, [PT.CHARGE_OT]),
+        (b"\x46\x32\x32\x30", 0x0200, [PT.CHARGE_UT]),
+        (b"\x43\x34\x32\x30", 0x0400, [PT.DISCHARGE_OT]),
+        (b"\x43\x38\x32\x30", 0x0800, [PT.DISCHARGE_UT]),
+        (
+            b"\x46\x32\x33\x34",
+            0x0214,
+            [PT.PACK_OV, PT.CHARGE_OC, PT.CHARGE_UT],
+        ),
     ],
-    ids=["lowT_dischrg", "overC_chrg", "high", "low"],
+    ids=[
+        "high_voltage",
+        "low_voltage",
+        "overcurrent_charging",
+        "short_circuit",
+        "overcurrent_discharging_c040",
+        "overcurrent_discharging_c080",
+        "high_temperature_charging",
+        "low_temperature_charging",
+        "high_temperature_discharging",
+        "low_temperature_discharging",
+        "combined",
+    ],
 )
 async def test_problem_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
     problem_response: bytes,
     expected: int,
+    expected_problem: list[PT],
 ) -> None:
     """Test data update with BMS returning error flags."""
 
-    _resp: bytearray = _PROTO_DEFS.copy()
+    _resp: bytearray = bytearray(_PROTO_DEFS)
     _resp[89:93] = problem_response
     monkeypatch.setattr(MockWSNovaBleakClient, "_RESP", _resp)
 
@@ -234,7 +257,11 @@ async def test_problem_response(
 
     bms = BMS(generate_ble_device())
 
-    result: BMSSample = await bms.async_update()
-    assert result == _RESULT_DEFS | {"problem": True, "problem_code": expected}
+    result: BMSSample = await bms.update()
+    assert result | {"problems": []} == _RESULT_DEFS | {
+        "problem": True,
+        "problem_code": expected,
+    }
+    assert [problem.kind for problem in result.get("problems", [])] == expected_problem
 
     await bms.disconnect()

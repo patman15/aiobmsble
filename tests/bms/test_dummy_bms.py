@@ -31,9 +31,7 @@ class MockDummyBleakClient(MockBleakClient):
         await super().write_gatt_char(char_specifier, data, response)
         assert self._notify_callback is not None
 
-        self._notify_callback(
-            "MockDummyBleakClient", bytearray(f"response to '{data!s}'", "UTF-8")
-        )
+        self._notify_callback("MockDummyBleakClient", bytearray(f"response to '{data!s}'", "UTF-8"))
 
 
 async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
@@ -43,17 +41,17 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
     bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
 
-    assert await bms.async_update() == {
+    assert await bms.update() == {
         "voltage": 12,
         "current": 1.5,
-        "temperature": 27.182,
+        "battery_level": 73,
         "battery_charging": True,
         "power": 18,
         "problem": False,
     }
 
     # query again to check already connected state
-    await bms.async_update()
+    await bms.update()
     assert bms.is_connected is keep_alive_fixture
 
     await bms.disconnect()

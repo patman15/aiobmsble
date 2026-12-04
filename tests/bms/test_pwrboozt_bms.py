@@ -1,0 +1,170 @@
+"""Test the PowerBoozt batteries implementation."""
+
+from collections.abc import Buffer
+from typing import Final
+from uuid import UUID
+
+from bleak.backends.characteristic import BleakGATTCharacteristic
+from bleak.uuids import normalize_uuid_str
+import pytest
+
+from aiobmsble import BMSConfig, BMSSample, PrbType as PT, TempSensor as TS
+from aiobmsble.bms.pwrboozt_bms import BMS
+from aiobmsble.plugin import decode_problems
+from tests.bluetooth import generate_ble_device
+from tests.conftest import MockBleakClient
+from tests.test_basebms import BMSBasicTests
+
+BT_FRAME_SIZE = 20
+
+_RESULT_DEFS: Final[BMSSample] = {
+    "battery_charging": False,
+    "battery_level": 99,
+    "current": -0.79,
+    "cycles": 3,
+    "design_capacity": 105,
+    "voltage": 13.618,
+    "problem_code": 0,
+    "problems": [],
+    "heater": False,
+    "cell_voltages": [3.406, 3.404, 3.409, 3.399],
+    "temperature": [TS(14.0)] * 4,
+    "cell_count": 4,
+    "delta_cell_voltage": 0.01,
+    "cycle_charge": 103.95,
+    "power": -10.758,
+    "runtime": 473696,
+    "cycle_energy": 1415.591,
+    "problem": False,
+}
+
+
+class TestBasicBMS(BMSBasicTests):
+    """Test the basic BMS functionality."""
+
+    bms_class = BMS
+
+
+@pytest.mark.parametrize(
+    ("work_state", "expected_problem"),
+    [
+        (0xF000, None),
+        (0xF001, None),
+        (0xF002, None),
+        (0xC010, PT.CHARGE_OC),
+        (0xC020, PT.SHORT_CIRCUIT),
+        (0xC040, PT.DISCHARGE_OC),
+        (0xC080, PT.DISCHARGE_OC),
+        (0xD004, PT.CELL_OV),
+        (0xD100, PT.CHARGE_OT),
+        (0xD200, PT.CHARGE_UT),
+        (0xE008, PT.CELL_UV),
+        (0xE400, PT.DISCHARGE_OT),
+        (0xE800, PT.DISCHARGE_UT),
+    ],
+)
+def test_decode_work_state(work_state: int, expected_problem: PT | None) -> None:
+    """Decode PowerBoozt operating and alarm states."""
+
+    msg: bytes = bytes(44) + work_state.to_bytes(2, "big")
+    decoded: BMSSample = BMS._decode_data(BMS._FIELDS, msg)
+    problem_code: int = work_state & BMS._PRB_MASK
+
+    assert decoded.get("problem_code") == problem_code
+    assert [problem.kind for problem in decode_problems(problem_code, BMS._PROBLEMS)] == (
+        [] if expected_problem is None else [expected_problem]
+    )
+
+
+class MockPwrBBleakClient(MockBleakClient):
+    """Emulate a PowerBoozt BleakClient."""
+
+    _MSG: bytes = (
+        b":01540100EC000102030405060D4E0D4C0D510D4700000000000000000000000000000000000000000000000"
+        b"0F00200003636363610D1800003167FFFFFFF3532000A0400036300019A280001A48E00019A28000105F0020"
+        b"600010000000000000000000000000000000000000000000000000000F0\x00~\x00\x00\x00"
+    )
+
+    def _response(
+        self, char_specifier: BleakGATTCharacteristic | int | str | UUID, data: Buffer
+    ) -> bytes:
+        if isinstance(char_specifier, str) and normalize_uuid_str(
+            char_specifier
+        ) != normalize_uuid_str("0000fff2-0000-1000-8000-00805f9b34fb"):
+            return b""
+        return self._MSG
+
+    async def write_gatt_char(
+        self,
+        char_specifier: BleakGATTCharacteristic | int | str | UUID,
+        data: Buffer,
+        response: bool | None = None,
+    ) -> None:
+        """Issue write command to GATT."""
+        await super().write_gatt_char(char_specifier, data, response)
+        assert self._notify_callback is not None
+        self._notify_callback("MockPwrBBleakClient", bytearray(b"AT\r\n"))
+        self._notify_callback("MockPwrBBleakClient", bytearray(b"AT\r\nillegal"))
+        for notify_data in [
+            self._response(char_specifier, data)[i : i + BT_FRAME_SIZE]
+            for i in range(0, len(self._response(char_specifier, data)), BT_FRAME_SIZE)
+        ]:
+            self._notify_callback("MockPwrBBleakClient", bytearray(notify_data))
+
+
+async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
+    """Test E&J technology BMS data update."""
+
+    patch_bleak_client(MockPwrBBleakClient)
+
+    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+
+    assert await bms.update() == _RESULT_DEFS
+
+    # query again to check already connected state
+    await bms.update()
+    assert bms.is_connected is keep_alive_fixture
+
+    await bms.disconnect()
+
+
+@pytest.mark.parametrize(
+    "wrong_response",
+    [
+        b"x015401001E000102030405060077~",
+        b":015401001E000102030405060077x",
+        b":015401001D000102030405060077~",
+        b":015401001E000102030405060000~",
+        b":015401001E00010203040506007X~",
+    ],
+    ids=[
+        "wrong_SOF",
+        "wrong_EOF",
+        "wrong_len",
+        "wrong_CRC",
+        "wrong_encoding",
+    ],
+)
+async def test_invalid_response(
+    monkeypatch: pytest.MonkeyPatch,
+    patch_bleak_client,
+    patch_bms_timeout,
+    wrong_response: bytes,
+) -> None:
+    """Test data up date with BMS returning invalid data."""
+
+    patch_bms_timeout()
+
+    monkeypatch.setattr(MockPwrBBleakClient, "_MSG", wrong_response)
+
+    patch_bleak_client(MockPwrBBleakClient)
+
+    bms = BMS(generate_ble_device())
+
+    result: BMSSample = {}
+    with pytest.raises(TimeoutError):
+        result = await bms.update()
+
+    assert not result
+    assert not bms._msg, "invalid frame must not be stored"
+    await bms.disconnect()

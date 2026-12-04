@@ -6,14 +6,26 @@ License: Apache-2.0, http://www.apache.org/licenses/
 
 import asyncio
 from functools import lru_cache
+import logging
 from typing import Final
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSConfig, BMSDp, BMSInfo, BMSMode, BMSSample, MatcherPattern, TempSensor
-from aiobmsble.basebms import BaseBMS, b2str, crc_sum, lstr2int
+from aiobmsble import (
+    BMSConfig,
+    BMSInfo,
+    BMSMode,
+    BMSSample,
+    PrbType as PT,
+    Severity as SV,
+    TempSensor,
+    TSKind,
+)
+from aiobmsble.basebms import BaseBMS
+from aiobmsble.exceptions import BMSUnsupportedError
+from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, b2str, crc_sum, lstr2int
 
 
 class BMS(BaseBMS):
@@ -26,7 +38,7 @@ class BMS(BaseBMS):
     _BT_MODULE_MSG: Final = b"\x41\x54\x0d\x0a"  # AT\r\n from BLE module
     _TYPE_POS: Final[int] = 4  # frame type is right after the header
     _INFO_LEN: Final[int] = 300
-    _FIELDS: Final[tuple[BMSDp, ...]] = (  # Protocol: JK02_32S; JK02_24S has offset -32
+    _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (  # Protocol: JK02_32S; JK02_24S has offset -32
         BMSDp("voltage", 150, 4, False, lambda x: x / 1000),
         BMSDp("current", 158, 4, True, lambda x: x / 1000),
         BMSDp("problem_code", 166, 4, False),
@@ -39,19 +51,49 @@ class BMS(BaseBMS):
         BMSDp("battery_health", 190, 1, False),
         BMSDp("chrg_mosfet", 198, 1, False, bool),
         BMSDp("dischrg_mosfet", 199, 1, False, bool),
-        BMSDp("temp_sensors", 214, 1, False),
+        BMSDp("temp_count", 214, 1, False),
         BMSDp("heater", 215, 1, False, bool),
         BMSDp("heater_current", 236, 2, True, lambda x: x / 1000),
     )
+    _PROBLEMS: tuple[BMSPrbDef, ...] = (
+        BMSPrbDef(1 << 0, PT.OTHER, text="Wire resistance"),
+        BMSPrbDef(1 << 1, PT.FET_OT),
+        BMSPrbDef(1 << 2, PT.OTHER, text="Cell count is not equal to settings"),
+        BMSPrbDef(1 << 4, PT.OTHER, SV.INFO, text="Battery is fully charged"),
+        BMSPrbDef(1 << 5, PT.PACK_OV),
+        BMSPrbDef(1 << 6, PT.CHARGE_OC),
+        BMSPrbDef(1 << 7, PT.SHORT_CIRCUIT, text="Charge short circuit"),
+        BMSPrbDef(1 << 8, PT.CHARGE_OT),
+        BMSPrbDef(1 << 9, PT.CHARGE_UT),
+        BMSPrbDef(1 << 10, PT.COMM_FAILURE),
+        BMSPrbDef(1 << 11, PT.CELL_UV),
+        BMSPrbDef(1 << 12, PT.PACK_UV),
+        BMSPrbDef(1 << 13, PT.DISCHARGE_OC),
+        BMSPrbDef(1 << 14, PT.SHORT_CIRCUIT, text="Discharge short circuit"),
+        BMSPrbDef(1 << 15, PT.DISCHARGE_OT),
+        BMSPrbDef(1 << 16, PT.FET_FAILURE, text="Charging MOSFET"),
+        BMSPrbDef(1 << 17, PT.FET_FAILURE, text="Discharging MOSFET"),
+        BMSPrbDef(1 << 18, PT.OTHER, text="GPS disconnected"),
+        BMSPrbDef(1 << 19, PT.OTHER, SV.INFO, text="Modify password in time"),
+        BMSPrbDef(1 << 20, PT.OTHER, text="Discharge on failed"),
+        BMSPrbDef(1 << 21, PT.SYSTEM_OT, text="Battery overtemperature"),
+        BMSPrbDef(1 << 22, PT.SENSOR_FAILURE, text="Temperature sensor"),
+        BMSPrbDef(1 << 23, PT.OTHER, text="PL module anomaly"),
+        BMSPrbDef(1 << 24, PT.OTHER, SV.FAULT, text="SCP release failed"),
+        BMSPrbDef(1 << 25, PT.DISCHARGE_OC, text="Discharge OCP II"),
+        BMSPrbDef(1 << 26, PT.DISCHARGE_OC, text="Discharge OCP III"),
+        BMSPrbDef(1 << 27, PT.DISCHARGE_UT),
+        BMSPrbDef(1 << 28, PT.FET_LOCKED, SV.PROTECT, text="GPS remote lock"),
+    )  # JK02 error bit definitions; undocumented bits remain UNKNOWN
 
     def __init__(
         self,
         ble_device: BLEDevice,
         config: BMSConfig | None = None,
-        logger_name: str = "",
+        logger: logging.Logger | None = None,
     ) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config, logger_name)
+        super().__init__(ble_device, config, logger)
         self._msg: bytes = b""
         self._char_write_handle: int = -1
         self._sw_version: int = 0
@@ -61,7 +103,7 @@ class BMS(BaseBMS):
 
     @staticmethod
     def matcher_dict_list() -> list[MatcherPattern]:
-        """Provide BluetoothMatcher definition."""
+        """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return [
             MatcherPattern(
                 {
@@ -75,17 +117,17 @@ class BMS(BaseBMS):
 
     @staticmethod
     def uuid_services() -> tuple[str, ...]:
-        """Return list of 128-bit UUIDs of services required by BMS."""
+        """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("ffe0"),)
 
     @staticmethod
     def uuid_rx() -> str:
-        """Return 16-bit UUID of characteristic that provides notification/read property."""
+        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "ffe1"
 
     @staticmethod
     def uuid_tx() -> str:
-        """Return 16-bit UUID of characteristic that provides write property."""
+        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "ffe1"
 
     async def _fetch_device_info(self) -> BMSInfo:
@@ -103,9 +145,50 @@ class BMS(BaseBMS):
             "serial_number": b2str(self._msg[86:94]),
         }
 
-    def _notification_handler(
-        self, _sender: BleakGATTCharacteristic, data: bytearray
+    async def _init_connection(
+        self, char_notify: BleakGATTCharacteristic | int | str | None = None
     ) -> None:
+        """Initialize RX/TX characteristics and protocol state."""
+        char_notify_handle: int = -1
+        self._char_write_handle = -1
+        self._bms_ready = False
+
+        for service in self._client.services:
+            for char in service.characteristics:
+                if char.uuid == normalize_uuid_str(
+                    BMS.uuid_rx()
+                ) or char.uuid == normalize_uuid_str(BMS.uuid_tx()):
+                    if "notify" in char.properties:
+                        char_notify_handle = char.handle
+                    if "write" in char.properties or "write-without-response" in char.properties:
+                        self._char_write_handle = char.handle
+        self._log.debug(
+            "received characteristic handles #%i (notify), #%i (write).",
+            char_notify_handle,
+            self._char_write_handle,
+        )
+        if char_notify_handle == -1 or self._char_write_handle == -1:
+            self._log.debug("failed to detect characteristics")
+            await self._client.disconnect()
+            raise BMSUnsupportedError(f"Failed to detect characteristics from {self.name}.")
+
+        await super()._init_connection()
+
+        # wait for BMS ready (0xC8)
+        _bms_info: BMSInfo = await self._fetch_device_info()
+        try:
+            self._sw_version = lstr2int(_bms_info.get("sw_version", "0"))
+        except ValueError:
+            self._log.debug("invalid sw_version '%s', assuming 0", _bms_info.get("sw_version"))
+            self._sw_version = 0
+        self._log.debug("device information: %s", _bms_info)
+        self._prot_offset = -32 if self._sw_version < 11 else 0
+        if not self._bms_ready:
+            self._valid_reply = 0xC8  # BMS ready confirmation
+            await asyncio.wait_for(self._wait_event(), timeout=BMS._TIMEOUT)
+        self._valid_reply = 0x02  # cell information
+
+    def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Retrieve BMS data update."""
 
         if data.startswith(BMS._BT_MODULE_MSG):
@@ -114,21 +197,16 @@ class BMS(BaseBMS):
                 return
 
         if (
-            len(self._frame) >= self._INFO_LEN
-            and (data.startswith((BMS._HEAD_RSP, BMS._HEAD_CMD)))
+            len(self._frame) >= self._INFO_LEN and (data.startswith((BMS._HEAD_RSP, BMS._HEAD_CMD)))
         ) or not self._frame.startswith(BMS._HEAD_RSP):
             self._frame.clear()
 
         self._frame.extend(data)
 
-        self._log.debug(
-            "RX BLE data (%s): %s", "start" if data == self._frame else "cnt.", data
-        )
+        self._log.debug("RX BLE data (%s): %s", "start" if data == self._frame else "cnt.", data)
 
         # verify that data is long enough
-        if (
-            len(self._frame) < BMS._INFO_LEN and self._frame.startswith(BMS._HEAD_RSP)
-        ) or len(self._frame) < BMS._TYPE_POS + 1:
+        if len(self._frame) < BMS._INFO_LEN and not self._frame.startswith(BMS._READY_MSG):
             return
 
         # check that message type is expected
@@ -155,61 +233,11 @@ class BMS(BaseBMS):
             self._log.debug("wrong data length (%i)", len(self._frame))
             del self._frame[BMS._INFO_LEN :]
 
-        if not self._check_integrity(
-            self._frame, crc_sum, slice(None, -1), slice(-1, None)
-        ):
+        if not self._check_integrity(self._frame, crc_sum, slice(None, -1), slice(-1, None)):
             return
 
         self._msg = bytes(self._frame)
         self._msg_event.set()
-
-    async def _init_connection(
-        self, char_notify: BleakGATTCharacteristic | int | str | None = None
-    ) -> None:
-        """Initialize RX/TX characteristics and protocol state."""
-        char_notify_handle: int = -1
-        self._char_write_handle = -1
-        self._bms_ready = False
-
-        for service in self._client.services:
-            for char in service.characteristics:
-                if char.uuid == normalize_uuid_str(
-                    BMS.uuid_rx()
-                ) or char.uuid == normalize_uuid_str(BMS.uuid_tx()):
-                    if "notify" in char.properties:
-                        char_notify_handle = char.handle
-                    if (
-                        "write" in char.properties
-                        or "write-without-response" in char.properties
-                    ):
-                        self._char_write_handle = char.handle
-        self._log.debug(
-            "received characteristic handles #%i (notify), #%i (write).",
-            char_notify_handle,
-            self._char_write_handle,
-        )
-        if char_notify_handle == -1 or self._char_write_handle == -1:
-            self._log.debug("failed to detect characteristics")
-            await self._client.disconnect()
-            raise ConnectionError(f"Failed to detect characteristics from {self.name}.")
-
-        await super()._init_connection()
-
-        # wait for BMS ready (0xC8)
-        _bms_info: BMSInfo = await self._fetch_device_info()
-        try:
-            self._sw_version = lstr2int(_bms_info.get("sw_version", "0"))
-        except ValueError:
-            self._log.debug(
-                "invalid sw_version '%s', assuming 0", _bms_info.get("sw_version")
-            )
-            self._sw_version = 0
-        self._log.debug("device information: %s", _bms_info)
-        self._prot_offset = -32 if self._sw_version < 11 else 0
-        if not self._bms_ready:
-            self._valid_reply = 0xC8  # BMS ready confirmation
-            await asyncio.wait_for(self._wait_event(), timeout=BMS.TIMEOUT)
-        self._valid_reply = 0x02  # cell information
 
     @staticmethod
     @lru_cache(maxsize=32)
@@ -217,46 +245,40 @@ class BMS(BaseBMS):
         """Assemble a Jikong BMS command."""
         assert len(value) <= 13
         assert 0 <= cmd <= 0xFF
-        frame: bytes = (
-            BMS._HEAD_CMD + bytes([cmd, len(value)]) + value + bytes(13 - len(value))
-        )
+        frame: bytes = BMS._HEAD_CMD + bytes([cmd, len(value)]) + value + bytes(13 - len(value))
 
         return bytes(frame) + crc_sum(frame).to_bytes(1)
 
-    def _temp_pos(self) -> list[tuple[int, int, TempSensor.T]]:
+    def _temp_pos(self) -> list[tuple[int, int, TSKind]]:
         sensors_v11: Final = [
-            (0, 144, TempSensor.T.MOSFET),
-            (1, 162, TempSensor.T.GENERIC),
-            (2, 164, TempSensor.T.GENERIC),
-            (3, 254, TempSensor.T.MOSFET),
+            (0, 144, TSKind.MOSFET),
+            (1, 162, TSKind.GENERIC),
+            (2, 164, TSKind.GENERIC),
+            (3, 254, TSKind.MOSFET),
         ]
         if self._sw_version >= 14:
             return [
                 *sensors_v11,
-                (4, 256, TempSensor.T.GENERIC),
-                (5, 258, TempSensor.T.GENERIC),
+                (4, 256, TSKind.GENERIC),
+                (5, 258, TSKind.GENERIC),
             ]
         if self._sw_version >= 11:
             return sensors_v11
         return [
-            (0, 130, TempSensor.T.GENERIC),
-            (1, 132, TempSensor.T.GENERIC),
-            (2, 134, TempSensor.T.MOSFET),
+            (0, 130, TSKind.GENERIC),
+            (1, 132, TSKind.GENERIC),
+            (2, 134, TSKind.MOSFET),
         ]
 
     @staticmethod
-    def _temp_sensors(
-        data: bytes, temp_pos: list[tuple[int, int, TempSensor.T]], mask: int
+    def _temp_count(
+        data: bytes, temp_pos: list[tuple[int, int, TSKind]], mask: int
     ) -> list[TempSensor]:
         return [
             TempSensor(value / 10, T)
             for idx, pos, T in temp_pos
             if mask & (1 << idx)
-            and (
-                value := int.from_bytes(
-                    data[pos : pos + 2], byteorder="little", signed=True
-                )
-            )
+            and (value := int.from_bytes(data[pos : pos + 2], byteorder="little", signed=True))
             != -2000
         ]
 
@@ -264,50 +286,41 @@ class BMS(BaseBMS):
     def _conv_data(data: bytes, offs: int, sw_majv: int) -> BMSSample:
         """Return BMS data from status message."""
 
-        result: BMSSample = BMS._decode_data(
-            BMS._FIELDS, data, byteorder="little", start=offs
-        )
+        result: BMSSample = BMS._decode_data(BMS._FIELDS, data, byteorder="little", start=offs)
         result["cell_count"] = int.from_bytes(
             data[70 + (offs >> 1) : 74 + (offs >> 1)], byteorder="little"
         ).bit_count()
 
-        result["delta_voltage"] = (
-            int.from_bytes(
-                data[76 + (offs >> 1) : 78 + (offs >> 1)], byteorder="little"
-            )
-            / 1000
+        result["delta_cell_voltage"] = (
+            int.from_bytes(data[76 + (offs >> 1) : 78 + (offs >> 1)], byteorder="little") / 1000
         )
 
         if sw_majv >= 15:
             result["battery_mode"] = (
-                BMSMode(data[280 + offs])
-                if data[280 + offs] in BMSMode
-                else BMSMode.UNKNOWN
+                BMSMode(data[280 + offs]) if data[280 + offs] in BMSMode else BMSMode.UNKNOWN
             )
 
         return result
 
-    async def _async_update(self) -> BMSSample:
+    async def _update(self) -> BMSSample:
         """Update battery status information."""
         if not self._msg_event.is_set() or self._msg[4] != 0x02:
             # request cell info (only if data is not constantly published)
             self._log.debug("requesting cell info")
             await self._await_msg(data=BMS._cmd(0x96), char=self._char_write_handle)
 
-        data: BMSSample = self._conv_data(
-            self._msg, self._prot_offset, self._sw_version
-        )
-        data["temp_values"] = BMS._temp_sensors(
-            self._msg, self._temp_pos(), data.get("temp_sensors", 0)
+        data: BMSSample = self._conv_data(self._msg, self._prot_offset, self._sw_version)
+        data["temperature"] = BMS._temp_count(
+            self._msg, self._temp_pos(), data.get("temp_count", 0)
         )
 
         data["problem_code"] = (
             ((data.get("problem_code", 0)) >> 16)
             if self._prot_offset
-            else (data.get("problem_code", 0) & 0xFFFF)
+            else data.get("problem_code", 0)
         )
 
-        data["cell_voltages"] = BMS._cell_voltages(
+        data["cell_voltages"] = BMS._decode_cells(
             self._msg,
             cells=data.get("cell_count", 0),
             start=6,

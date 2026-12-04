@@ -4,8 +4,9 @@ Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
 
-from aiobmsble import BMSInfo, MatcherPattern
+from aiobmsble import BMSInfo
 from aiobmsble.bms.ej_bms import BMS as EJBMS
+from aiobmsble.plugin import MatcherPattern
 
 
 class BMS(EJBMS):
@@ -15,7 +16,7 @@ class BMS(EJBMS):
 
     @staticmethod
     def matcher_dict_list() -> list[MatcherPattern]:
-        """Provide BluetoothMatcher definition."""
+        """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return [
             MatcherPattern(
                 local_name="AG???L*",
@@ -26,15 +27,15 @@ class BMS(EJBMS):
 
     @staticmethod
     def uuid_services() -> tuple[str, ...]:
-        """Return list of 128-bit UUIDs of services required by BMS."""
+        """Return the UUIDs of the services required by the BMS."""
         return ("00008000-0000-1000-8000-57616c6b697a",)
 
     @staticmethod
     def uuid_rx() -> str:
-        """Return 128-bit UUID of characteristic that provides notification/read property."""
+        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "00008002-0000-1000-8000-57616c6b697a"
 
     @staticmethod
     def uuid_tx() -> str:
-        """Return 128-bit UUID of characteristic that provides write property."""
+        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "00008001-0000-1000-8000-57616c6b697a"
