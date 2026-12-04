@@ -125,7 +125,7 @@ class BMS(BaseBMS):
                 manufacturer_id=m_id,
                 connectable=True,
             )
-            for m_id in (0x102, 0x104, 0x107, 0x302, 0x303, 0x402)
+            for m_id in (0x102, 0x104, 0x107, 0x302, 0x303, 0x310, 0x402)
         ]
 
     @staticmethod
