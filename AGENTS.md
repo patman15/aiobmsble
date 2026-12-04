@@ -103,7 +103,7 @@ The documentation workflow runs those commands on pushes to `main`; generated ou
 3. Add a real-device advertisement to `aiobmsble/test_data/<name>_bms.json`.
 4. Add `tests/bms/test_<name>_bms.py`, subclassing `BMSBasicTests` from `tests/test_basebms.py`, and add protocol-specific cases. Use `tests/bms/test_dummy.py` as a template.
 5. Add `docs/<name>_bms.md` when detailed device/protocol information is available.
-6. If plugin fields or supported data change, run `.venv/bin/python scripts/bms_data_table.py` and review `docs/available_bms_data.csv`.
+6. If plugin fields or supported data change, run `.venv/bin/python scripts/bms_data_table.py`.
 7. Run the complete quality gate, including 100% branch coverage, before opening a pull request.
 
 For a new BMS, ensure the sample contains at least the fields required by the contribution guide: overall voltage, signed current direction, and battery fill-level information directly or through the documented capacity fields. Do not introduce persistent values or behavior that depends on storing state across runs.

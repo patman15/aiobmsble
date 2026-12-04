@@ -1,5 +1,6 @@
 "BMS","battery level","battery health","cell count","cell voltages","current","cycles","cycle charge","cycle capacity","delta voltage","design capacity","temp sensors","temp values","voltage","battery charging","battery mode","power","temperature","problem","runtime","balancer","balance current","total charge","pack count","problem code","chrg mosfet","dischrg mosfet","heater","packs"
 "abc","✓","",".","✓","✓","✓","✓",".",".","✓","✓","✓","✓",".","",".",".",".",".","✓","","","","✓","✓","✓","✓",""
+"aces","✓","","✓","","✓","✓","✓",".","","✓","✓","","✓",".","",".",".",".",".","✓","","","","✓","✓","✓","",""
 "ag","✓","","","","✓","✓","✓","","","✓","","✓","",".","","",".",".",".","✓","","","","✓","✓","✓","✓",""
 "ant","✓","✓","✓","✓","✓",".","✓",".","✓","✓","✓","✓","✓","✓","","✓",".",".",".","✓","","✓","","✓","✓","✓","",""
 "ant_leg","✓","","✓","✓","✓",".","✓",".",".","✓","","✓","✓",".","",".",".",".","✓","✓","","✓","","✓","✓","✓","",""
