@@ -536,7 +536,7 @@ class MockJikongBleakClient(MockBleakClient):
     async def _send_confirm(self) -> None:
         assert self._notify_callback, "send confirm called but notification not enabled"
         await asyncio.sleep(0)
-        self._notify_callback("MockJikongBleakClient", self._FRAME.get("ack", bytearray()))
+        self._notify_callback("MockJikongBleakClient", bytearray(self._FRAME.get("ack", b"")))
 
     async def write_gatt_char(
         self,
@@ -610,7 +610,7 @@ class MockStreamBleakClient(MockJikongBleakClient):
     async def _send_all(self) -> None:
         assert self._notify_callback, "send_all frames called but notification not enabled"
         for resp in self._FRAME.values():
-            self._notify_callback("MockJikongBleakClient", resp)
+            self._notify_callback("MockJikongBleakClient", bytearray(resp))
             await asyncio.sleep(0)
 
 
@@ -648,7 +648,7 @@ class MockOversizedBleakClient(MockJikongBleakClient):
                 bytearray(b"\x41\x54\x0d\x0a") + self._FRAME["cell"] + bytes(6)
             )
         if bytes(data)[0:5] == self.HEAD_CMD + self.DEV_INFO:
-            return bytearray(self._FRAME["dev"]) + bytearray(6)  # oversized
+            return bytearray(self._FRAME["dev"] + bytes(6))  # oversized
 
         return bytearray()
 
@@ -692,7 +692,7 @@ async def test_invalid_sw_version_defaults_to_zero(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Test that a non-numeric sw_version does not crash init, but defaults to 0."""
-    bad_frames = _mutable_frames(_PROTO_DEFS["JK02_24S"])
+    bad_frames: dict[str, bytearray] = {k: bytearray(v) for k, v in _PROTO_DEFS["JK02_24S"].items()}
     bad_frames["dev"][30:38] = b"n/a\x00\x00\x00\x00\x00"
     bad_frames["dev"][-1] = crc_sum(bad_frames["dev"][:-1])
 
@@ -715,7 +715,9 @@ async def test_hide_temp_count(
 ) -> None:
     """Test Jikong BMS data update with not connected temperature sensors."""
 
-    temp12_hide = _mutable_frames(_PROTO_DEFS[protocol_type])
+    temp12_hide: dict[str, bytearray] = {
+        k: bytearray(v) for k, v in _PROTO_DEFS[protocol_type].items()
+    }
 
     # clear temp sensor #2
     if protocol_type == "JK02_24S":
@@ -758,7 +760,7 @@ async def test_stream_update(
 ) -> None:
     """Test Jikong BMS data update."""
 
-    _frames = _mutable_frames(_PROTO_DEFS[protocol_type])
+    _frames: dict[str, bytearray] = {k: bytearray(v) for k, v in _PROTO_DEFS[protocol_type].items()}
     _prot_offset: Literal[-32, 0] = -32 if lstr2int(_frames["dev"][30:38].decode()) < 11 else 0
 
     monkeypatch.setattr(MockStreamBleakClient, "_FRAME", _frames)
@@ -1153,50 +1155,41 @@ async def test_non_stale_data(
     assert await bms.update() == _RESULT_DEFS["JK02_32S"]
 
 
-@pytest.fixture(
-    name="problem_response",
-    params=[
+@pytest.mark.parametrize(
+    "problem_response",
+    [
+        (b"\x01\x00", "first_bit", BMSProblem(PT.OTHER, SV.WARN, "Wire resistance")),
         (
-            bytearray(b"\x01\x00"),
-            "first_bit",
-            BMSProblem(PT.OTHER, SV.WARN, "Wire resistance"),
-        ),
-        (
-            bytearray(b"\x00\x80"),
+            b"\x00\x80",
             "last_bit",
             BMSProblem(PT.DISCHARGE_OT, SV.PROTECT, "Discharge overtemperature"),
         ),
     ],
     ids=lambda param: param[1],
 )
-def prb_response(request: pytest.FixtureRequest) -> tuple[bytearray, str, BMSProblem]:
-    """Return faulty response frame."""
-    assert isinstance(request.param, tuple)
-    return request.param
-
-
 async def test_problem_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
     protocol_type: str,
-    problem_response: tuple[bytearray, str, BMSProblem],
+    problem_response: tuple[bytes, str, BMSProblem],
 ) -> None:
     """Test data update with BMS returning system problem flags."""
 
-    def frame_update(data: bytearray, update: bytearray, pos: int) -> None:
-        data[pos : pos + 2] = update
-        data[-1] = (int(data[-1]) + sum(update)) & 0xFF
+    def frame_update(data: bytes, update: bytes, pos: int) -> bytes:
+        frame = bytearray(data)
+        frame[pos : pos + 2] = update
+        frame[-1] = (frame[-1] + sum(update)) & 0xFF
+        return bytes(frame)
 
-    protocol_def = {name: _mutable_frames(frames) for name, frames in _PROTO_DEFS.items()}
-    # set error flags in the copy
+    frames: dict[str, bytes] = _PROTO_DEFS[protocol_type] | {
+        "cell": frame_update(
+            _PROTO_DEFS[protocol_type]["cell"],
+            problem_response[0],
+            136 if protocol_type == "JK02_24S" else 166,
+        )
+    }
 
-    frame_update(
-        protocol_def[protocol_type]["cell"],
-        problem_response[0],
-        136 if protocol_type == "JK02_24S" else 166,
-    )
-
-    monkeypatch.setattr(MockJikongBleakClient, "_FRAME", protocol_def[protocol_type])
+    monkeypatch.setattr(MockJikongBleakClient, "_FRAME", frames)
 
     patch_bleak_client(MockJikongBleakClient)
 
@@ -1226,7 +1219,9 @@ async def test_32_bit_problem_response(
     expected: BMSProblem,
 ) -> None:
     """Test high bits in the JK02_32S 32-bit error bitmap."""
-    protocol_def = _mutable_frames(_PROTO_DEFS["JK02_32S"])
+    protocol_def: dict[str, bytearray] = {
+        k: bytearray(v) for k, v in _PROTO_DEFS["JK02_32S"].items()
+    }
     protocol_def["cell"][166:170] = bytearray((1 << bit).to_bytes(4, byteorder="little"))
     protocol_def["cell"][-1] = crc_sum(protocol_def["cell"][:-1])
     monkeypatch.setattr(MockJikongBleakClient, "_FRAME", protocol_def)

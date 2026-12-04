@@ -117,12 +117,7 @@ class MockLithionicsBleakClient(MockBleakClient):
         await super().disconnect()
 
 
-@pytest.fixture(name="protocol_type", params=_PROTO_DEFS.keys())
-def fixture_protocol_type(request: pytest.FixtureRequest) -> str:
-    """Return each supported Lithionics protocol variant."""
-    return request.param
-
-
+@pytest.mark.parametrize("protocol_type", _PROTO_DEFS.keys())
 async def test_update(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
@@ -236,9 +231,9 @@ async def test_malformed_module_not_persistent(
     await bms.disconnect()
 
 
-@pytest.fixture(
-    name="invalid_stream",
-    params=[
+@pytest.mark.parametrize(
+    "invalid_stream",
+    [
         b"",
         b"\r\n",
         b"ERROR\r\n",
@@ -257,12 +252,6 @@ async def test_malformed_module_not_persistent(
         "unknown_line",
     ],
 )
-def fixture_invalid_stream(request: pytest.FixtureRequest) -> bytes:
-    """Return invalid stream data payload."""
-    assert isinstance(request.param, bytes)
-    return request.param
-
-
 async def test_invalid_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,

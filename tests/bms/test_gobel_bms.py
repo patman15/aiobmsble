@@ -22,7 +22,7 @@ RX_CHAR_UUID = "00002760-08c2-11e1-9073-0e8ac72e0002"
 
 BT_FRAME_SIZE = 20
 
-_FRAME_MAIN_DATA: Final[bytearray] = bytearray(
+_FRAME_MAIN_DATA: Final[bytes] = (
     b"\x01\x03\x76\x00\x00\x05\x33\x00\x61\x00\x64\x7b\x11\x7e\xed\x7a"
     b"\xa8\x00\x01\x00\x00\x00\x00\x00\x00\x0c\x00\x00\x00\x00\x00\xc0"
     b"\x00\x00\x04\x0c\xff\x0d\x02\x0d\x02\x0d\x01\x00\x00\x00\x00\x00"
@@ -33,7 +33,7 @@ _FRAME_MAIN_DATA: Final[bytearray] = bytearray(
     b"\x00\x00\x00\x00\x00\x00\xd3\xff\xff\x01\xd6"
 )
 
-_FRAME_DEVICE_INFO: Final[bytearray] = bytearray(
+_FRAME_DEVICE_INFO: Final[bytes] = (
     b"\x01\x03\x46\x50\x34\x53\x32\x30\x30\x41\x2d\x34\x30\x35\x36\x39"
     b"\x2d\x31\x2e\x30\x32\x00\x00\x34\x30\x35\x36\x39\x31\x31\x41\x31"
     b"\x31\x30\x30\x30\x33\x32\x50\x20\x20\x20\x20\x47\x50\x2d\x4c\x41"
@@ -74,12 +74,12 @@ class TestBasicBMS(BMSBasicTests):
 class MockGobelBleakClient(MockBleakClient):
     """Emulate a Gobel Power BMS BleakClient."""
 
-    _RESP: bytearray = _FRAME_MAIN_DATA
-    _RESP_DEVICE_INFO: bytearray = _FRAME_DEVICE_INFO
+    _RESP: bytes = _FRAME_MAIN_DATA
+    _RESP_DEVICE_INFO: bytes = _FRAME_DEVICE_INFO
 
     def _response(
         self, char_specifier: BleakGATTCharacteristic | int | str | UUID, data: Buffer
-    ) -> bytearray:
+    ) -> bytes:
         """Generate response based on command."""
         if isinstance(char_specifier, str) and normalize_uuid_str(
             char_specifier
@@ -90,9 +90,9 @@ class MockGobelBleakClient(MockBleakClient):
                 # Check which command is being sent
                 start_addr = (req_data[2] << 8) | req_data[3]
                 if start_addr == 0x00AA:  # Device info command (READ_CMD_3)
-                    return bytearray(self._RESP_DEVICE_INFO)
-                return bytearray(self._RESP)
-        return bytearray()
+                    return self._RESP_DEVICE_INFO
+                return self._RESP
+        return b""
 
     async def write_gatt_char(
         self,
@@ -103,7 +103,9 @@ class MockGobelBleakClient(MockBleakClient):
         """Issue write command to GATT."""
         await super().write_gatt_char(char_specifier, data, response)
         assert self._notify_callback is not None
-        self._notify_callback("MockGobelBleakClient", self._response(char_specifier, data))
+        self._notify_callback(
+            "MockGobelBleakClient", bytearray(self._response(char_specifier, data))
+        )
 
 
 class MockFragmentedBleakClient(MockGobelBleakClient):
@@ -122,7 +124,7 @@ class MockFragmentedBleakClient(MockGobelBleakClient):
         # Send in BT_FRAME_SIZE-byte chunks to simulate BLE fragmentation
         for i in range(0, len(full_response), BT_FRAME_SIZE):
             chunk = full_response[i : i + BT_FRAME_SIZE]
-            self._notify_callback("MockFragmentedBleakClient", chunk)
+            self._notify_callback("MockFragmentedBleakClient", bytearray(chunk))
 
 
 async def test_update(
@@ -175,7 +177,7 @@ async def test_device_info(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) 
     await bms.disconnect()
 
 
-def _corrupt_crc(frame: bytearray) -> bytearray:
+def _corrupt_crc(frame: bytes) -> bytearray:
     """Corrupt the CRC of a Modbus frame."""
     result = bytearray(frame)
     result[-1] ^= 0xFF
@@ -230,7 +232,7 @@ async def test_invalid_response(
     """Test data update with BMS returning invalid data."""
 
     patch_bms_timeout()
-    monkeypatch.setattr(MockGobelBleakClient, "_RESP", bytearray(wrong_response))
+    monkeypatch.setattr(MockGobelBleakClient, "_RESP", wrong_response)
     patch_bleak_client(MockGobelBleakClient)
 
     bms = BMS(generate_ble_device())

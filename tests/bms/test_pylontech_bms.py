@@ -162,25 +162,29 @@ async def test_negative_temperature(monkeypatch: pytest.MonkeyPatch, patch_bleak
     await bms.disconnect()
 
 
-@pytest.fixture(
-    name="wrong_response",
-    params=[
-        (_RESP_MAIN[:-2] + bytes(2), "wrong_CRC"),
-        (b"\x02\x03\x02\x00\x5b\x00\x00", "bad_ID"),
-        (b"\x01\x83\x02\xc0\xf1", "modbus_exception"),
-        (b"\x01\x03\x02", "too_short"),
-        (b"\x01\x03\x1a\x05\x2c", "incomplete_msg"),
-        (b"\x01\x03\x19" + _RESP_MAIN[3:], "wrong_byte_count"),
-        (b"\x01\x04\x1a" + bytes(28), "wrong_fct_code"),
-        (b"", "empty"),
+@pytest.mark.parametrize(
+    "wrong_response",
+    [
+        _RESP_MAIN[:-2] + bytes(2),
+        b"\x02\x03\x02\x00\x5b\x00\x00",
+        b"\x01\x83\x02\xc0\xf1",
+        b"\x01\x03\x02",
+        b"\x01\x03\x1a\x05\x2c",
+        b"\x01\x03\x19" + _RESP_MAIN[3:],
+        b"\x01\x04\x1a" + bytes(28),
+        b"",
     ],
-    ids=lambda p: p[1],
+    ids=[
+        "wrong_CRC",
+        "bad_ID",
+        "modbus_exception",
+        "too_short",
+        "incomplete_msg",
+        "wrong_byte_count",
+        "wrong_fct_code",
+        "empty",
+    ],
 )
-def fix_wrong_response(request: pytest.FixtureRequest) -> bytes:
-    """Return a faulty response frame."""
-    return bytes(request.param[0])
-
-
 async def test_invalid_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,

@@ -47,7 +47,7 @@ class MockEJProBleakClient(MockAGBleakClient):
 
     def _response(
         self, char_specifier: BleakGATTCharacteristic | int | str | UUID, data: Buffer
-    ) -> bytearray:
+    ) -> bytes:
         return super()._response("00008001-0000-1000-8000-57616c6b697a", data)
 
 
