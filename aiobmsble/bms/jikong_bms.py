@@ -196,9 +196,9 @@ class BMS(BaseBMS):
             if not (data := data.removeprefix(BMS._BT_MODULE_MSG)):
                 return
 
-        if (
-            len(self._frame) >= self._INFO_LEN and (data.startswith((BMS._HEAD_RSP, BMS._HEAD_CMD)))
-        ) or not self._frame.startswith(BMS._HEAD_RSP):
+        if data.startswith(BMS._HEAD_RSP) or not self._frame.startswith(BMS._HEAD_RSP):
+            if self._frame:
+                self._log.debug("incomplete frame (%i bytes)", len(self._frame))
             self._frame.clear()
 
         self._frame.extend(data)
@@ -237,6 +237,7 @@ class BMS(BaseBMS):
             return
 
         self._msg = bytes(self._frame)
+        self._frame.clear()
         self._msg_event.set()
 
     @staticmethod
