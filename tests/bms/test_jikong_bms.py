@@ -506,25 +506,33 @@ class TestBasicBMS(BMSBasicTests):
 class MockJikongBleakClient(MockBleakClient):
     """Emulate a Jikong BMS BleakClient."""
 
-    HEAD_CMD: Final = b"\xaa\x55\x90\xeb"
-    CMD_INFO: Final = b"\x96"
-    DEV_INFO: Final = b"\x97"
+    HEAD_CMD: Final[bytes] = b"\xaa\x55\x90\xeb"
+    CMD_INFO: Final[bytes] = b"\x96"
+    DEV_INFO: Final[bytes] = b"\x97"
+    ACK_DELAY: Final[float | None] = None
     _FRAME: dict[str, bytes] = _PROTO_DEFS["JK02_32S"]
+    _ready: bool = False
     _task: asyncio.Task[None] | None = None
 
     def _response(
         self, char_specifier: BleakGATTCharacteristic | int | str | UUID, data: Buffer
-    ) -> bytearray:
-        frame: Final[bytearray] = bytearray(data)
+    ) -> bytes:
+        frame: Final[bytes] = bytes(data)
         if char_specifier != 3 or crc_sum(frame[:-1]) != frame[19]:
-            return bytearray()
+            return b""
 
         if frame.startswith(self.HEAD_CMD + self.CMD_INFO):
-            return bytearray(b"\x41\x54\x0d\x0a") + self._FRAME["cell"]  # added AT\r\n command
+            return b"\x41\x54\x0d\x0a" + self._FRAME["cell"]  # added AT\r\n command
         if frame.startswith(self.HEAD_CMD + self.DEV_INFO):
-            return bytearray(self._FRAME["dev"])
+            return self._FRAME["dev"]
 
-        return bytearray()
+        return b""
+
+    async def _send_confirm(self) -> None:
+        assert self._notify_callback, "send confirm called but notification not enabled"
+        if self.ACK_DELAY is not None:
+            await asyncio.sleep(self.ACK_DELAY)
+        self._notify_callback("MockJikongBleakClient", bytearray(self._FRAME.get("ack", b"")))
 
     async def write_gatt_char(
         self,
@@ -538,15 +546,14 @@ class MockJikongBleakClient(MockBleakClient):
         self._notify_callback(
             "MockJikongBleakClient", bytearray(b"\x41\x54\x0d\x0a")
         )  # interleaved AT\r\n command
-        resp = self._response(char_specifier, data)
+        resp: Final[bytes] = self._response(char_specifier, data)
         for notify_data in [
             resp[i : i + BT_FRAME_SIZE] for i in range(0, len(resp), BT_FRAME_SIZE)
         ]:
-            self._notify_callback("MockJikongBleakClient", notify_data)
+            self._notify_callback("MockJikongBleakClient", bytearray(notify_data))
         if bytes(data).startswith(self.HEAD_CMD + self.DEV_INFO):
-            if ack := self._FRAME.get("ack"):
-                # send the ready confirmation immediately after the version response
-                self._notify_callback("MockJikongBleakClient", bytearray(ack))
+            if self._FRAME.get("ack"):
+                self._task = asyncio.create_task(self._send_confirm(), name="send_confirm")
 
     @property
     def services(self) -> BleakGATTServiceCollection:
@@ -609,36 +616,30 @@ class MockOversizedBleakClient(MockJikongBleakClient):
 
     def _response(
         self, char_specifier: BleakGATTCharacteristic | int | str | UUID, data: Buffer
-    ) -> bytearray:
+    ) -> bytes:
         if char_specifier != 3:
-            return bytearray()
+            return b""
         if bytes(data)[0:5] == self.HEAD_CMD + self.CMD_INFO:
-            return (  # added AT\r\n command and oversized
-                bytearray(b"\x41\x54\x0d\x0a") + self._FRAME["cell"] + bytes(6)
-            )
+            # added AT\r\n command and oversized
+            return b"\x41\x54\x0d\x0a" + self._FRAME["cell"] + bytes(6)
         if bytes(data)[0:5] == self.HEAD_CMD + self.DEV_INFO:
-            return bytearray(self._FRAME["dev"] + bytes(6))  # oversized
+            return self._FRAME["dev"] + bytes(6)  # oversized
 
-        return bytearray()
+        return b""
 
 
 async def test_wait_for_bms_ready(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) -> None:
     """Exercise the readiness wait during connection setup."""
-    monkeypatch.setattr(
-        MockJikongBleakClient,
-        "_FRAME",
-        _PROTO_DEFS["JK02_32S"] | {"ack": b""},
-    )  # set ack message to empty to trigger waiting
-    patch_bleak_client(MockJikongBleakClient)
-
     ready_waited: list[bool] = []
     wait_event = BMS._wait_event
 
+    monkeypatch.setattr(MockJikongBleakClient, "ACK_DELAY", 0)
+    patch_bleak_client(MockJikongBleakClient)
+
     async def wait_for_ready(bms: BMS) -> None:
-        if bms._valid_reply == 0x02 and not bms._bms_ready and bms._msg[4] == 0x03:
+        if bms._valid_reply == 0xC8 and not bms._bms_ready:
             ready_waited.append(True)
             bms._bms_ready = True
-            return
         await wait_event(bms)
 
     monkeypatch.setattr(BMS, "_wait_event", wait_for_ready)
