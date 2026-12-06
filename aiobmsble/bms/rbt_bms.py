@@ -56,7 +56,6 @@ class BMS(BaseBMS):
         return [
             MatcherPattern(
                 local_name="CF_BMS_*",
-                service_uuid=BMS.uuid_services()[0],
                 connectable=True,
             )
         ]

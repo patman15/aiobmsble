@@ -2,10 +2,10 @@
   {
     "advertisement": {
       "local_name": "CF_BMS_00000001",
-      "service_uuids": [
-        "00002734-08c2-11e1-9073-0e8ac72e1001"
-      ],
-      "rssi": -70
+      "platform_data": ["35:3E:00:00:00:00"],
+      "rssi": -44,
+      "manufacturer_data": { "4129": "3132360410064660334c879e" },
+      "service_data": { "0000180a-0000-1000-8000-00805f9b34fb": "" }
     },
     "type": "rbt_bms",
     "_comments": [
