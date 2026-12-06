@@ -37,9 +37,7 @@ class BMS(BaseBMS):
         BMSDp("cycles", 4, 2, False),
         BMSDp("design_capacity", 6, 2, False, lambda x: x // 100),
         BMSDp("voltage", 12, 2, False, lambda x: x / 100),
-        BMSDp(
-            "current", 14, 2, False, lambda x: -x / 100
-        ),  # assumed discharge sign, charging not verified
+        BMSDp("current", 14, 2, False, lambda x: x / 100),
     )
 
     def __init__(

@@ -44,17 +44,16 @@ _RESULT_DEFS: Final[BMSSample] = {
     "cycles": 2,
     "design_capacity": 30,
     "voltage": 12.85,
-    "current": -1.15,
+    "current": 1.15,
     "temperature": [TS(6.3), TS(5.6), TS(5.6), TS(23.7)],
     "cell_voltages": [3.214, 3.213, 3.215, 3.215],
     "cell_count": 4,
     "delta_cell_voltage": 0.002,
-    "battery_charging": False,
+    "battery_charging": True,
     "cycle_charge": 5.7,
     "cycle_energy": 73.245,
-    "power": -14.777,
+    "power": 14.777,
     "problem": False,
-    "runtime": 17843,
 }
 
 
