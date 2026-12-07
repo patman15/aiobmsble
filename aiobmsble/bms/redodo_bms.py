@@ -72,6 +72,7 @@ class BMS(BaseBMS):
                 "L-12*",  # vv *** LiTime *** vv
                 "L-24*",
                 "L-51*",
+                "L-S500A*",  # LiTime 500A smart shunt
                 "LT-12???BG-A0[7-9]*",  # LiTime based on serial #
                 "LT-24???B-A00[3-9]*",
                 "LT-24???B-A0[1-9]*",
