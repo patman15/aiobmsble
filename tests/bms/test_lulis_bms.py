@@ -7,11 +7,22 @@ from uuid import UUID
 from bleak.backends.characteristic import BleakGATTCharacteristic
 import pytest
 
-from aiobmsble import BMSConfig, BMSSample, PrbType as PT, Severity, TempSensor
+from aiobmsble import BMSConfig, BMSSample, Limit, PrbType as PT, Severity, TempSensor, Threshold
 from aiobmsble.bms.lulis_bms import BMS
+from aiobmsble.exceptions import BMSDataError
 from tests.bluetooth import generate_ble_device
 from tests.conftest import MockBleakClient
 from tests.test_basebms import BMSBasicTests
+
+
+def _threshold_frame(cmd: int, *values: int) -> bytes:
+    """Build a threshold response frame with the given int16 payload values."""
+    payload = bytearray()
+    for value in values:
+        payload += value.to_bytes(2, "little", signed=True)
+    frame = b"\x3b\x7e\x01\x01" + bytes([cmd]) + bytes([len(payload)]) + bytes(payload)
+    return frame + bytes([sum(frame) & 0xFF])
+
 
 # frames recorded from LULIS 72V 40Ah pack, see BMS_BLE-HA issue #879
 _PROTO_DEFS: Final[dict[int, bytes]] = {
@@ -26,11 +37,22 @@ _PROTO_DEFS: Final[dict[int, bytes]] = {
         "020d020d020d020d020d020d020d020d020d020d020d010da7"
     ),
     0x09: bytes.fromhex("3b7e01010908b80b1400a00fa00f01"),
+    0x28: _threshold_frame(0x28, 3650, 3400, 3600, 10, 20, 30, 1),
+    0x29: _threshold_frame(0x29, 2500, 3000, 2800, 30, 20, 10, 1),
+    0x2A: _threshold_frame(0x2A, 6200, 5500, 0, 50, 40, 30, 1),
+    0x2B: _threshold_frame(0x2B, 4000, 4500, 4200, 30, 20, 10, 1),
+    0x2C: _threshold_frame(0x2C, 100, 80, 0, 15, 10, 5, 1),
+    0x2D: _threshold_frame(0x2D, 50, 45, 0, 15, 10, 5, 1),
+    0x2E: _threshold_frame(0x2E, 3331, 3281, 0, 30, 20, 10, 1),
+    0x2F: _threshold_frame(0x2F, 3181, 3131, 0, 20, 10, 5, 1),
+    0x30: _threshold_frame(0x30, 2631, 2681, 0, 20, 10, 5, 1),
+    0x31: _threshold_frame(0x31, 2681, 2731, 0, 10, 5, 1, 1),
 }
 
 _RESULT_DEFS: Final[BMSSample] = {
     "voltage": 79.94,
     "current": 0.0,
+    "balancer": 0,
     "battery_level": 99.2,
     "battery_health": 99,
     "battery_charging": False,
@@ -48,6 +70,19 @@ _RESULT_DEFS: Final[BMSSample] = {
     "cycle_energy": 3172.019,
     "problems": [],
     "temperature": [TempSensor(18.9), TempSensor(18.6), TempSensor(19.5)],
+}
+
+_LIMIT_DEFS: Final[dict[Limit, Threshold]] = {
+    Limit.CELL_OVP: Threshold(trip=3.65, release=3.4, delay=1.0),
+    Limit.CELL_UVP: Threshold(trip=2.5, release=3.0, delay=3.0),
+    Limit.PACK_OVP: Threshold(trip=62.0, release=55.0, delay=5.0),
+    Limit.PACK_UVP: Threshold(trip=40.0, release=45.0, delay=3.0),
+    Limit.DISCHARGE_OCP: Threshold(trip=10.0, release=8.0, delay=1.5),
+    Limit.CHARGE_OCP: Threshold(trip=5.0, release=4.5, delay=1.5),
+    Limit.DISCHARGE_OTP: Threshold(trip=60.0, release=55.0, delay=3.0),
+    Limit.CHARGE_OTP: Threshold(trip=45.0, release=40.0, delay=2.0),
+    Limit.DISCHARGE_UTP: Threshold(trip=-10.0, release=-5.0, delay=2.0),
+    Limit.CHARGE_UTP: Threshold(trip=-5.0, release=0.0, delay=1.0),
 }
 
 
@@ -136,6 +171,38 @@ async def test_problems(patch_bleak_client, monkeypatch: pytest.MonkeyPatch) -> 
         (PT.DISCHARGE_OC, Severity.PROTECT),
         (PT.OTHER, Severity.FAULT),
     }
+    await bms.disconnect()
+
+
+async def test_balancer(patch_bleak_client, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Test that the balance bitmap is decoded."""
+    cells: bytearray = bytearray(_PROTO_DEFS[0x20])
+    cells[8:11] = b"\x05\x00\x00"  # cells 1 and 3 balancing
+    monkeypatch.setitem(_PROTO_DEFS, 0x20, _with_checksum(bytes(cells)))
+    patch_bleak_client(MockLulisBleakClient)
+
+    bms = BMS(generate_ble_device())
+    result: BMSSample = await bms.update()
+    assert result.get("balancer") == 0x5
+    await bms.disconnect()
+
+
+async def test_limits(patch_bleak_client) -> None:
+    """Test decoding of the protection threshold payloads."""
+    patch_bleak_client(MockLulisBleakClient)
+    bms = BMS(generate_ble_device())
+    limits = await bms.limits()
+    assert limits == _LIMIT_DEFS
+    await bms.disconnect()
+
+
+async def test_limits_incomplete(patch_bleak_client, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Test that a truncated threshold payload raises a data error."""
+    monkeypatch.setitem(_PROTO_DEFS, 0x28, _threshold_frame(0x28, 3650, 3400))
+    patch_bleak_client(MockLulisBleakClient)
+    bms = BMS(generate_ble_device())
+    with pytest.raises(BMSDataError):
+        await bms.limits()
     await bms.disconnect()
 
 

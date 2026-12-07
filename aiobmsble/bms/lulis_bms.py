@@ -11,9 +11,10 @@ from typing import Final
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
 
-from aiobmsble import BMSConfig, BMSInfo, BMSSample, PrbType as PT, Severity
+from aiobmsble import BMSConfig, BMSInfo, BMSLimits, BMSSample, Limit, PrbType as PT, Severity
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, b2str, crc_sum
+from aiobmsble.exceptions import BMSDataError
+from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, LimitDp, MatcherPattern, b2str, crc_sum
 
 # problem code: alarm (4 bytes), protection (4 bytes) and fault (2 bytes) words, little endian
 _PRB_SHIFT_PROTECT: Final[int] = 32
@@ -45,6 +46,102 @@ class BMS(BaseBMS):
         BMSDp("dischrg_mosfet", 36, 1, False, lambda x: bool(x & 0x80), _CMD_PACK),
         BMSDp("cycles", 2, 2, True, idx=_CMD_CYCLES),
         BMSDp("design_capacity", 6, 2, True, lambda x: x // 100, _CMD_CYCLES),
+    )
+    # protection thresholds: (command, expected payload length, threshold fields)
+    # payload is 7 little endian int16: trip (A), release (B), alarm (C), delays (D/E/F, x100 ms), enable (G).
+    # Only thresholds with documented units are mapped: 0x28-0x31 (voltage/current/temperature).
+    # 0x32-0x35 (soc, imbalances), 0x36/0x37 (temperature, unit undocumented) and 0x38 (overcurrent, undocumented) are not mapped.
+    _LIMIT_FIELDS: Final[tuple[tuple[int, int, tuple[LimitDp, ...]], ...]] = (
+        (
+            0x28,  # cell overvoltage [mV]
+            14,
+            (
+                LimitDp(Limit.CELL_OVP, "trip", 0, scale=0.001),
+                LimitDp(Limit.CELL_OVP, "release", 2, scale=0.001),
+                LimitDp(Limit.CELL_OVP, "delay", 6, scale=0.1),
+            ),
+        ),
+        (
+            0x29,  # cell undervoltage [mV]
+            14,
+            (
+                LimitDp(Limit.CELL_UVP, "trip", 0, scale=0.001),
+                LimitDp(Limit.CELL_UVP, "release", 2, scale=0.001),
+                LimitDp(Limit.CELL_UVP, "delay", 6, scale=0.1),
+            ),
+        ),
+        (
+            0x2A,  # pack overvoltage [10 mV]
+            14,
+            (
+                LimitDp(Limit.PACK_OVP, "trip", 0, scale=0.01),
+                LimitDp(Limit.PACK_OVP, "release", 2, scale=0.01),
+                LimitDp(Limit.PACK_OVP, "delay", 6, scale=0.1),
+            ),
+        ),
+        (
+            0x2B,  # pack undervoltage [10 mV]
+            14,
+            (
+                LimitDp(Limit.PACK_UVP, "trip", 0, scale=0.01),
+                LimitDp(Limit.PACK_UVP, "release", 2, scale=0.01),
+                LimitDp(Limit.PACK_UVP, "delay", 6, scale=0.1),
+            ),
+        ),
+        (
+            0x2C,  # discharge overcurrent [10 mA]
+            14,
+            (
+                LimitDp(Limit.DISCHARGE_OCP, "trip", 0, scale=0.1),
+                LimitDp(Limit.DISCHARGE_OCP, "release", 2, scale=0.1),
+                LimitDp(Limit.DISCHARGE_OCP, "delay", 6, scale=0.1),
+            ),
+        ),
+        (
+            0x2D,  # charge overcurrent [10 mA]
+            14,
+            (
+                LimitDp(Limit.CHARGE_OCP, "trip", 0, scale=0.1),
+                LimitDp(Limit.CHARGE_OCP, "release", 2, scale=0.1),
+                LimitDp(Limit.CHARGE_OCP, "delay", 6, scale=0.1),
+            ),
+        ),
+        (
+            0x2E,  # discharge overtemperature [0.1 K]
+            14,
+            (
+                LimitDp(Limit.DISCHARGE_OTP, "trip", 0, scale=0.1, offset=273.1),
+                LimitDp(Limit.DISCHARGE_OTP, "release", 2, scale=0.1, offset=273.1),
+                LimitDp(Limit.DISCHARGE_OTP, "delay", 6, scale=0.1),
+            ),
+        ),
+        (
+            0x2F,  # charge overtemperature [0.1 K]
+            14,
+            (
+                LimitDp(Limit.CHARGE_OTP, "trip", 0, scale=0.1, offset=273.1),
+                LimitDp(Limit.CHARGE_OTP, "release", 2, scale=0.1, offset=273.1),
+                LimitDp(Limit.CHARGE_OTP, "delay", 6, scale=0.1),
+            ),
+        ),
+        (
+            0x30,  # discharge undertemperature [0.1 K]
+            14,
+            (
+                LimitDp(Limit.DISCHARGE_UTP, "trip", 0, scale=0.1, offset=273.1),
+                LimitDp(Limit.DISCHARGE_UTP, "release", 2, scale=0.1, offset=273.1),
+                LimitDp(Limit.DISCHARGE_UTP, "delay", 6, scale=0.1),
+            ),
+        ),
+        (
+            0x31,  # charge undertemperature [0.1 K]
+            14,
+            (
+                LimitDp(Limit.CHARGE_UTP, "trip", 0, scale=0.1, offset=273.1),
+                LimitDp(Limit.CHARGE_UTP, "release", 2, scale=0.1, offset=273.1),
+                LimitDp(Limit.CHARGE_UTP, "delay", 6, scale=0.1),
+            ),
+        ),
     )
     # bits 0-15 of the alarm/protection words and bits 16, 17 of their second word
     _STATUS_PROBLEMS: Final[tuple[tuple[PT, str], ...]] = (
@@ -129,6 +226,17 @@ class BMS(BaseBMS):
             serial_number=b2str(await self._request(BMS._CMD_SERIAL)),
         )
 
+    async def _fetch_limits(self) -> BMSLimits:
+        """Fetch the protection thresholds via BLE."""
+        limits: BMSLimits = {}
+        self._msg.clear()
+        for cmd, length, fields in BMS._LIMIT_FIELDS:
+            payload = await self._request(cmd)
+            if len(payload) != length:
+                raise BMSDataError
+            limits |= BMS._decode_limits(fields, payload, byteorder="little")
+        return limits
+
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
         self._log.debug("RX BLE data: %s", data)
@@ -179,6 +287,7 @@ class BMS(BaseBMS):
             offset=BMS._TEMP_OFFSET,
             divider=10,
         )
+        result["balancer"] = int.from_bytes(cells[2 : 2 + (cell_cnt + 7) // 8], "little")
         result["cell_voltages"] = BMS._decode_cells(
             cells, cells=cell_cnt, start=2 + (cell_cnt + 7) // 8, byteorder="little"
         )
