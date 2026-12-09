@@ -495,7 +495,7 @@ class BaseBMS(ABC):
                 Severity.INFO,
                 "Battery level",
             ),
-            ( # doi:10.2760/0701373
+            (  # doi:10.2760/0701373
                 battery_health is not None and (battery_health < 70 or battery_health > 100),
                 PrbType.SENSOR_FAILURE,
                 Severity.INFO,
