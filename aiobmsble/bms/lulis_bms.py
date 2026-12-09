@@ -47,14 +47,11 @@ class BMS(BaseBMS):
         BMSDp("cycles", 2, 2, True, idx=_CMD_CYCLES),
         BMSDp("design_capacity", 6, 2, True, lambda x: x // 100, _CMD_CYCLES),
     )
-    # protection thresholds: (command, expected payload length, threshold fields)
-    # payload is 7 little endian int16: trip (A), release (B), alarm (C), delays (D/E/F, x100 ms), enable (G).
-    # Only thresholds with documented units are mapped: 0x28-0x31 (voltage/current/temperature).
-    # 0x32-0x35 (soc, imbalances), 0x36/0x37 (temperature, unit undocumented) and 0x38 (overcurrent, undocumented) are not mapped.
+    # Protection thresholds: (command, expected payload length, threshold fields).
     _LIMIT_FIELDS: Final[tuple[tuple[int, int, tuple[LimitDp, ...]], ...]] = (
         (
             0x28,  # cell overvoltage [mV]
-            14,
+            16,
             (
                 LimitDp(Limit.CELL_OVP, "trip", 0, scale=0.001),
                 LimitDp(Limit.CELL_OVP, "release", 2, scale=0.001),
@@ -63,7 +60,7 @@ class BMS(BaseBMS):
         ),
         (
             0x29,  # cell undervoltage [mV]
-            14,
+            16,
             (
                 LimitDp(Limit.CELL_UVP, "trip", 0, scale=0.001),
                 LimitDp(Limit.CELL_UVP, "release", 2, scale=0.001),
@@ -72,7 +69,7 @@ class BMS(BaseBMS):
         ),
         (
             0x2A,  # pack overvoltage [10 mV]
-            14,
+            16,
             (
                 LimitDp(Limit.PACK_OVP, "trip", 0, scale=0.01),
                 LimitDp(Limit.PACK_OVP, "release", 2, scale=0.01),
@@ -81,7 +78,7 @@ class BMS(BaseBMS):
         ),
         (
             0x2B,  # pack undervoltage [10 mV]
-            14,
+            16,
             (
                 LimitDp(Limit.PACK_UVP, "trip", 0, scale=0.01),
                 LimitDp(Limit.PACK_UVP, "release", 2, scale=0.01),
@@ -90,25 +87,25 @@ class BMS(BaseBMS):
         ),
         (
             0x2C,  # discharge overcurrent [10 mA]
-            14,
+            16,
             (
                 LimitDp(Limit.DISCHARGE_OCP, "trip", 0, scale=0.1),
-                LimitDp(Limit.DISCHARGE_OCP, "release", 2, scale=0.1),
+                LimitDp(Limit.DISCHARGE_OCP, "release", 2, signed=True),
                 LimitDp(Limit.DISCHARGE_OCP, "delay", 6, scale=0.1),
             ),
         ),
         (
             0x2D,  # charge overcurrent [10 mA]
-            14,
+            16,
             (
                 LimitDp(Limit.CHARGE_OCP, "trip", 0, scale=0.1),
-                LimitDp(Limit.CHARGE_OCP, "release", 2, scale=0.1),
+                LimitDp(Limit.CHARGE_OCP, "release", 2, signed=True),
                 LimitDp(Limit.CHARGE_OCP, "delay", 6, scale=0.1),
             ),
         ),
         (
             0x2E,  # discharge overtemperature [0.1 K]
-            14,
+            16,
             (
                 LimitDp(Limit.DISCHARGE_OTP, "trip", 0, scale=0.1, offset=273.1),
                 LimitDp(Limit.DISCHARGE_OTP, "release", 2, scale=0.1, offset=273.1),
@@ -117,7 +114,7 @@ class BMS(BaseBMS):
         ),
         (
             0x2F,  # charge overtemperature [0.1 K]
-            14,
+            16,
             (
                 LimitDp(Limit.CHARGE_OTP, "trip", 0, scale=0.1, offset=273.1),
                 LimitDp(Limit.CHARGE_OTP, "release", 2, scale=0.1, offset=273.1),
@@ -126,7 +123,7 @@ class BMS(BaseBMS):
         ),
         (
             0x30,  # discharge undertemperature [0.1 K]
-            14,
+            16,
             (
                 LimitDp(Limit.DISCHARGE_UTP, "trip", 0, scale=0.1, offset=273.1),
                 LimitDp(Limit.DISCHARGE_UTP, "release", 2, scale=0.1, offset=273.1),
@@ -135,7 +132,7 @@ class BMS(BaseBMS):
         ),
         (
             0x31,  # charge undertemperature [0.1 K]
-            14,
+            16,
             (
                 LimitDp(Limit.CHARGE_UTP, "trip", 0, scale=0.1, offset=273.1),
                 LimitDp(Limit.CHARGE_UTP, "release", 2, scale=0.1, offset=273.1),

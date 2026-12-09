@@ -14,17 +14,12 @@ from tests.bluetooth import generate_ble_device
 from tests.conftest import MockBleakClient
 from tests.test_basebms import BMSBasicTests
 
-
-def _threshold_frame(cmd: int, *values: int) -> bytes:
-    """Build a threshold response frame with the given int16 payload values."""
-    payload = bytearray()
-    for value in values:
-        payload += value.to_bytes(2, "little", signed=True)
-    frame = b"\x3b\x7e\x01\x01" + bytes([cmd]) + bytes([len(payload)]) + bytes(payload)
-    return frame + bytes([sum(frame) & 0xFF])
-
-
-# frames recorded from LULIS 72V 40Ah pack, see BMS_BLE-HA issue #879
+# Captured payloads from LULIS 72V 40Ah pack, see BMS_BLE-HA issue #879,
+# wrapped in response frames using the protocol header and checksum.
+# payload is 7 little endian int16: trip (A), release (B), alarm (C), delays (D/E/F, x100 ms), enable (G).
+# Replies include a trailing 0x3032 marker after the 14-byte threshold data.
+# 0x28-0x31 (voltage/current/temperature).
+# 0x32-0x35 (soc, imbalances), 0x36/0x37 (temperature, unit undocumented) and 0x38 (overcurrent, undocumented)
 _PROTO_DEFS: Final[dict[int, bytes]] = {
     0x02: bytes.fromhex("3b7e010102144c523335395631335f4e303331783630410000002a"),
     0x05: bytes.fromhex("3b7e0101051a41454a4342483130414d423131303032000000000000000000009c"),
@@ -37,16 +32,23 @@ _PROTO_DEFS: Final[dict[int, bytes]] = {
         "020d020d020d020d020d020d020d020d020d020d020d010da7"
     ),
     0x09: bytes.fromhex("3b7e01010908b80b1400a00fa00f01"),
-    0x28: _threshold_frame(0x28, 3650, 3400, 3600, 10, 20, 30, 1),
-    0x29: _threshold_frame(0x29, 2500, 3000, 2800, 30, 20, 10, 1),
-    0x2A: _threshold_frame(0x2A, 6200, 5500, 0, 50, 40, 30, 1),
-    0x2B: _threshold_frame(0x2B, 4000, 4500, 4200, 30, 20, 10, 1),
-    0x2C: _threshold_frame(0x2C, 100, 80, 0, 15, 10, 5, 1),
-    0x2D: _threshold_frame(0x2D, 50, 45, 0, 15, 10, 5, 1),
-    0x2E: _threshold_frame(0x2E, 3331, 3281, 0, 30, 20, 10, 1),
-    0x2F: _threshold_frame(0x2F, 3181, 3131, 0, 20, 10, 5, 1),
-    0x30: _threshold_frame(0x30, 2631, 2681, 0, 20, 10, 5, 1),
-    0x31: _threshold_frame(0x31, 2681, 2731, 0, 10, 5, 1, 1),
+    0x28: bytes.fromhex("3b7e01012810420eac0dac0d140005000a00010030323b"),
+    0x29: bytes.fromhex("3b7e01012910c409f00af00a140005000a00010030323b"),
+    0x2A: bytes.fromhex("3b7e01012a103822d020d0200a0005000a0001003032ab"),
+    0x2B: bytes.fromhex("3b7e01012b107017401a401a0a0005000a0001003032ad"),
+    0x2C: bytes.fromhex("3b7e01012c10b004fbffe8031e0005000a000100303220"),
+    0x2D: bytes.fromhex("3b7e01012d102003fbffbc021e0005000a000100303263"),
+    0x2E: bytes.fromhex("3b7e01012e10350dd10cd10c1e0005000a000100303285"),
+    0x2F: bytes.fromhex("3b7e01012f10d10c9f0c9f0c1e0005000a0001003032bd"),
+    0x30: bytes.fromhex("3b7e010130107f09e309e3091e0005000a0001003032eb"),
+    0x31: bytes.fromhex("3b7e01013110ab0add0add0a1e0005000a00010030320f"),
+    0x32: bytes.fromhex("3b7e01013210000000000000000000000000000030325f"),
+    0x33: bytes.fromhex("3b7e010133100000000000000000000000000000303260"),
+    0x34: bytes.fromhex("3b7e010134100000000000000000000000000000303261"),
+    0x35: bytes.fromhex("3b7e01013510930e9f0c9f0c0a000a000a000000303277"),
+    0x36: bytes.fromhex("3b7e01013610c50e670d670d0a000a000a00010030323d"),
+    0x37: bytes.fromhex("3b7e01013710cb0d670d670d0a000a000a000000303242"),
+    0x38: bytes.fromhex("3b7e0101380e0807fbff40060a0014000a00010079"),
 }
 
 _RESULT_DEFS: Final[BMSSample] = {
@@ -72,17 +74,18 @@ _RESULT_DEFS: Final[BMSSample] = {
     "temperature": [TempSensor(18.9), TempSensor(18.6), TempSensor(19.5)],
 }
 
+
 _LIMIT_DEFS: Final[dict[Limit, Threshold]] = {
-    Limit.CELL_OVP: Threshold(trip=3.65, release=3.4, delay=1.0),
-    Limit.CELL_UVP: Threshold(trip=2.5, release=3.0, delay=3.0),
-    Limit.PACK_OVP: Threshold(trip=62.0, release=55.0, delay=5.0),
-    Limit.PACK_UVP: Threshold(trip=40.0, release=45.0, delay=3.0),
-    Limit.DISCHARGE_OCP: Threshold(trip=10.0, release=8.0, delay=1.5),
-    Limit.CHARGE_OCP: Threshold(trip=5.0, release=4.5, delay=1.5),
-    Limit.DISCHARGE_OTP: Threshold(trip=60.0, release=55.0, delay=3.0),
-    Limit.CHARGE_OTP: Threshold(trip=45.0, release=40.0, delay=2.0),
-    Limit.DISCHARGE_UTP: Threshold(trip=-10.0, release=-5.0, delay=2.0),
-    Limit.CHARGE_UTP: Threshold(trip=-5.0, release=0.0, delay=1.0),
+    Limit.CELL_OVP: Threshold(trip=3.65, release=3.5, delay=2.0),
+    Limit.CELL_UVP: Threshold(trip=2.5, release=2.8, delay=2.0),
+    Limit.PACK_OVP: Threshold(trip=87.6, release=84.0, delay=1.0),
+    Limit.PACK_UVP: Threshold(trip=60.0, release=67.2, delay=1.0),
+    Limit.DISCHARGE_OCP: Threshold(trip=120.0, release=-5.0, delay=3.0),
+    Limit.CHARGE_OCP: Threshold(trip=80.0, release=-5.0, delay=3.0),
+    Limit.DISCHARGE_OTP: Threshold(trip=65.0, release=55.0, delay=3.0),
+    Limit.CHARGE_OTP: Threshold(trip=55.0, release=50.0, delay=3.0),
+    Limit.DISCHARGE_UTP: Threshold(trip=-30.0, release=-20.0, delay=3.0),
+    Limit.CHARGE_UTP: Threshold(trip=0.0, release=5.0, delay=3.0),
 }
 
 
@@ -188,17 +191,18 @@ async def test_balancer(patch_bleak_client, monkeypatch: pytest.MonkeyPatch) -> 
 
 
 async def test_limits(patch_bleak_client) -> None:
-    """Test decoding of the protection threshold payloads."""
+    """Test decoding of the recorded protection threshold payloads."""
     patch_bleak_client(MockLulisBleakClient)
     bms = BMS(generate_ble_device())
-    limits = await bms.limits()
-    assert limits == _LIMIT_DEFS
+    assert await bms.limits() == _LIMIT_DEFS
     await bms.disconnect()
 
 
 async def test_limits_incomplete(patch_bleak_client, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Test that a truncated threshold payload raises a data error."""
-    monkeypatch.setitem(_PROTO_DEFS, 0x28, _threshold_frame(0x28, 3650, 3400))
+    """Test that a threshold response missing its trailing marker raises a data error."""
+    payload: bytes = _PROTO_DEFS[0x28][6:20]
+    frame: bytes = b"\x3b\x7e\x01\x01\x28\x0e" + payload
+    monkeypatch.setitem(_PROTO_DEFS, 0x28, frame + bytes([sum(frame) & 0xFF]))
     patch_bleak_client(MockLulisBleakClient)
     bms = BMS(generate_ble_device())
     with pytest.raises(BMSDataError):
@@ -241,3 +245,14 @@ def test_unexpected_cmd() -> None:
     bms._exp_cmd = 0x1F
     bms._notification_handler(None, bytearray(_PROTO_DEFS[0x1E]))  # type: ignore[arg-type]
     assert not bms._msg_event.is_set()
+
+
+@pytest.mark.parametrize("cmd", range(0x32, 0x39), ids=lambda cmd: f"cmd_{cmd:02x}")
+def test_additional_threshold_frames(cmd: int) -> None:
+    """Test that recorded threshold frames are valid responses."""
+    frame: bytes = _PROTO_DEFS[cmd]
+    bms = BMS(generate_ble_device())
+    bms._exp_cmd = cmd
+    bms._notification_handler(None, bytearray(frame))  # type: ignore[arg-type]
+    assert bms._msg_event.is_set()
+    assert bms._msg[cmd] == frame[6:-1]
