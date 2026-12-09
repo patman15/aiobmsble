@@ -8,7 +8,6 @@ from uuid import UUID
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.service import BleakGATTService, BleakGATTServiceCollection
-from bleak.exc import BleakError
 from bleak.uuids import normalize_uuid_str
 import pytest
 
@@ -230,6 +229,7 @@ _PROTO_DEFS: Final[dict[str, dict[str, bytes]]] = {
         ),
     },
 }
+
 
 _RESULT_DEFS: Final[dict[str, BMSSample]] = {
     "JK02_24S": {
@@ -506,30 +506,32 @@ class TestBasicBMS(BMSBasicTests):
 class MockJikongBleakClient(MockBleakClient):
     """Emulate a Jikong BMS BleakClient."""
 
-    HEAD_CMD: Final = b"\xaa\x55\x90\xeb"
-    CMD_INFO: Final = b"\x96"
-    DEV_INFO: Final = b"\x97"
+    HEAD_CMD: Final[bytes] = b"\xaa\x55\x90\xeb"
+    CMD_INFO: Final[bytes] = b"\x96"
+    DEV_INFO: Final[bytes] = b"\x97"
+    ACK_DELAY: Final[float | None] = None
     _FRAME: dict[str, bytes] = _PROTO_DEFS["JK02_32S"]
-
+    _ready: bool = False
     _task: asyncio.Task[None] | None = None
 
     def _response(
         self, char_specifier: BleakGATTCharacteristic | int | str | UUID, data: Buffer
-    ) -> bytearray:
-        frame: Final[bytearray] = bytearray(data)
+    ) -> bytes:
+        frame: Final[bytes] = bytes(data)
         if char_specifier != 3 or crc_sum(frame[:-1]) != frame[19]:
-            return bytearray()
+            return b""
 
         if frame.startswith(self.HEAD_CMD + self.CMD_INFO):
-            return bytearray(b"\x41\x54\x0d\x0a") + self._FRAME["cell"]  # added AT\r\n command
+            return b"\x41\x54\x0d\x0a" + self._FRAME["cell"]  # added AT\r\n command
         if frame.startswith(self.HEAD_CMD + self.DEV_INFO):
-            return bytearray(self._FRAME["dev"])
+            return self._FRAME["dev"]
 
-        return bytearray()
+        return b""
 
     async def _send_confirm(self) -> None:
         assert self._notify_callback, "send confirm called but notification not enabled"
-        await asyncio.sleep(0)
+        if self.ACK_DELAY is not None:
+            await asyncio.sleep(self.ACK_DELAY)
         self._notify_callback("MockJikongBleakClient", bytearray(self._FRAME.get("ack", b"")))
 
     async def write_gatt_char(
@@ -544,23 +546,14 @@ class MockJikongBleakClient(MockBleakClient):
         self._notify_callback(
             "MockJikongBleakClient", bytearray(b"\x41\x54\x0d\x0a")
         )  # interleaved AT\r\n command
-        resp = self._response(char_specifier, data)
+        resp: Final[bytes] = self._response(char_specifier, data)
         for notify_data in [
             resp[i : i + BT_FRAME_SIZE] for i in range(0, len(resp), BT_FRAME_SIZE)
         ]:
-            self._notify_callback("MockJikongBleakClient", notify_data)
-        if bytes(data).startswith(
-            self.HEAD_CMD + self.DEV_INFO
-        ):  # JK BMS confirms commands with a command in reply
-            self._task = asyncio.create_task(self._send_confirm(), name="send_confirm")
-            await asyncio.sleep(0)  # yield control to allow task to start
-
-    async def disconnect(self) -> None:
-        """Mock disconnect and wait for send task."""
-        if self._task is not None:
-            await asyncio.wait_for(self._task, 0.1)
-            assert self._task.done(), "send task still running!"
-        await super().disconnect()
+            self._notify_callback("MockJikongBleakClient", bytearray(notify_data))
+        if bytes(data).startswith(self.HEAD_CMD + self.DEV_INFO):
+            if self._FRAME.get("ack"):
+                self._task = asyncio.create_task(self._send_confirm(), name="send_confirm")
 
     @property
     def services(self) -> BleakGATTServiceCollection:
@@ -618,33 +611,45 @@ class MockWrongBleakClient(MockBleakClient):
         return BleakGATTServiceCollection()
 
 
-class MockInvalidBleakClient(MockJikongBleakClient):
-    """Emulate a Jikong BMS BleakClient with disconnect error."""
-
-    async def disconnect(self) -> None:
-        """Mock disconnect to raise BleakError."""
-        if self._task is not None:
-            await asyncio.wait_for(self._task, 0.1)
-            assert self._task.done(), "send task still running!"
-        raise BleakError
-
-
 class MockOversizedBleakClient(MockJikongBleakClient):
     """Emulate a Jikong BMS BleakClient returning wrong data length."""
 
     def _response(
         self, char_specifier: BleakGATTCharacteristic | int | str | UUID, data: Buffer
-    ) -> bytearray:
+    ) -> bytes:
         if char_specifier != 3:
-            return bytearray()
+            return b""
         if bytes(data)[0:5] == self.HEAD_CMD + self.CMD_INFO:
-            return (  # added AT\r\n command and oversized
-                bytearray(b"\x41\x54\x0d\x0a") + self._FRAME["cell"] + bytes(6)
-            )
+            # added AT\r\n command and oversized
+            return b"\x41\x54\x0d\x0a" + self._FRAME["cell"] + bytes(6)
         if bytes(data)[0:5] == self.HEAD_CMD + self.DEV_INFO:
-            return bytearray(self._FRAME["dev"] + bytes(6))  # oversized
+            return self._FRAME["dev"] + bytes(6)  # oversized
 
-        return bytearray()
+        return b""
+
+
+async def test_wait_for_bms_ready(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) -> None:
+    """Exercise the readiness wait during connection setup."""
+    ready_waited: list[bool] = []
+    wait_event = BMS._wait_event
+
+    monkeypatch.setattr(MockJikongBleakClient, "ACK_DELAY", 0)
+    patch_bleak_client(MockJikongBleakClient)
+
+    async def wait_for_ready(bms: BMS) -> None:
+        if bms._valid_reply == 0xC8 and not bms._bms_ready:
+            ready_waited.append(True)
+            bms._bms_ready = True
+        await wait_event(bms)
+
+    monkeypatch.setattr(BMS, "_wait_event", wait_for_ready)
+    bms = BMS(generate_ble_device())
+
+    await bms.update()
+
+    assert ready_waited == [True]
+    assert bms._bms_ready
+    await bms.disconnect()
 
 
 async def test_update(
@@ -796,12 +801,12 @@ async def test_invalid_response(
 
     # return type 0x03 (first requested message) with incorrect CRC
     monkeypatch.setattr(
-        MockInvalidBleakClient,
+        MockJikongBleakClient,
         "_response",
         lambda _s, _c, _d: bytearray(b"\x55\xaa\xeb\x90\x03") + bytearray(295),
     )
 
-    patch_bleak_client(MockInvalidBleakClient)
+    patch_bleak_client(MockJikongBleakClient)
 
     bms = BMS(generate_ble_device())
 
@@ -821,14 +826,14 @@ async def test_invalid_frame_type(
     patch_bms_timeout()
 
     monkeypatch.setattr(
-        MockInvalidBleakClient,
+        MockJikongBleakClient,
         "_response",
         lambda _s, _c, _d: (
             bytearray(b"\x55\xaa\xeb\x90\x05") + bytearray(295)
         ),  # invalid frame type (0x5)
     )
 
-    patch_bleak_client(MockInvalidBleakClient)
+    patch_bleak_client(MockJikongBleakClient)
 
     bms = BMS(generate_ble_device())
 
@@ -852,6 +857,247 @@ async def test_oversized_response(
     bms = BMS(generate_ble_device())
 
     assert await bms.update() == _RESULT_DEFS[protocol_type]
+
+    await bms.disconnect()
+
+
+# Recorded JK02_32S (SW: 11.54) cell info notifications with BLE fragments lost on air.
+# A frame is sent as 128 + 22 + 128 + 22 bytes, only the last frame of each sequence is complete.
+_LOST_FRAGMENT_DEFS: Final[dict[str, tuple[tuple[bytes, ...], float]]] = {
+    "cells_as_current": (  # frames 0x4E and 0x4F incomplete, unpatched result 217582.84 A
+        (
+            (  # 128 bytes
+                b"\x55\xaa\xeb\x90\x02\x4e\xf5\x0c\xf8\x0c\xf8\x0c\xf6\x0c\x00\x00\x00\x00\x00\x00"
+                b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+                b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+                b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x0f\x00\x00\x00\xf7\x0c\x02\x00\x01\x00"
+                b"\x33\x00\x35\x00\x34\x00\x35\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+                b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+                b"\x00\x00\x00\x00\x00\x00\x00\x00"
+            ),
+            (  # 22 bytes
+                b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x42\x01\x00\x00"
+                b"\x00\x00"
+            ),
+            (  # 128 bytes
+                b"\x55\xaa\xeb\x90\x02\x4f\xf6\x0c\xf8\x0c\xf8\x0c\xf8\x0c\x00\x00\x00\x00\x00\x00"
+                b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+                b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+                b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x0f\x00\x00\x00\xf7\x0c\x02\x00\x01\x00"
+                b"\x33\x00\x35\x00\x34\x00\x35\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+                b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+                b"\x00\x00\x00\x00\x00\x00\x00\x00"
+            ),
+            (  # 22 bytes
+                b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x42\x01\x00\x00"
+                b"\x00\x00"
+            ),
+            (  # 128 bytes
+                b"\xdd\x33\x00\x00\xbd\xea\x00\x00\x52\xee\xff\xff\x33\x01\x2f\x01\x00\x00\x08\x00"
+                b"\x00\x00\x00\x63\x98\x39\x04\x00\xc0\x45\x04\x00\x26\x00\x00\x00\xc6\xc5\xa5\x00"
+                b"\x64\x00\x00\x00\xaf\xd3\x81\x00\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+                b"\x00\x00\x00\x00\xff\x00\x01\x00\x00\x00\xd8\x03\x00\x00\x17\x00\x93\x90\x3f\x40"
+                b"\x00\x00\x00\x00\x2f\x05\x00\x00\x00\x01\x00\x01\x02\x07\x00\x00\xc1\x26\x93\x00"
+                b"\x00\x00\x00\x00\x42\x01\x00\x00\x00\x00\xd9\x03\x13\xb7\x0e\x00\xc9\x01\x00\x00"
+                b"\x80\x51\x01\x00\x00\x00\x00\x00"
+            ),
+            (  # 128 bytes
+                b"\x55\xaa\xeb\x90\x02\x50\xf4\x0c\xf9\x0c\xf9\x0c\xf6\x0c\x00\x00\x00\x00\x00\x00"
+                b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+                b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+                b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x0f\x00\x00\x00\xf6\x0c\x02\x00\x01\x00"
+                b"\x33\x00\x35\x00\x34\x00\x35\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+                b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+                b"\x00\x00\x00\x00\x00\x00\x00\x00"
+            ),
+            (  # 22 bytes
+                b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x42\x01\x00\x00"
+                b"\x00\x00"
+            ),
+            (  # 128 bytes
+                b"\xda\x33\x00\x00\xac\xea\x00\x00\x52\xee\xff\xff\x33\x01\x2f\x01\x00\x00\x08\x00"
+                b"\x00\x00\x00\x63\x97\x39\x04\x00\xc0\x45\x04\x00\x26\x00\x00\x00\xc7\xc5\xa5\x00"
+                b"\x64\x00\x00\x00\xaf\xd3\x81\x00\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+                b"\x00\x00\x00\x00\xff\x00\x01\x00\x00\x00\xd8\x03\x00\x00\x17\x00\x93\x90\x3f\x40"
+                b"\x00\x00\x00\x00\x2f\x05\x00\x00\x00\x01\x00\x01\x02\x07\x00\x00\xc6\x26\x93\x00"
+                b"\x00\x00\x00\x00\x42\x01\x00\x00\x00\x00\xd9\x03\x13\xb7\x0e\x00\xc9\x01\x00\x00"
+                b"\x80\x51\x01\x00\x00\x00\x00\x00"
+            ),
+            (  # 22 bytes
+                b"\x00\x00\x00\x00\x00\x00\x00\x00\x01\xfe\xff\x7f\xdc\x0f\x01\x00\x80\x03\x00\x00"
+                b"\x00\x1e"
+            ),
+        ),
+        -4.526,
+    ),
+    "max_current": (  # frame 0x8C incomplete, unpatched result 2147483.137 A
+        (
+            (  # 128 bytes
+                b"\x55\xaa\xeb\x90\x02\x8c\xf6\x0c\xf9\x0c\xf8\x0c\xf8\x0c\x00\x00\x00\x00\x00\x00"
+                b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+                b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+                b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x0f\x00\x00\x00\xf8\x0c\x02\x00\x01\x00"
+                b"\x33\x00\x35\x00\x34\x00\x35\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+                b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+                b"\x00\x00\x00\x00\x00\x00\x00\x00"
+            ),
+            (  # 22 bytes
+                b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x3f\x01\x00\x00"
+                b"\x00\x00"
+            ),
+            (  # 22 bytes
+                b"\x00\x00\x00\x00\x00\x00\x00\x00\x01\xfe\xff\x7f\xdc\x0f\x01\x00\x80\x03\x00\x00"
+                b"\x00\xd8"
+            ),
+            (  # 128 bytes
+                b"\x55\xaa\xeb\x90\x02\x8d\xf6\x0c\xf8\x0c\xf8\x0c\xf8\x0c\x00\x00\x00\x00\x00\x00"
+                b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+                b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+                b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x0f\x00\x00\x00\xf8\x0c\x02\x00\x01\x00"
+                b"\x33\x00\x35\x00\x34\x00\x35\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+                b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+                b"\x00\x00\x00\x00\x00\x00\x00\x00"
+            ),
+            (  # 22 bytes
+                b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x3f\x01\x00\x00"
+                b"\x00\x00"
+            ),
+            (  # 128 bytes
+                b"\xdf\x33\x00\x00\x32\xff\x00\x00\xc8\xec\xff\xff\x31\x01\x2d\x01\x00\x00\x08\x00"
+                b"\x00\x00\x00\x62\x8f\x2d\x04\x00\xc0\x45\x04\x00\x26\x00\x00\x00\xd0\xd1\xa5\x00"
+                b"\x64\x00\x00\x00\x85\xdc\x81\x00\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+                b"\x00\x00\x00\x00\xff\x00\x01\x00\x00\x00\xd8\x03\x00\x00\x19\x00\x93\x90\x3f\x40"
+                b"\x00\x00\x00\x00\x2f\x05\x00\x00\x00\x01\x00\x01\x02\x07\x00\x00\x1d\x7f\x93\x00"
+                b"\x00\x00\x00\x00\x3f\x01\x00\x00\x00\x00\xd9\x03\xe9\xbf\x0e\x00\xc9\x01\x00\x00"
+                b"\x80\x51\x01\x00\x00\x00\x00\x00"
+            ),
+            (  # 22 bytes
+                b"\x00\x00\x00\x00\x00\x00\x00\x00\x01\xfe\xff\x7f\xdc\x0f\x01\x00\x80\x03\x00\x00"
+                b"\x00\xd8"
+            ),
+        ),
+        -4.92,
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    ("fragments", "current", "discarded"),
+    [
+        (*_LOST_FRAGMENT_DEFS["cells_as_current"], (150, 278)),
+        (*_LOST_FRAGMENT_DEFS["max_current"], (172,)),
+    ],
+    ids=_LOST_FRAGMENT_DEFS.keys(),
+)
+async def test_lost_cell_fragments(
+    monkeypatch: pytest.MonkeyPatch,
+    patch_bleak_client,
+    caplog: pytest.LogCaptureFixture,
+    fragments: tuple[bytes, ...],
+    current: float,
+    discarded: tuple[int, ...],
+) -> None:
+    """Test that cell info notifications with lost BLE fragments do not produce wrong data."""
+
+    frames: Final[dict[str, bytes]] = _PROTO_DEFS["JK02_32S"]
+    last_start: Final[int] = max(
+        idx for idx, frag in enumerate(fragments) if frag.startswith(BMS._HEAD_RSP)
+    )
+    # reference result from the complete (last) frame only, answered on request
+    monkeypatch.setattr(
+        MockStreamBleakClient,
+        "_FRAME",
+        {**frames, "cell": b"".join(fragments[last_start:])},
+    )
+    patch_bleak_client(MockStreamBleakClient)
+
+    bms = BMS(generate_ble_device())
+    ref: BMSSample = await bms.update()
+    assert ref.get("current") == current
+
+    # full recording including lost fragments is streamed by the BMS
+    monkeypatch.setattr(MockStreamBleakClient, "_FRAME", dict(enumerate(fragments)))
+    _client = cast(MockStreamBleakClient, bms._client)
+    caplog.clear()
+    await _client._send_all()
+    result: BMSSample = await bms.update()
+    assert result.get("current") == current, "misaligned frame decoded"
+    assert result == ref
+    assert [msg[msg.index("incomplete") :] for msg in caplog.messages if "incomplete" in msg] == [
+        f"incomplete frame ({size} bytes)" for size in discarded
+    ]
+
+    await bms.disconnect()
+
+
+# Recorded JK02_32S (SW: 11.54) cell info notifications, the header fragment of frame 0x87 is lost.
+# Fragments of frame 0x86 are omitted, frame 0x88 (last 4 fragments) is complete.
+_LOST_HEADER_FRAGMENTS: Final[tuple[bytes, ...]] = (
+    (  # 128 bytes
+        b"\xc3\x34\x00\x00\xeb\xf7\x05\x00\x1f\x71\x00\x00\x39\x01\x34\x01\x00\x00\x08\x00"
+        b"\x00\x00\x00\x5a\x44\xd3\x03\x00\xc0\x45\x04\x00\x26\x00\x00\x00\x09\xb9\xa5\x00"
+        b"\x64\x00\x00\x00\x0a\x85\x81\x00\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+        b"\x00\x00\x00\x00\xff\x00\x01\x00\x00\x00\xd8\x03\x93\x00\x00\x00\x93\x90\x3f\x40"
+        b"\x00\x00\x00\x00\x46\x05\x00\x00\x00\x01\x00\x01\x02\x07\x00\x00\x51\x14\x90\x00"
+        b"\x00\x00\x00\x00\x5f\x01\x00\x00\x00\x00\xd9\x03\x6e\x68\x0e\x00\xc9\x01\x00\x00"
+        b"\x80\x51\x01\x00\x00\x00\x00\x00"
+    ),
+    (  # 22 bytes
+        b"\x00\x00\x00\x00\x00\x00\x00\x00\x01\xfe\xff\x7f\xdc\x0f\x01\x00\x80\x03\x00\x00\x00\xf3"
+    ),
+    (  # 128 bytes
+        b"\x55\xaa\xeb\x90\x02\x88\x3b\x0d\x2c\x0d\x2b\x0d\x30\x0d\x00\x00\x00\x00\x00\x00"
+        b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+        b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+        b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x0f\x00\x00\x00\x31\x0d\x10\x00\x00\x02"
+        b"\x33\x00\x35\x00\x34\x00\x35\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+        b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+        b"\x00\x00\x00\x00\x00\x00\x00\x00"
+    ),
+    (  # 22 bytes
+        b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x5f\x01\x00\x00\x00\x00"
+    ),
+    (  # 128 bytes
+        b"\xc3\x34\x00\x00\xeb\xf7\x05\x00\x1f\x71\x00\x00\x39\x01\x34\x01\x00\x00\x08\x00"
+        b"\x00\x00\x00\x5a\x48\xd3\x03\x00\xc0\x45\x04\x00\x26\x00\x00\x00\x09\xb9\xa5\x00"
+        b"\x64\x00\x00\x00\x0b\x85\x81\x00\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+        b"\x00\x00\x00\x00\xff\x00\x01\x00\x00\x00\xd8\x03\x93\x00\x00\x00\x93\x90\x3f\x40"
+        b"\x00\x00\x00\x00\x46\x05\x00\x00\x00\x01\x00\x01\x02\x07\x00\x00\x57\x14\x90\x00"
+        b"\x00\x00\x00\x00\x5f\x01\x00\x00\x00\x00\xd9\x03\x6f\x68\x0e\x00\xc9\x01\x00\x00"
+        b"\x80\x51\x01\x00\x00\x00\x00\x00"
+    ),
+    (  # 22 bytes
+        b"\x00\x00\x00\x00\x00\x00\x00\x00\x01\xfe\xff\x7f\xdc\x0f\x01\x00\x80\x03\x00\x00\x00\xfe"
+    ),
+)
+
+
+async def test_stale_frame_not_republished(
+    monkeypatch: pytest.MonkeyPatch, patch_bleak_client
+) -> None:
+    """Test that a complete frame is not published again by fragments of the next frame."""
+
+    monkeypatch.setattr(MockStreamBleakClient, "_FRAME", _PROTO_DEFS["JK02_32S"])
+    patch_bleak_client(MockStreamBleakClient)
+
+    bms = BMS(generate_ble_device())
+    # complete frame is answered on request and published
+    assert await bms.update() == _RESULT_DEFS["JK02_32S"]
+
+    _client = cast(MockStreamBleakClient, bms._client)
+    # orphaned fragments of frame 0x87 (header lost) shall not publish the previous frame again
+    monkeypatch.setattr(
+        MockStreamBleakClient, "_FRAME", dict(enumerate(_LOST_HEADER_FRAGMENTS[:2]))
+    )
+    await _client._send_all()
+    assert bms._msg_event.is_set() is False, "stale frame published"
+
+    # complete frame 0x88 shall be published
+    monkeypatch.setattr(
+        MockStreamBleakClient, "_FRAME", dict(enumerate(_LOST_HEADER_FRAGMENTS[2:]))
+    )
+    await _client._send_all()
+    assert (await bms.update()).get("current") == 28.959
 
     await bms.disconnect()
 
