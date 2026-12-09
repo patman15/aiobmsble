@@ -39,6 +39,7 @@ from aiobmsble.bms.dummy_bms import BMS as DummyBMS
 from aiobmsble.exceptions import (
     BMSAuthError,
     BMSCommandRejectedError,
+    BMSConfigError,
     BMSConnectionError,
     BMSDataError,
     BMSError,
@@ -841,6 +842,50 @@ def test_problems(problem_sample: tuple[BMSSample, str]) -> None:
                 BMSProblem(PrbType.SENSOR_FAILURE, Severity.FAULT, "Overall voltage"),
             ],
         ),
+        (
+            {"current": float("nan")},
+            [BMSProblem(PrbType.SENSOR_FAILURE, Severity.FAULT, "Non-finite value")],
+        ),
+        (
+            {"cell_voltages": [3.3, float("nan")]},
+            [BMSProblem(PrbType.SENSOR_FAILURE, Severity.FAULT, "Non-finite value")],
+        ),
+        (
+            {"temperature": [TempSensor(float("nan"))]},
+            [BMSProblem(PrbType.SENSOR_FAILURE, Severity.FAULT, "Non-finite value")],
+        ),
+        (
+            {"cell_count": 4, "cell_voltages": [3.3, 3.3, 3.3]},
+            [BMSProblem(PrbType.CELL_FAILURE, Severity.WARN, "Cell count")],
+        ),
+        (
+            {"cell_count": 2, "cell_voltages": [3.3, 3.3, 3.3]},
+            [BMSProblem(PrbType.CELL_FAILURE, Severity.WARN, "Cell count")],
+        ),
+        (
+            {"delta_cell_voltage": -0.001},
+            [BMSProblem(PrbType.CELL_FAILURE, Severity.FAULT, "Cell voltage delta")],
+        ),
+        (
+            {"battery_health": 0},
+            [BMSProblem(PrbType.SENSOR_FAILURE, Severity.INFO, "Battery health")],
+        ),
+        (
+            {"battery_health": 100.1},
+            [BMSProblem(PrbType.SENSOR_FAILURE, Severity.INFO, "Battery health")],
+        ),
+        (
+            {"cycles": -1},
+            [BMSProblem(PrbType.SENSOR_FAILURE, Severity.WARN, "Negative absolute value")],
+        ),
+        (
+            {"runtime": -1},
+            [BMSProblem(PrbType.SENSOR_FAILURE, Severity.WARN, "Negative absolute value")],
+        ),
+        (
+            {"packs": [{"cell_voltages": [3.3, 3.4]}, {"cell_voltages": [3.3, 6.0]}]},
+            [BMSProblem(PrbType.CELL_FAILURE, Severity.FAULT, "Pack 2: Cell voltage")],
+        ),
     ],
     ids=[
         "cell_voltage",
@@ -849,6 +894,17 @@ def test_problems(problem_sample: tuple[BMSSample, str]) -> None:
         "cycle_charge",
         "battery_level",
         "info_kept",
+        "nan_current",
+        "nan_cell_voltage",
+        "nan_temperature",
+        "missing_cell",
+        "surplus_cell",
+        "negative_delta_voltage",
+        "zero_battery_health",
+        "high_battery_health",
+        "negative_cycles",
+        "negative_runtime",
+        "pack_cell_voltage",
     ],
 )
 def test_check_problems(sample: BMSSample, expected: list[BMSProblem]) -> None:
@@ -880,6 +936,24 @@ def test_no_problems(sample: tuple[BMSSample, str]) -> None:
     BaseBMS._add_missing_values(bms_data)
 
     assert ("problem", False) in bms_data.items()
+
+
+def test_check_values_limits() -> None:
+    """Check that values at the limits of the plausible range are not reported."""
+    bms_data: BMSSample = {
+        "voltage": 4 * BaseBMS._MAX_CELL_VOLT,
+        "cell_count": 4,
+        "cell_voltages": [BaseBMS._MAX_CELL_VOLT] * 4,
+        "battery_health": 100,
+        "cycles": 0,
+        "runtime": 0,
+        "packs": [{"voltage": 13.2, "battery_health": 100, "cycles": 0}],
+    }
+
+    BaseBMS._add_missing_values(bms_data)
+
+    assert "problems" not in bms_data
+    assert bms_data.get("problem") is False
 
 
 @pytest.mark.parametrize(
@@ -1849,3 +1923,53 @@ def test_decode_limits() -> None:
         Limit.CELL_OVP: Threshold(trip=3.649, release=3.642),
         Limit.CHARGE_UTP: Threshold(trip=-20.0, release=-15.0),
     }
+
+
+class SecretTestBMS(MinTestBMS):
+    """Minimal test BMS that accepts a secret."""
+
+    ACCEPT_SECRET: bool = True
+
+
+@pytest.mark.parametrize(
+    ("secret", "reason"),
+    [
+        ("non\u00e9", "ASCII"),
+        ("x" * 256, "exceeds 255"),
+    ],
+    ids=["non_ascii", "too_long"],
+)
+async def test_invalid_secret_config_error(
+    patch_bleak_client: Callable[..., None], secret: str, reason: str
+) -> None:
+    """Check that an unencodable secret raises a non-retryable BMSConfigError before connecting."""
+
+    patch_bleak_client(MockBleakClient)
+    bms = SecretTestBMS(generate_ble_device(), BMSConfig(secret=secret))
+
+    with pytest.raises(BMSConfigError, match=reason) as exc_info:
+        await bms.update()
+
+    assert exc_info.value.retryable is False
+    assert not bms._client.is_connected
+    await bms.disconnect()
+
+
+async def test_secret_max_length_accepted(patch_bleak_client: Callable[..., None]) -> None:
+    """Check that a 255-byte ASCII secret passes validation."""
+
+    patch_bleak_client(MockBleakClient)
+    bms = SecretTestBMS(generate_ble_device(), BMSConfig(secret="x" * 255))
+
+    bms._check_secret()  # must not raise
+    await bms.disconnect()
+
+
+async def test_secret_ignored_without_accept(patch_bleak_client: Callable[..., None]) -> None:
+    """Check that a secret is not validated for plugins that do not accept one."""
+
+    patch_bleak_client(MockBleakClient)
+    bms = MinTestBMS(generate_ble_device(), BMSConfig(secret="non\u00e9" * 100))
+
+    bms._check_secret()  # must not raise
+    await bms.disconnect()

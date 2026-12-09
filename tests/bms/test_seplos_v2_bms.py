@@ -124,19 +124,19 @@ class MockSeplosv2BleakClient(MockBleakClient):
 
     def _response(
         self, char_specifier: BleakGATTCharacteristic | int | str | UUID, data: Buffer
-    ) -> bytearray:
+    ) -> bytes:
         if (
             isinstance(char_specifier, str)
             and normalize_uuid_str(char_specifier) == normalize_uuid_str("ff02")
-            and bytearray(data)[0] == self.HEAD_CMD
+            and bytes(data)[0] == self.HEAD_CMD
         ):
             if (
                 bytes([self.HEAD_CMD, self.PROTOCOL]) == bytes(data)[0:2]
                 and bytes(data)[-1] == self.TAIL_CMD
             ):
-                return bytearray(self.RESP.get(bytes(data)[2:-1], b""))
+                return self.RESP.get(bytes(data)[2:-1], b"")
 
-        return bytearray()
+        return b""
 
     async def write_gatt_char(
         self,
@@ -148,11 +148,11 @@ class MockSeplosv2BleakClient(MockBleakClient):
 
         assert self._notify_callback, "write to characteristics but notification not enabled"
 
-        resp: bytearray = self._response(char_specifier, data)
+        resp: bytes = self._response(char_specifier, data)
         for notify_data in [
             resp[i : i + BT_FRAME_SIZE] for i in range(0, len(resp), BT_FRAME_SIZE)
         ]:
-            self._notify_callback("MockSeplosv2BleakClient", notify_data)
+            self._notify_callback("MockSeplosv2BleakClient", bytearray(notify_data))
 
 
 async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
@@ -272,33 +272,32 @@ async def test_short_frame(
     await bms.disconnect()
 
 
-@pytest.fixture(
-    name="wrong_response",
-    params=[
-        (b"\x7e\x14\x00\x51\x00\x00\x01\x00\x7a\xef\x00", "invalid frame end"),
-        (b"\x7e\x10\x00\x51\x00\x00\x01\x00\xbb\x29\x0d", "invalid version"),
-        (b"\x7e\x14\x00\x51\x80\x00\x01\x00\xa7\xd7\x0d", "error response"),
-        (b"\x7e\x14\x00\x51\x00\x00\x01\x00\x7a\xee\x0d", "invalid CRC"),
-        (b"\x7e\x14\x00\x51\x00\x00\x01\x00\x7a\xef\x0d\x00", "oversized frame"),
-        (b"\x7e\x14\x00\x51\x00\x00\x02\x00\x7a\xef\x0d", "undersized frame"),
+@pytest.mark.parametrize(
+    "wrong_response",
+    [
+        b"\x7e\x14\x00\x51\x00\x00\x01\x00\x7a\xef\x00",
+        b"\x7e\x10\x00\x51\x00\x00\x01\x00\xbb\x29\x0d",
+        b"\x7e\x14\x00\x51\x80\x00\x01\x00\xa7\xd7\x0d",
+        b"\x7e\x14\x00\x51\x00\x00\x01\x00\x7a\xee\x0d",
+        b"\x7e\x14\x00\x51\x00\x00\x01\x00\x7a\xef\x0d\x00",
+        b"\x7e\x14\x00\x51\x00\x00\x02\x00\x7a\xef\x0d",
         (
-            (
-                b"\x7e\x14\x00\x62\x00\x00\x30\x00\x00\x10\x0c\xf4\x0c\xee\x06\x0b\x93\x0b\x7f"
-                b"\x0b\xb6\x0b\x8d\x00\xd7\x14\xb4\x11\x14\x07\x20\xd0\x02\x08\x20\xd0\x00\x71"
-                b"\x03\xe8\x14\xb9\x07\x00\x02\x03\x08\x00\x00\x00\x00\x00\x00\x00\x00\x76\x31"
-                b"\x0d"
-            ),
-            "wrong response code",
+            b"\x7e\x14\x00\x62\x00\x00\x30\x00\x00\x10\x0c\xf4\x0c\xee\x06\x0b\x93\x0b\x7f"
+            b"\x0b\xb6\x0b\x8d\x00\xd7\x14\xb4\x11\x14\x07\x20\xd0\x02\x08\x20\xd0\x00\x71"
+            b"\x03\xe8\x14\xb9\x07\x00\x02\x03\x08\x00\x00\x00\x00\x00\x00\x00\x00\x76\x31"
+            b"\x0d"
         ),
     ],
-    ids=lambda param: param[1],
+    ids=[
+        "invalid frame end",
+        "invalid version",
+        "error response",
+        "invalid CRC",
+        "oversized frame",
+        "undersized frame",
+        "wrong response code",
+    ],
 )
-def fix_response(request: pytest.FixtureRequest) -> bytes:
-    """Return faulty response frame."""
-    assert isinstance(request.param[0], bytes)
-    return request.param[0]
-
-
 async def test_invalid_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,

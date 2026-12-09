@@ -196,38 +196,23 @@ async def test_device_info_model_only(monkeypatch: pytest.MonkeyPatch, patch_ble
     await bms.disconnect()
 
 
-@pytest.fixture(
-    name="wrong_response",
-    params=[
-        (
-            b"!\x03\x09\x04\x0b\x91\x0b\x91\x0b\x91\x0b\x91}",
-            "wrong_SOF",
-        ),
-        (
-            b"{\x03\x09\x04\x0b\x91\x0b\x91\x0b\x91\x0b\x91-",
-            "wrong_EOF",
-        ),
-        (
-            b"{\x04\x09\x04\x0b\x91\x0b\x91\x0b\x91\x0b\x91}",
-            "unknown_CMD",
-        ),
-        (
-            b"{\x02\x09\x04\x0b\x91\x0b\x91\x0b\x91\x0b\x91}",
-            "wrong_CMD",
-        ),
-        (
-            b"{\x03\x08\x04\x0b\x91\x0b\x91\x0b\x91\x0b\x91}",
-            "wrong_length",
-        ),
+@pytest.mark.parametrize(
+    "wrong_response",
+    [
+        b"!\x03\x09\x04\x0b\x91\x0b\x91\x0b\x91\x0b\x91}",
+        b"{\x03\x09\x04\x0b\x91\x0b\x91\x0b\x91\x0b\x91-",
+        b"{\x04\x09\x04\x0b\x91\x0b\x91\x0b\x91\x0b\x91}",
+        b"{\x02\x09\x04\x0b\x91\x0b\x91\x0b\x91\x0b\x91}",
+        b"{\x03\x08\x04\x0b\x91\x0b\x91\x0b\x91\x0b\x91}",
     ],
-    ids=lambda param: param[1],
+    ids=[
+        "wrong_SOF",
+        "wrong_EOF",
+        "unknown_CMD",
+        "wrong_CMD",
+        "wrong_length",
+    ],
 )
-def fix_response(request: pytest.FixtureRequest) -> bytes:
-    """Return faulty response frame."""
-    assert isinstance(request.param, tuple) and isinstance(request.param[0], bytes)
-    return request.param[0]
-
-
 async def test_invalid_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
@@ -256,9 +241,9 @@ async def test_invalid_response(
     await bms.disconnect()
 
 
-@pytest.fixture(
-    name="problem_response",
-    params=[
+@pytest.mark.parametrize(
+    "problem_response",
+    [
         (
             (
                 b"\x7b\x01\x20\x00\x53\x14\xd3\x00\xd2\x00\xb4\x00\xbe\xfb\x87\x61\xc2\x75\x30\x00\x00"
@@ -284,14 +269,8 @@ async def test_invalid_response(
             "all_bits_set",
         ),
     ],
-    ids=lambda param: param[2],
+    ids=lambda param: param[1],
 )
-def prb_response(request: pytest.FixtureRequest) -> tuple[bytes, int, str]:
-    """Return faulty response frame."""
-    assert isinstance(request.param, tuple)
-    return request.param
-
-
 async def test_problem_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,

@@ -90,7 +90,7 @@ class BMS(BaseBMS):
 
     @staticmethod
     def matcher_dict_list() -> list[MatcherPattern]:
-        """Return the advertisement patterns used to identify the BMS."""
+        """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return [
             {
                 "service_uuid": BMS.uuid_services()[0],
@@ -107,17 +107,17 @@ class BMS(BaseBMS):
 
     @staticmethod
     def uuid_services() -> tuple[str, ...]:
-        """Return list of 128-bit UUIDs of services required by BMS."""
+        """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("1000"),)
 
     @staticmethod
     def uuid_rx() -> str:
-        """Return 16-bit UUID of characteristic that provides notification/read property."""
+        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "1002"
 
     @staticmethod
     def uuid_tx() -> str:
-        """Return 16-bit UUID of characteristic that provides write property."""
+        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "1001"
 
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:

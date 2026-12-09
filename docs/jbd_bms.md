@@ -22,10 +22,10 @@ On basic info (`0x03`), aiobmsble maps a 16-bit little-endian field at data offs
 | 1 | `0x0002` | Cell undervoltage |
 | 2 | `0x0004` | Pack overvoltage |
 | 3 | `0x0008` | Pack undervoltage |
-| 4 | `0x0010` | Charge over-temperature |
-| 5 | `0x0020` | Charge under-temperature |
-| 6 | `0x0040` | Discharge over-temperature |
-| 7 | `0x0080` | Discharge under-temperature |
+| 4 | `0x0010` | Charge overtemperature |
+| 5 | `0x0020` | Charge undertemperature |
+| 6 | `0x0040` | Discharge overtemperature |
+| 7 | `0x0080` | Discharge undertemperature |
 | 8 | `0x0100` | Charge overcurrent |
 | 9 | `0x0200` | Discharge overcurrent |
 | 10 | `0x0400` | Short circuit |

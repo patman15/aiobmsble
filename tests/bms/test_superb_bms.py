@@ -15,7 +15,7 @@ from tests.test_basebms import BMSBasicTests
 
 BT_FRAME_SIZE = 32
 
-_PROTO_DEFS: Final[bytearray] = bytearray(
+_PROTO_DEFS: Final[bytes] = (
     b"\x00\x75\x5e\x64\x00\x00\x01\xa4\xbe\xcc\xcc\xcd\x41\x62\x89\xc5\x00\x00\x00\x00"
 )
 
@@ -42,14 +42,14 @@ class TestBasicBMS(BMSBasicTests):
 class MockSuperBBleakClient(MockBleakClient):
     """Emulate a Super-B BMS BleakClient."""
 
-    _RESP: bytearray = _PROTO_DEFS
+    _RESP: bytes = _PROTO_DEFS
 
     def _send_info(self) -> None:
         assert self._notify_callback is not None
         for notify_data in [
             self._RESP[i : i + BT_FRAME_SIZE] for i in range(0, len(self._RESP), BT_FRAME_SIZE)
         ]:
-            self._notify_callback("MockSuperBBleakClient", notify_data)
+            self._notify_callback("MockSuperBBleakClient", bytearray(notify_data))
 
     @property
     def is_connected(self) -> bool:
@@ -94,9 +94,7 @@ async def test_update_chrg(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) 
     monkeypatch.setattr(
         MockSuperBBleakClient,
         "_RESP",
-        bytearray(
-            b"\x00\x75\x5e\x64\x00\x00\x01\xa4\x3e\xcc\xcc\xcd\x41\x62\x89\xc5\x00\x00\x00\x00"
-        ),
+        b"\x00\x75\x5e\x64\x00\x00\x01\xa4\x3e\xcc\xcc\xcd\x41\x62\x89\xc5\x00\x00\x00\x00",
     )
     patch_bleak_client(MockSuperBBleakClient)
 
@@ -165,7 +163,7 @@ async def test_problem_response(
 ) -> None:
     """Test data update with BMS returning error flags."""
 
-    monkeypatch.setattr(MockSuperBBleakClient, "_RESP", bytearray(problem_response))
+    monkeypatch.setattr(MockSuperBBleakClient, "_RESP", problem_response)
 
     patch_bleak_client(MockSuperBBleakClient)
 

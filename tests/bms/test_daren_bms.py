@@ -164,13 +164,6 @@ _RESULT_DEFS: Final[dict[int, BMSSample]] = {
 }
 
 
-@pytest.fixture(name="protocol_type", params=_PROTO_DEFS.keys())
-def proto(request: pytest.FixtureRequest) -> int:
-    """Protocol fixture."""
-    assert isinstance(request.param, int)
-    return request.param
-
-
 class TestBasicBMS(BMSBasicTests):
     """Test the basic BMS functionality."""
 
@@ -273,6 +266,7 @@ class MockDarenBleakClient(MockBleakClient):
 #         raise BleakError
 
 
+@pytest.mark.parametrize("protocol_type", _PROTO_DEFS.keys())
 async def test_update(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
@@ -311,7 +305,7 @@ async def test_invalid_init(
 
     patch_bms_timeout()
     monkeypatch.setattr(MockDarenBleakClient, "REQUIRE_PASS", True)
-    monkeypatch.setattr(MockDarenBleakClient, "ACK_MSG", bytearray(wrong_init))
+    monkeypatch.setattr(MockDarenBleakClient, "ACK_MSG", wrong_init)
     patch_bleak_client(MockDarenBleakClient)
 
     bms = BMS(generate_ble_device(), BMSConfig(secret="000000"))

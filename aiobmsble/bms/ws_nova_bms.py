@@ -32,7 +32,7 @@ class BMS(BaseBMS):
             10,
             4,
             False,
-            lambda x: (x & 0x7FFF) / 1000 * (-1 if x >> 15 else 1),
+            lambda x: (x & 0x7FFFFFFF) / 1000 * (-1 if x >> 31 else 1),
         ),
         BMSDp("voltage", 18, 2, False, lambda x: x / 1000),
         BMSDp("cycles", 23, 2, False),
@@ -67,7 +67,7 @@ class BMS(BaseBMS):
 
     @staticmethod
     def matcher_dict_list() -> list[MatcherPattern]:
-        """Return the advertisement patterns used to identify the BMS."""
+        """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return [
             MatcherPattern(oui=pattern, service_uuid=BMS.uuid_services()[0], connectable=True)
             for pattern in ("60:6E:41", "10:23:81")
@@ -75,17 +75,17 @@ class BMS(BaseBMS):
 
     @staticmethod
     def uuid_services() -> tuple[str, ...]:
-        """Return list of 128-bit UUIDs of services required by BMS."""
+        """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("FFF0"),)
 
     @staticmethod
     def uuid_rx() -> str:
-        """Return 16-bit UUID of characteristic that provides notification/read property."""
+        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "FFF1"
 
     @staticmethod
     def uuid_tx() -> str:
-        """Return 16-bit UUID of characteristic that provides write property."""
+        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "FFF1"
 
     async def _fetch_device_info(self) -> BMSInfo:

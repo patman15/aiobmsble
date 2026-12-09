@@ -35,11 +35,6 @@ class TestBasicBMS(BMSBasicTests):
 
 
 # all names result in same encryption key for easier testing
-@pytest.fixture(name="ogt_bms_name", params=["SmartBat-A12345", "SmartBat-B12294"])
-def ogt_bms_fixture(request: pytest.FixtureRequest) -> str:
-    """Return OGT smart BMS names."""
-    assert isinstance(request.param, str)
-    return request.param
 
 
 class MockOGTBleakClient(MockBleakClient):
@@ -71,9 +66,9 @@ class MockOGTBleakClient(MockBleakClient):
         0x3C: b"U' S\x1d\x1a",  # 3.303V
     }
 
-    async def _response(
+    def _response(
         self, char_specifier: BleakGATTCharacteristic | int | str | UUID, data: Buffer
-    ) -> bytearray:
+    ) -> bytes:
         if isinstance(char_specifier, str) and normalize_uuid_str(
             char_specifier
         ) == normalize_uuid_str("fff6"):
@@ -88,22 +83,20 @@ class MockOGTBleakClient(MockBleakClient):
                 )
 
             reg: Final[int] = int(
-                bytearray((bytes(data)[x] ^ self.KEY) for x in range(4, 6)).decode(
-                    encoding="ascii"
-                ),
+                bytes((bytes(data)[x] ^ self.KEY) for x in range(4, 6)).decode(encoding="ascii"),
                 16,
             )
             assert self._ble_device.name is not None
 
             if self._ble_device.name[9] == "A" and reg in self.RESP_TYPE_A:
-                return bytearray(b";BT<" + bytes(data)[4:6] + self.RESP_TYPE_A[reg])
+                return b";BT<" + bytes(data)[4:6] + self.RESP_TYPE_A[reg]
 
             if self._ble_device.name[9] == "B" and reg in self.RESP_TYPE_B:
-                return bytearray(b";BT<" + bytes(data)[4:6] + self.RESP_TYPE_B[reg])
+                return b";BT<" + bytes(data)[4:6] + self.RESP_TYPE_B[reg]
 
-            return bytearray(b";BT<" + b"Ubb\x7f\x10")  # Error
+            return b";BT<" + b"Ubb\x7f\x10"  # Error
 
-        return bytearray()
+        return b""
 
     async def write_gatt_char(
         self,
@@ -113,11 +106,20 @@ class MockOGTBleakClient(MockBleakClient):
     ) -> None:
         """Issue write command to GATT."""
         assert self._notify_callback is not None
-        value: Final[bytearray] = await self._response(char_specifier, data)
+        asyncio.get_running_loop().call_soon(
+            self._notify_callback,
+            DefGATTChar(1, "fff4"),
+            bytearray(self._response(char_specifier, data)),
+        )
 
-        asyncio.get_running_loop().call_soon(self._notify_callback, DefGATTChar(1, "fff4"), value)
 
-
+@pytest.mark.parametrize(
+    "ogt_bms_name",
+    [
+        "SmartBat-A12345",
+        "SmartBat-B12294",
+    ],
+)
 async def test_update(patch_bleak_client, ogt_bms_name: str, keep_alive_fixture: bool) -> None:
     """Test OGT BMS data update."""
 
@@ -211,26 +213,29 @@ async def test_device_info(patch_bleak_client) -> None:
     assert bms.name == "SmartBat-B15051"
 
 
-@pytest.fixture(
-    name="wrong_response",
-    params=[
-        (bytes(7), "critical_length"),
-        (b";AT< )'!R\"\x1d\x1a", "wrong_SOP"),
-        (b";BT< )'!R\"", "wrong_EOP"),
-        (b";BT<#RUN S\x1d\x1a", "invalid_character"),
-        (b";BT<Ubb\x7f\x10", "BMS_error"),
-        (b"invalid\xf0value", "invalid_value"),
-        (b";BT<UQ S\x1d\x1a", "wrong_reg"),
-        (b";BT< Q!\x1d\x1a", "odd_length"),  # "+RD,0A1\r\n" scrambled with key 0x10
+@pytest.mark.parametrize(
+    "wrong_response",
+    [
+        bytes(7),
+        b";AT< )'!R\"\x1d\x1a",
+        b";BT< )'!R\"",
+        b";BT<#RUN S\x1d\x1a",
+        b";BT<Ubb\x7f\x10",
+        b"invalid\xf0value",
+        b";BT<UQ S\x1d\x1a",
+        b";BT< Q!\x1d\x1a",
     ],
-    ids=lambda param: param[1],
+    ids=[
+        "critical_length",
+        "wrong_SOP",
+        "wrong_EOP",
+        "invalid_character",
+        "BMS_error",
+        "invalid_value",
+        "wrong_reg",
+        "odd_length",
+    ],
 )
-def fix_response(request: pytest.FixtureRequest) -> bytes:
-    """Return faulty response frame."""
-    assert isinstance(request.param[0], bytes)
-    return request.param[0]
-
-
 async def test_invalid_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
@@ -241,7 +246,7 @@ async def test_invalid_response(
 
     patch_bms_timeout()
 
-    async def patch_resp(
+    def patch_resp(
         _self, char_specifier: BleakGATTCharacteristic | int | str | UUID, _data: Buffer
     ) -> bytearray:
         if isinstance(char_specifier, str) and normalize_uuid_str(
