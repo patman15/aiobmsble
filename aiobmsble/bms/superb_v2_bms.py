@@ -45,7 +45,7 @@ class BMS(BaseBMS):
 
     @staticmethod
     def matcher_dict_list() -> list[MatcherPattern]:
-        """Return the advertisement patterns used to identify the BMS."""
+        """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return [
             MatcherPattern(
                 local_name="Epsilon*",
@@ -57,17 +57,17 @@ class BMS(BaseBMS):
 
     @staticmethod
     def uuid_services() -> tuple[str, ...]:
-        """Return list of 128-bit UUIDs of services required by BMS."""
+        """Return the UUIDs of the services required by the BMS."""
         return ("cf9ccdf7-eee9-43ce-87a5-82b54af5324e",)
 
     @staticmethod
     def uuid_rx() -> str:
-        """Return 128-bit UUID of characteristic that provides notification/read property."""
+        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "cf9ccdfa-eee9-43ce-87a5-82b54af5324e"
 
     @staticmethod
     def uuid_tx() -> str:
-        """Return 128-bit UUID of characteristic that provides write property."""
+        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "cf9ccdfa-eee9-43ce-87a5-82b54af5324e"
 
     @staticmethod

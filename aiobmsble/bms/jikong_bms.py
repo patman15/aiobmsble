@@ -32,10 +32,11 @@ class BMS(BaseBMS):
     """Jikong smart BMS class implementation."""
 
     INFO: BMSInfo = {"manufacturer": "Jikong", "model": "smart BMS"}
-    _HEAD_RSP: Final = b"\x55\xaa\xeb\x90"  # header for responses
-    _HEAD_CMD: Final = b"\xaa\x55\x90\xeb"  # cmd header (endianness!)
-    _READY_MSG: Final = _HEAD_CMD + b"\xc8\x01\x01" + bytes(12) + b"\x44"
-    _BT_MODULE_MSG: Final = b"\x41\x54\x0d\x0a"  # AT\r\n from BLE module
+    _HEAD_RSP: Final[bytes] = b"\x55\xaa\xeb\x90"  # header for responses
+    _HEAD_CMD: Final[bytes] = b"\xaa\x55\x90\xeb"  # cmd header (endianness!)
+    _READY_MSG: Final[bytes] = _HEAD_CMD + b"\xc8\x01\x01" + bytes(12) + b"\x44"
+    _READY_TAG: Final[int] = _READY_MSG[4]
+    _BT_MODULE_MSG: Final[bytes] = b"\x41\x54\x0d\x0a"  # AT\r\n from BLE module
     _TYPE_POS: Final[int] = 4  # frame type is right after the header
     _INFO_LEN: Final[int] = 300
     _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (  # Protocol: JK02_32S; JK02_24S has offset -32
@@ -103,7 +104,7 @@ class BMS(BaseBMS):
 
     @staticmethod
     def matcher_dict_list() -> list[MatcherPattern]:
-        """Return the advertisement patterns used to identify the BMS."""
+        """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return [
             MatcherPattern(
                 {
@@ -117,17 +118,17 @@ class BMS(BaseBMS):
 
     @staticmethod
     def uuid_services() -> tuple[str, ...]:
-        """Return list of 128-bit UUIDs of services required by BMS."""
+        """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("ffe0"),)
 
     @staticmethod
     def uuid_rx() -> str:
-        """Return 16-bit UUID of characteristic that provides notification/read property."""
+        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "ffe1"
 
     @staticmethod
     def uuid_tx() -> str:
-        """Return 16-bit UUID of characteristic that provides write property."""
+        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "ffe1"
 
     async def _fetch_device_info(self) -> BMSInfo:
@@ -173,9 +174,8 @@ class BMS(BaseBMS):
             raise BMSUnsupportedError(f"Failed to detect characteristics from {self.name}.")
 
         await super()._init_connection()
-
-        # wait for BMS ready (0xC8)
         _bms_info: BMSInfo = await self._fetch_device_info()
+
         try:
             self._sw_version = lstr2int(_bms_info.get("sw_version", "0"))
         except ValueError:
@@ -184,7 +184,8 @@ class BMS(BaseBMS):
         self._log.debug("device information: %s", _bms_info)
         self._prot_offset = -32 if self._sw_version < 11 else 0
         if not self._bms_ready:
-            self._valid_reply = 0xC8  # BMS ready confirmation
+            self._msg_event.clear()
+            self._valid_reply = BMS._READY_TAG  # wait for BMS ready
             await asyncio.wait_for(self._wait_event(), timeout=BMS._TIMEOUT)
         self._valid_reply = 0x02  # cell information
 
@@ -196,9 +197,9 @@ class BMS(BaseBMS):
             if not (data := data.removeprefix(BMS._BT_MODULE_MSG)):
                 return
 
-        if (
-            len(self._frame) >= self._INFO_LEN and (data.startswith((BMS._HEAD_RSP, BMS._HEAD_CMD)))
-        ) or not self._frame.startswith(BMS._HEAD_RSP):
+        if data.startswith(BMS._HEAD_RSP) or not self._frame.startswith(BMS._HEAD_RSP):
+            if self._frame:
+                self._log.debug("incomplete frame (%i bytes)", len(self._frame))
             self._frame.clear()
 
         self._frame.extend(data)
@@ -210,7 +211,7 @@ class BMS(BaseBMS):
             return
 
         # check that message type is expected
-        if self._frame[BMS._TYPE_POS] != self._valid_reply:
+        if self._frame[BMS._TYPE_POS] not in (self._valid_reply, BMS._READY_TAG):
             self._log.debug(
                 "unexpected message type 0x%X (length %i)",
                 self._frame[BMS._TYPE_POS],
@@ -225,7 +226,8 @@ class BMS(BaseBMS):
 
         # set BMS ready if msg is attached to last responses (v19.05)
         if self._frame[BMS._INFO_LEN :].startswith(BMS._READY_MSG):
-            self._log.debug("BMS ready")
+            self._log.debug("BMS reported ready")
+            del self._frame[BMS._INFO_LEN : BMS._INFO_LEN + len(BMS._READY_MSG)]
             self._bms_ready = True
 
         # trim message in case oversized
@@ -236,7 +238,17 @@ class BMS(BaseBMS):
         if not self._check_integrity(self._frame, crc_sum, slice(None, -1), slice(-1, None)):
             return
 
+        # handle the ready message at any time
+        if self._frame.startswith(BMS._READY_MSG):
+            self._log.debug("BMS ready message")
+            self._bms_ready = True
+            self._frame.clear()
+            if self._valid_reply == BMS._READY_TAG:
+                self._msg_event.set()
+            return
+
         self._msg = bytes(self._frame)
+        self._frame.clear()
         self._msg_event.set()
 
     @staticmethod

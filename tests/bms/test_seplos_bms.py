@@ -202,7 +202,7 @@ class MockSeplosBleakClient(MockBleakClient):
                 crc = (crc >> 1) ^ 0xA001 if crc % 2 else (crc >> 1)
         return ((0xFF00 & crc) >> 8) | ((crc & 0xFF) << 8)
 
-    def _response(self, data: Buffer) -> bytearray:
+    def _response(self, data: Buffer) -> bytes:
 
         req = bytes(data)
 
@@ -218,20 +218,20 @@ class MockSeplosBleakClient(MockBleakClient):
 
         if device == 0x00:  # EMS device
             if start in (0x1300, 0x1335):  # system parameter (SPA) blocks
-                return bytearray(self.RESP[f"SPA{start:04X}"])
+                return self.RESP[f"SPA{start:04X}"]
             if start in (0x2000, 0x2100, 0x2200):
                 key = {0x2000: "EIA", 0x2100: "EIB", 0x2200: "EIC"}[start]
                 assert length == len(self.RESP[key])
-                return bytearray(self.RESP[key])
+                return self.RESP[key]
         if device and device <= 0x10:  # BMS battery packs
             if start == 0x1000:
                 assert length == len(self.RESP[f"PIA{device}"])
-                return bytearray(self.RESP[f"PIA{device}"])
+                return self.RESP[f"PIA{device}"]
             if start == 0x1100:
                 assert length == len(self.RESP[f"PIB{device}"])
-                return bytearray(self.RESP[f"PIB{device}"])
+                return self.RESP[f"PIB{device}"]
 
-        return bytearray()
+        return b""
 
     async def send_frag_response(
         self,
@@ -242,11 +242,11 @@ class MockSeplosBleakClient(MockBleakClient):
 
         assert self._notify_callback, "write to characteristics but notification not enabled"
 
-        resp: bytearray = self._response(data)
+        resp: bytes = self._response(data)
         for notify_data in [
             resp[i : min(len(resp), i + BT_FRAME_SIZE)] for i in range(0, len(resp), BT_FRAME_SIZE)
         ]:
-            self._notify_callback("MockSeplosBleakClient", notify_data)
+            self._notify_callback("MockSeplosBleakClient", bytearray(notify_data))
 
     async def write_gatt_char(
         self,
@@ -276,8 +276,8 @@ class MockWrongCRCBleakClient(MockSeplosBleakClient):
 
         assert self._notify_callback, "write to characteristics but notification not enabled"
 
-        resp: bytearray = self._response(data)
-        resp[-2:] = bytearray(b"\00\00")  # make CRC invalid
+        resp: bytearray = bytearray(self._response(data))
+        resp[-2:] = b"\00\00"  # make CRC invalid
         for notify_data in [
             resp[i : min(len(resp), i + BT_FRAME_SIZE)] for i in range(0, len(resp), BT_FRAME_SIZE)
         ]:
@@ -287,9 +287,9 @@ class MockWrongCRCBleakClient(MockSeplosBleakClient):
 class MockErrRespBleakClient(MockSeplosBleakClient):
     """Emulate a Seplos BMS BleakClient returning error message."""
 
-    def _response(self, data: Buffer) -> bytearray:
+    def _response(self, data: Buffer) -> bytes:
         # return error code 0x2 on read request (0x04)
-        return bytearray(b"\x00\x84\x02\x93\x01")
+        return b"\x00\x84\x02\x93\x01"
 
     async def disconnect(self) -> None:
         """Mock disconnect to raise BleakError."""
@@ -299,8 +299,8 @@ class MockErrRespBleakClient(MockSeplosBleakClient):
 class MockInvalidMessageBleakClient(MockSeplosBleakClient):
     """Emulate a Seplos BMS BleakClient returning unknown message type."""
 
-    def _response(self, data: Buffer) -> bytearray:
-        return bytearray(self.RESP["EIX"])
+    def _response(self, data: Buffer) -> bytes:
+        return self.RESP["EIX"]
 
 
 class MockOversizedBleakClient(MockSeplosBleakClient):
@@ -321,7 +321,7 @@ class MockOversizedBleakClient(MockSeplosBleakClient):
         for notify_data in [
             resp[i : min(len(resp), i + BT_FRAME_SIZE)] for i in range(0, len(resp), BT_FRAME_SIZE)
         ]:
-            self._notify_callback("MockOversizedBleakClient", notify_data)
+            self._notify_callback("MockOversizedBleakClient", bytearray(notify_data))
 
 
 class MockRedundantMessageBleakClient(MockSeplosBleakClient):
@@ -330,7 +330,7 @@ class MockRedundantMessageBleakClient(MockSeplosBleakClient):
     patch_main: bool = False
     patch_pkg: bool = False
 
-    def _response(self, data: Buffer) -> bytearray:
+    def _response(self, data: Buffer) -> bytes:
         req = bytes(data)
 
         device: int = req[0]
@@ -338,10 +338,10 @@ class MockRedundantMessageBleakClient(MockSeplosBleakClient):
 
         if self.patch_main and device == 0x00:  # EMS device
             if start & 0xF000 == 0x2000:
-                return bytearray(self.RESP["EIA"])
+                return self.RESP["EIA"]
         if self.patch_pkg and device and device <= 0x10:  # BMS battery packs
             if start & 0xF000 == 0x1000:
-                return bytearray(self.RESP[f"PIA{device}"])
+                return self.RESP[f"PIA{device}"]
 
         return super()._response(data)
 

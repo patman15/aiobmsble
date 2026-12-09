@@ -40,9 +40,9 @@ For details about the supported data per BMS, please have a look at [BMS data ta
 ### [API documentation](https://patman15.github.io/aiobmsble/)
 The project uses [pdoc](https://pdoc.dev/) to generate the [API documentation](https://patman15.github.io/aiobmsble/). You can generate it locally using the [installation for development](#for-development) and then running the command
 ```bash
-pdoc -d google aiobmsble aiobmsble.basebms aiobmsble.exceptions aiobmsble.utils aiobmsble.plugin aiobmsble.test_data aiobmsble.bms -o docs
+pdoc -d google aiobmsble aiobmsble.basebms aiobmsble.exceptions aiobmsble.utils aiobmsble.plugin aiobmsble.test_data aiobmsble.bms -o docs/api
 ```
-which will generate the documentation locally in the `/docs` folder.
+which will generate the documentation locally in the `/docs/api` folder (ignored by git).
 
 
 ## Usage
@@ -120,7 +120,7 @@ pip3 install "aiobmsble[cli]"
 ```bash
 git clone https://github.com/patman15/aiobmsble.git
 cd aiobmsble
-pip3 install -e .[dev]
+pip3 install -e ".[dev]"
 pre-commit install
 ```
 This gives you the latest library code from the main branch. `pre-commit install` enables the automatic checks on each commit.
@@ -129,6 +129,8 @@ This gives you the latest library code from the main branch. `pre-commit install
 In case you have problems with the library, please enable debug logging. You can also run `aiobmsble -v` from the command line in order to query all known BMS that are reachable.
 
 ### In case you have troubles you'd like to have help with 
+
+**Before sharing a debug log publicly, review it for sensitive information and redact anything you do not want to disclose.** MAC addresses can be anonymized by masking the last three bytes, i.e. `AA:BB:CC:11:22:33` -> `AA:BB:CC:00:00:00`
 
 - please record a debug log using `aiobmsble -v -l debug.log`,
 - [open an issue](https://github.com/patman15/aiobmsble/issues/new?assignees=&labels=question&projects=&template=support.yml) with a good description of what your question/issue is and attach the log, or

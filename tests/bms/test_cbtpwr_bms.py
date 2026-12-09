@@ -155,7 +155,7 @@ async def test_invalid_response(
     monkeypatch.setattr(
         MockCBTpwrBleakClient,
         "RESP",
-        MockCBTpwrBleakClient.RESP | {0x0B: bytearray(wrong_response)},
+        MockCBTpwrBleakClient.RESP | {0x0B: wrong_response},
     )
     patch_bleak_client(MockCBTpwrBleakClient)
 
@@ -259,9 +259,9 @@ async def test_all_cell_voltages(patch_bleak_client, patch_bms_timeout) -> None:
     await bms.disconnect()
 
 
-@pytest.fixture(
-    name="problem_response",
-    params=[
+@pytest.mark.parametrize(
+    "problem_response",
+    [
         (
             {0x21: b"\xaa\x55\x21\x04\x01\x00\x00\x00\x26\x0d\x0a"},
             "first_bit",
@@ -273,16 +273,6 @@ async def test_all_cell_voltages(patch_bleak_client, patch_bms_timeout) -> None:
     ],
     ids=lambda param: param[1],
 )
-def prb_response(request: pytest.FixtureRequest) -> tuple[dict[int, bytes], str]:
-    """Return faulty response frame."""
-    assert (
-        isinstance(request.param, tuple)
-        and isinstance(request.param[0], dict)
-        and isinstance(request.param[1], str)
-    )
-    return request.param
-
-
 async def test_problem_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,

@@ -47,15 +47,15 @@ class MockCBTpwrVBBleakClient(MockBleakClient):
     """Emulate a CBT power VB series BMS BleakClient."""
 
     _wr_buffer: bytearray = bytearray()  # collect individual write calls
-    RESP: dict[bytes, bytearray] = {
-        b"~11014642E00201FD35\r": bytearray(
+    RESP: dict[bytes, bytes] = {
+        b"~11014642E00201FD35\r": (
             b"\x7e\x32\x32\x30\x31\x34\x36\x30\x30\x36\x30\x34\x36\x30\x34\x30\x44\x30\x30\x30"
             b"\x43\x46\x45\x30\x43\x46\x45\x30\x43\x46\x45\x30\x32\x30\x30\x33\x45\x30\x30\x34"
             b"\x39\x30\x30\x30\x30\x30\x30\x38\x35\x30\x30\x36\x30\x30\x37\x30\x30\x30\x30\x30"
             b"\x30\x38\x36\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30"
             b"\x30\x30\x30\x45\x46\x36\x30\x0d"
         ),
-        b"~11014681A006010001FC71\r": bytearray(
+        b"~11014681A006010001FC71\r": (
             b"\x7e\x32\x32\x30\x31\x34\x36\x30\x30\x43\x30\x30\x34\x30\x37\x44\x30\x46\x43\x42"
             b"\x46\x0d"
         ),
@@ -63,13 +63,13 @@ class MockCBTpwrVBBleakClient(MockBleakClient):
 
     def _response(
         self, char_specifier: BleakGATTCharacteristic | int | str | UUID, data: Buffer
-    ) -> bytearray:
+    ) -> bytes:
         if isinstance(char_specifier, str) and normalize_uuid_str(
             char_specifier
         ) != normalize_uuid_str("ffe9"):
-            return bytearray()
+            return b""
 
-        return self.RESP.get(bytes(data), bytearray())
+        return self.RESP.get(bytes(data), b"")
 
     async def write_gatt_char(
         self,
@@ -90,11 +90,11 @@ class MockCBTpwrVBBleakClient(MockBleakClient):
 
         assert self._notify_callback is not None
 
-        resp: Final[bytearray] = self._response(char_specifier, self._wr_buffer)
+        resp: bytes = self._response(char_specifier, self._wr_buffer)
         for notify_data in [
             resp[i : i + BT_FRAME_SIZE] for i in range(0, len(resp), BT_FRAME_SIZE)
         ]:
-            self._notify_callback("MockCBTpwrVBBleakClient", notify_data)
+            self._notify_callback("MockCBTpwrVBBleakClient", bytearray(notify_data))
 
 
 async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
@@ -113,73 +113,34 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
     await bms.disconnect()
 
 
-@pytest.fixture(
-    name="wrong_response",
-    params=[
-        (
-            bytearray(
-                b"\x0e\x32\x32\x30\x31\x34\x36\x30\x30\x43\x30\x30\x34\x30\x37\x44\x30\x46\x43\x42"
-                b"\x46\x0d"
-            ),
-            "wrong_SOF",
-        ),
-        (
-            bytearray(
-                b"\x7e\x32\x32\x30\x31\x34\x36\x30\x30\x43\x30\x30\x34\x30\x37\x44\x30\x46\x43\x42"
-                b"\x46\x0c"
-            ),
-            "wrong_EOF",
-        ),
-        (
-            bytearray(
-                b"\x7e\x29\x32\x30\x31\x34\x36\x30\x30\x43\x30\x30\x34\x30\x37\x44\x30\x46\x43\x42"
-                b"\x46\x0d"
-            ),
-            "wrong_ENC",
-        ),
-        (
-            bytearray(
-                b"\x7e\x32\x31\x30\x31\x34\x36\x30\x30\x43\x30\x30\x34\x30\x37\x44\x30\x46\x43\x42"
-                b"\x46\x0d"
-            ),
-            "wrong_VER",
-        ),
-        (
-            bytearray(
-                b"\x7e\x32\x32\x30\x31\x34\x36\x30\x30\x43\x30\x30\x34\x30\x37\x44\x30\x46\x43\x42"
-                b"\x30\x0d"
-            ),
-            "wrong_CRC",
-        ),
-        (
-            bytearray(
-                b"\x7e\x32\x32\x30\x31\x34\x36\x30\x30\x30\x30\x30\x34\x30\x37\x44\x30\x46\x43\x42"
-                b"\x30\x0d"
-            ),
-            "wrong_LRC",
-        ),
-        (
-            bytearray(
-                b"\x7e\x32\x32\x30\x31\x34\x36\x30\x30\x43\x29\x30\x34\x30\x37\x44\x30\x46\x43\x42"
-                b"\x46\x0d"
-            ),
-            "wrong_head_ENC",
-        ),
-        (bytearray(13), "critical_length"),
+@pytest.mark.parametrize(
+    "wrong_response",
+    [
+        b"\x0e\x32\x32\x30\x31\x34\x36\x30\x30\x43\x30\x30\x34\x30\x37\x44\x30\x46\x43\x42\x46\x0d",
+        b"\x7e\x32\x32\x30\x31\x34\x36\x30\x30\x43\x30\x30\x34\x30\x37\x44\x30\x46\x43\x42\x46\x0c",
+        b"\x7e\x29\x32\x30\x31\x34\x36\x30\x30\x43\x30\x30\x34\x30\x37\x44\x30\x46\x43\x42\x46\x0d",
+        b"\x7e\x32\x31\x30\x31\x34\x36\x30\x30\x43\x30\x30\x34\x30\x37\x44\x30\x46\x43\x42\x46\x0d",
+        b"\x7e\x32\x32\x30\x31\x34\x36\x30\x30\x43\x30\x30\x34\x30\x37\x44\x30\x46\x43\x42\x30\x0d",
+        b"\x7e\x32\x32\x30\x31\x34\x36\x30\x30\x30\x30\x30\x34\x30\x37\x44\x30\x46\x43\x42\x30\x0d",
+        b"\x7e\x32\x32\x30\x31\x34\x36\x30\x30\x43\x29\x30\x34\x30\x37\x44\x30\x46\x43\x42\x46\x0d",
+        bytes(13),
     ],
-    ids=lambda param: param[1],
+    ids=[
+        "wrong_SOF",
+        "wrong_EOF",
+        "wrong_ENC",
+        "wrong_VER",
+        "wrong_CRC",
+        "wrong_LRC",
+        "wrong_head_ENC",
+        "critical_length",
+    ],
 )
-def fix_response(request: pytest.FixtureRequest) -> bytearray:
-    """Return faulty response frame."""
-    assert isinstance(request.param[0], bytearray)
-    return request.param[0]
-
-
 async def test_invalid_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
     patch_bms_timeout,
-    wrong_response: bytearray,
+    wrong_response: bytes,
 ) -> None:
     """Test data up date with BMS returning invalid data."""
 
@@ -226,7 +187,7 @@ async def test_short_field_data(monkeypatch: pytest.MonkeyPatch) -> None:
     """Test that data ending inside the last BMSDp field is rejected."""
 
     bms = BMS(generate_ble_device())
-    frame: Final[bytearray] = MockCBTpwrVBBleakClient.RESP[b"~11014642E00201FD35\r"]
+    frame: Final[bytes] = MockCBTpwrVBBleakClient.RESP[b"~11014642E00201FD35\r"]
     response: Final[bytes] = bytes.fromhex(frame[1:-1].decode())
     cell_count: Final[int] = response[BMS._CELL_POS]
     temp_pos: Final[int] = BMS._CELL_POS + cell_count * 2 + 1
@@ -241,11 +202,11 @@ async def test_short_field_data(monkeypatch: pytest.MonkeyPatch) -> None:
         await bms._update()
 
 
-@pytest.fixture(
-    name="problem_response",
-    params=[
+@pytest.mark.parametrize(
+    "problem_response",
+    [
         (
-            bytearray(
+            (
                 b"\x7e\x32\x32\x30\x31\x34\x36\x30\x30\x36\x30\x34\x36\x30\x34\x30\x44\x30\x30\x30"
                 b"\x43\x46\x45\x30\x43\x46\x45\x30\x43\x46\x45\x30\x32\x30\x30\x33\x45\x30\x30\x34"
                 b"\x39\x30\x30\x30\x30\x30\x30\x38\x35\x30\x30\x36\x30\x30\x37\x30\x30\x30\x30\x30"
@@ -255,7 +216,7 @@ async def test_short_field_data(monkeypatch: pytest.MonkeyPatch) -> None:
             "first_bit",
         ),
         (
-            bytearray(
+            (
                 b"\x7e\x32\x32\x30\x31\x34\x36\x30\x30\x36\x30\x34\x36\x30\x34\x30\x44\x30\x30\x30"
                 b"\x43\x46\x45\x30\x43\x46\x45\x30\x43\x46\x45\x30\x32\x30\x30\x33\x45\x30\x30\x34"
                 b"\x39\x30\x30\x30\x30\x30\x30\x38\x35\x30\x30\x36\x30\x30\x37\x30\x30\x30\x30\x30"
@@ -267,16 +228,10 @@ async def test_short_field_data(monkeypatch: pytest.MonkeyPatch) -> None:
     ],
     ids=lambda param: param[1],
 )
-def prb_response(request: pytest.FixtureRequest) -> tuple[dict[int, bytearray], str]:
-    """Return faulty response frame."""
-    assert isinstance(request.param, tuple)
-    return request.param
-
-
 async def test_problem_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
-    problem_response: tuple[dict[int, bytearray], str],
+    problem_response: tuple[bytes, str],
 ) -> None:
     """Test data update with BMS returning error flags."""
 

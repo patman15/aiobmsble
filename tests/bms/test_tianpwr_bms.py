@@ -158,23 +158,23 @@ async def test_device_info(patch_bleak_client) -> None:
     }
 
 
-@pytest.fixture(
-    name="wrong_response",
-    params=[
-        (b"\x51\x14\x83" + bytes(16) + b"\xaa", "wrong_SOF"),
-        (b"\x55\x14\x83" + bytes(16) + b"\xa1", "wrong_EOF"),
-        (b"\x55\x14\x83" + bytes(17) + b"\xaa", "wrong_length_max"),
-        (b"\x55\x14\x83" + bytes(15) + b"\xaa", "wrong_length_min"),
-        (b"", "empty_frame"),
+@pytest.mark.parametrize(
+    "wrong_response",
+    [
+        b"\x51\x14\x83" + bytes(16) + b"\xaa",
+        b"\x55\x14\x83" + bytes(16) + b"\xa1",
+        b"\x55\x14\x83" + bytes(17) + b"\xaa",
+        b"\x55\x14\x83" + bytes(15) + b"\xaa",
+        b"",
     ],
-    ids=lambda param: param[1],
+    ids=[
+        "wrong_SOF",
+        "wrong_EOF",
+        "wrong_length_max",
+        "wrong_length_min",
+        "empty_frame",
+    ],
 )
-def fix_response(request: pytest.FixtureRequest) -> bytes:
-    """Return faulty response frame."""
-    assert isinstance(request.param, tuple) and isinstance(request.param[0], bytes)
-    return request.param[0]
-
-
 async def test_invalid_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,

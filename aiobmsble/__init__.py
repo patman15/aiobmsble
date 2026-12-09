@@ -15,9 +15,10 @@ are safety relevant, e.g. prevent battery damage, overheating, or fire.
   and the connection configuration `BMSConfig`.
 - `aiobmsble.basebms`: `aiobmsble.basebms.BaseBMS`, the interface all BMS classes implement.
 - `aiobmsble.exceptions`: errors raised by BMS operations, also exported here.
-- `aiobmsble.utils`: helpers to find the BMS class for a device (`available_bms()`,
-  `load_bms_plugins()`), convert advertisement dictionaries (`adv_dict_to_advdata()`),
-  and summarize problems (`problem_levels()`).
+- `aiobmsble.utils`: helpers to find the BMS class for a device (`identify()`,
+  `get_bms()`, `available_bms()`, `load_bms_plugins()`), convert advertisement
+  dictionaries (`adv_dict_to_advdata()`), and summarize problems (`problem_levels()`).
+- `aiobmsble.bms`: the BMS plugin modules, one per supported protocol.
 - `aiobmsble.test_data`: recorded advertisements for integration tests.
 - `aiobmsble.plugin`: types for plugin authors.
 
@@ -108,7 +109,7 @@ class TempSensor:
 
     Instances compare equal to plain numbers by value, but to other `TempSensor`
     instances by value and type. Ordering (`<`, `max()`, ...) uses the value only.
-    Conversion (`float()`, `int()`, `round()`) operates on the value and return
+    Conversion (`float()`, `int()`, `round()`) operates on the value and returns
     plain numbers
 
     Note: equality is not transitive. For example, `TempSensor(1, CELL) == 1` and
@@ -143,6 +144,10 @@ class TempSensor:
         if ndigits is None:
             return round(self.value)
         return round(self.value, ndigits)
+
+    def __format__(self, format_spec: str) -> str:
+        """Format the temperature value, delegating to the underlying number."""
+        return format(self.value, format_spec)
 
     @staticmethod
     def _cmp_value(other: object) -> float | None:
@@ -361,6 +366,10 @@ class BMSConfig:
     """Keep the connection open between calls (faster, more stable)."""
     secret: str = ""
     """Application level secret/PIN, only used if the BMS class sets `ACCEPT_SECRET`."""
+
+    def __repr__(self) -> str:
+        """Represent the config without exposing the secret value."""
+        return f"BMSConfig(keep_alive={self.keep_alive}, secret_set={self.secret != ''})"
 
 
 class BMSInfo(TypedDict, total=False):

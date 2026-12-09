@@ -87,13 +87,13 @@ class MockRenogyBleakClient(MockBleakClient):
 
     def _response(
         self, char_specifier: BleakGATTCharacteristic | int | str | UUID, cmd: bytes
-    ) -> bytearray:
+    ) -> bytes:
         if isinstance(char_specifier, str) and normalize_uuid_str(
             char_specifier
         ) != normalize_uuid_str("ffd1"):
-            return bytearray()
+            return b""
 
-        return bytearray(self.RESP.get(cmd, b""))
+        return self.RESP.get(cmd, b"")
 
     async def write_gatt_char(
         self,
@@ -106,11 +106,11 @@ class MockRenogyBleakClient(MockBleakClient):
 
         assert self._notify_callback is not None
 
-        resp: bytearray = self._response(char_specifier, bytes(data))
+        resp: bytes = self._response(char_specifier, bytes(data))
         for notify_data in [
             resp[i : i + BT_FRAME_SIZE] for i in range(0, len(resp), BT_FRAME_SIZE)
         ]:
-            self._notify_callback("MockRenogyBleakClient", notify_data)
+            self._notify_callback("MockRenogyBleakClient", bytearray(notify_data))
 
 
 async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
@@ -140,30 +140,21 @@ async def test_device_info(patch_bleak_client) -> None:
     }
 
 
-@pytest.fixture(
-    name="wrong_response",
-    params=[
-        (
-            b"\x30\x03\x0c\x00\x00\x00\x88\x00\x01\x7b\xb0\x00\x01\x86\xa0\x0d\xeb",
-            "wrong_CRC",
-        ),
-        (
-            b"\x31\x03\x0c\x00\x00\x00\x88\x00\x01\x7b\xb0\x00\x01\x86\xa0\x0c\xeb",
-            "wrong_SOF",
-        ),
-        (
-            b"\x30\x03\x0d\x00\x00\x00\x88\x00\x01\x7b\xb0\x00\x01\x86\xa0\x0c\xeb",
-            "wrong_length",
-        ),
-        (bytes(2), "critical_length"),
+@pytest.mark.parametrize(
+    "wrong_response",
+    [
+        b"\x30\x03\x0c\x00\x00\x00\x88\x00\x01\x7b\xb0\x00\x01\x86\xa0\x0d\xeb",
+        b"\x31\x03\x0c\x00\x00\x00\x88\x00\x01\x7b\xb0\x00\x01\x86\xa0\x0c\xeb",
+        b"\x30\x03\x0d\x00\x00\x00\x88\x00\x01\x7b\xb0\x00\x01\x86\xa0\x0c\xeb",
+        bytes(2),
     ],
-    ids=lambda param: param[1],
+    ids=[
+        "wrong_CRC",
+        "wrong_SOF",
+        "wrong_length",
+        "critical_length",
+    ],
 )
-def fix_response(request) -> bytes:
-    """Return faulty response frame."""
-    return request.param[0]
-
-
 async def test_invalid_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,

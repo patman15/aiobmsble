@@ -206,7 +206,7 @@ async def test_update_empty_battery(monkeypatch, patch_bms_timeout, patch_bleak_
         "RESP",
         MockANTLEGACYBleakClient.RESP
         | {
-            BMS.ADR.STATUS: bytearray(
+            BMS.ADR.STATUS: (
                 b"\xaa\x55\xaa\xff\x02\x1e\x0d\x0a\x0d\x0b\x0d\x0b\x0d\x0b\x0d\x55\x0d\x3f\x0d\x6c"
                 b"\x0d\x48\x0d\x88\x0d\x76\x0d\x46\x0d\xb2\x0d\x0b\x0d\x0b\x0d\x0b\x0d\x0b\x00\x00"
                 b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
@@ -226,7 +226,7 @@ async def test_update_empty_battery(monkeypatch, patch_bms_timeout, patch_bleak_
         "battery_level": 0.0,
         "problems": [
             BMSProblem(PT.CELL_OV, SV.PROTECT, "Cell overvoltage"),
-            BMSProblem(PT.SENSOR_FAILURE, SV.WARN, "Battery level"),
+            BMSProblem(PT.LOW_SOC, SV.WARN, "Low state of charge"),
         ],
     }
     _expected.pop("design_capacity")
@@ -236,33 +236,25 @@ async def test_update_empty_battery(monkeypatch, patch_bms_timeout, patch_bleak_
     await bms.disconnect()
 
 
-@pytest.fixture(
-    name="wrong_response",
-    params=[
-        (b"\x6e" + MockANTLEGACYBleakClient.RESP[BMS.ADR.STATUS][1:], "wrong_SOF"),
-        (
-            b"\xaa\x55\xaa\xfe" + MockANTLEGACYBleakClient.RESP[BMS.ADR.STATUS][4:],
-            "unknown_type",
-        ),
-        (b"\xaa\x55\xaa", "too_short"),
-        (
-            MockANTLEGACYBleakClient.RESP[BMS.ADR.STATUS] + b"\xff",
-            "too_long",
-        ),
-        (
-            MockANTLEGACYBleakClient.RESP[BMS.ADR.STATUS][:-2] + b"\xff\xff",
-            "wrong_CRC",
-        ),
-        (bytes(1), "empty_response"),
+@pytest.mark.parametrize(
+    "wrong_response",
+    [
+        b"\x6e" + MockANTLEGACYBleakClient.RESP[BMS.ADR.STATUS][1:],
+        b"\xaa\x55\xaa\xfe" + MockANTLEGACYBleakClient.RESP[BMS.ADR.STATUS][4:],
+        b"\xaa\x55\xaa",
+        MockANTLEGACYBleakClient.RESP[BMS.ADR.STATUS] + b"\xff",
+        MockANTLEGACYBleakClient.RESP[BMS.ADR.STATUS][:-2] + b"\xff\xff",
+        bytes(1),
     ],
-    ids=lambda param: param[1],
+    ids=[
+        "wrong_SOF",
+        "unknown_type",
+        "too_short",
+        "too_long",
+        "wrong_CRC",
+        "empty_response",
+    ],
 )
-def fix_response(request: pytest.FixtureRequest) -> bytes:
-    """Return faulty response frame."""
-    assert isinstance(request.param, tuple) and isinstance(request.param[0], bytes)
-    return request.param[0]
-
-
 async def test_invalid_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,

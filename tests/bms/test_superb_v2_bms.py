@@ -16,8 +16,8 @@ from tests.test_basebms import BMSBasicTests
 
 BT_FRAME_SIZE = 32
 
-RESP: dict[bytes, bytearray] = {
-    b"\x21\x54\x00": bytearray(
+RESP: dict[bytes, bytes] = {
+    b"\x21\x54\x00": (
         b"\x00\x23\x04\x13\xff\xff\x81\xe3\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x12\x64\x00\x01\x2f\x29"
     )
 }
@@ -46,8 +46,8 @@ class TestBasicBMS(BMSBasicTests):
 class MockSuperBv2BleakClient(MockBleakClient):
     """Emulate a Super-B v2 BMS BleakClient."""
 
-    _QUERY_RESP: dict[bytes, bytearray] = RESP
-    _NOTIFY_RESP: bytearray = bytearray(
+    _QUERY_RESP: dict[bytes, bytes] = RESP
+    _NOTIFY_RESP: bytes = (
         b"\x02\x0d\x00\x00\x00\x00\xff\xff\xf6\x5f\x33\x97\x00\x00\x09\x64\x00\x00\x00\x00\x00\x00"
         b"\x00\x00"
     )
@@ -58,17 +58,17 @@ class MockSuperBv2BleakClient(MockBleakClient):
             self._NOTIFY_RESP[i : i + BT_FRAME_SIZE]
             for i in range(0, len(self._NOTIFY_RESP), BT_FRAME_SIZE)
         ]:
-            self._notify_callback("MockSuperBv2BleakClient", notify_data)
+            self._notify_callback("MockSuperBv2BleakClient", bytearray(notify_data))
 
     def _response(
         self, char_specifier: BleakGATTCharacteristic | int | str | UUID, cmd: bytes
-    ) -> bytearray:
+    ) -> bytes:
         if isinstance(char_specifier, str) and normalize_uuid_str(
             char_specifier
         ) != normalize_uuid_str("cf9ccdfa-eee9-43ce-87a5-82b54af5324e"):
-            return bytearray()
+            return b""
 
-        return self._QUERY_RESP.get(cmd, bytearray())
+        return self._QUERY_RESP.get(cmd, b"")
 
     @property
     def is_connected(self) -> bool:
@@ -98,11 +98,11 @@ class MockSuperBv2BleakClient(MockBleakClient):
 
         assert self._notify_callback is not None
 
-        resp: bytearray = self._response(char_specifier, bytes(data))
+        resp: bytes = self._response(char_specifier, bytes(data))
         for notify_data in [
             resp[i : i + BT_FRAME_SIZE] for i in range(0, len(resp), BT_FRAME_SIZE)
         ]:
-            self._notify_callback("MockSuperBv2BleakClient", notify_data)
+            self._notify_callback("MockSuperBv2BleakClient", bytearray(notify_data))
 
 
 async def test_update(
@@ -130,7 +130,7 @@ async def test_update_chrg(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) 
         MockSuperBv2BleakClient,
         "_QUERY_RESP",
         {
-            b"\x21\x54\x00": bytearray(
+            b"\x21\x54\x00": (
                 b"\x00\x23\x04\x13\x00\x01\xdf\xd9\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x12\x64\xff\xff\xff\xff"
             )
         },
@@ -138,9 +138,7 @@ async def test_update_chrg(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) 
     monkeypatch.setattr(
         MockSuperBv2BleakClient,
         "_NOTIFY_RESP",
-        bytearray(
-            b"\x02\x0e\x00\x00\x00\x00\x00\x00\x24\x12\x33\xd9\x00\x00\x09\x64\x00\x00\x00\x00\x00\x00\x00\x00"
-        ),
+        b"\x02\x0e\x00\x00\x00\x00\x00\x00\x24\x12\x33\xd9\x00\x00\x09\x64\x00\x00\x00\x00\x00\x00\x00\x00",
     )
     patch_bleak_client(MockSuperBv2BleakClient)
 

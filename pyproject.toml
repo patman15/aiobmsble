@@ -60,7 +60,7 @@ Repository = "https://github.com/patman15/aiobmsble.git"
 aiobmsble = "aiobmsble.__main__:main"
 
 [tool.setuptools.package-data]
-"aiobmsble" = ["py.typed"]
+# "aiobmsble" = ["py.typed"]
 "aiobmsble.test_data" = ["*.json"]
 
 [tool.setuptools_scm]

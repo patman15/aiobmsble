@@ -59,13 +59,6 @@ _INFO_DEFS: Final[BMSInfo] = {
 }
 
 
-@pytest.fixture(name="protocol_type", params=_PROTO_DEFS.keys())
-def proto(request: pytest.FixtureRequest) -> int:
-    """Protocol fixture."""
-    assert isinstance(request.param, int)
-    return request.param
-
-
 class TestBasicBMS(BMSBasicTests):
     """Test the basic BMS functionality."""
 
@@ -94,15 +87,18 @@ class MockPwrXtremeBleakClient(MockBleakClient):
 
         assert self._notify_callback, "write to characteristics but notification not enabled"
 
+        reply: bytes = b""
         match bytes(data):
             case b"<N:NA>":
-                self._notify_callback("MockPwrXtremeBleakClient", b"<N:X210-24092528>")
+                reply = b"<N:X210-24092528>"
             case b"<M:SR>":
-                self._notify_callback("MockPwrXtremeBleakClient", b"<M:EM01234567890123>")
+                reply = b"<M:EM01234567890123>"
             case b"<B:ST>":
-                self._notify_callback("MockPwrXtremeBleakClient", b"<B:AN>")
+                reply = b"<B:AN>"
             case b"<H:ST>":
-                self._notify_callback("MockPwrXtremeBleakClient", b"<H:NO>")
+                reply = b"<H:NO>"
+        if reply:
+            self._notify_callback("MockPwrXtremeBleakClient", bytearray(reply))
 
         await asyncio.sleep(0)
         resp: Final[bytearray] = self._response(char_specifier, data)
@@ -175,6 +171,7 @@ async def test_alive_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
     await bms._alive()
 
 
+@pytest.mark.parametrize("protocol_type", _PROTO_DEFS.keys())
 async def test_update(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
