@@ -21,7 +21,7 @@ from aiobmsble.exceptions import BMSDataError, BMSError
 from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern
 
 
-class Cmd(IntEnum):
+class _Cmd(IntEnum):
     """BMS operation codes."""
 
     UNLOCKACC = 0x32
@@ -42,23 +42,23 @@ class BMS(BaseBMS):
     _MIN_LEN: Final[int] = 8  # header, command, CRC, CR/LF
     _MAX_CELLS: Final[int] = 32
     _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
-        BMSDp("voltage", 6, 2, False, lambda x: x / 10, Cmd.LEGINFO1),
-        BMSDp("current", 8, 2, True, lambda x: x / 10, Cmd.LEGINFO1),
-        BMSDp("battery_level", 14, 1, False, idx=Cmd.LEGINFO1),
-        BMSDp("cycle_charge", 12, 2, False, lambda x: x / 1000, Cmd.LEGINFO1),
+        BMSDp("voltage", 6, 2, False, lambda x: x / 10, _Cmd.LEGINFO1),
+        BMSDp("current", 8, 2, True, lambda x: x / 10, _Cmd.LEGINFO1),
+        BMSDp("battery_level", 14, 1, False, idx=_Cmd.LEGINFO1),
+        BMSDp("cycle_charge", 12, 2, False, lambda x: x / 1000, _Cmd.LEGINFO1),
         BMSDp(
             "temperature",
             12,
             2,
             False,
             lambda x: [TempSensor(round(x / 10 - 273.15, 3))],
-            Cmd.LEGINFO2,
+            _Cmd.LEGINFO2,
         ),
-        BMSDp("cell_count", 6, 1, False, lambda x: min(x, BMS._MAX_CELLS), Cmd.CELLVOLT),
-        BMSDp("cycles", 8, 2, False, idx=Cmd.LEGINFO2),
-        BMSDp("problem_code", 15, 1, False, lambda x: x & 0xFF, Cmd.LEGINFO1),
+        BMSDp("cell_count", 6, 1, False, lambda x: min(x, BMS._MAX_CELLS), _Cmd.CELLVOLT),
+        BMSDp("cycles", 8, 2, False, idx=_Cmd.LEGINFO2),
+        BMSDp("problem_code", 15, 1, False, lambda x: x & 0xFF, _Cmd.LEGINFO1),
     )
-    _CMDS: Final = frozenset(Cmd(field.idx) for field in _FIELDS)
+    _CMDS: Final = frozenset(_Cmd(field.idx) for field in _FIELDS)
 
     def __init__(
         self,
@@ -114,7 +114,7 @@ class BMS(BaseBMS):
         pwd = int(self.name[-4:], 16)
         await self._await_msg(
             BMS._cmd(
-                Cmd.UNLOCK,
+                _Cmd.UNLOCK,
                 bytes([(pwd >> 8) & 0xFF, pwd & 0xFF]),
             ),
             await_notify=False,
@@ -162,7 +162,7 @@ class BMS(BaseBMS):
 
     @staticmethod
     @lru_cache(maxsize=32)
-    def _cmd(cmd: Cmd, data: bytes) -> bytes:
+    def _cmd(cmd: _Cmd, data: bytes) -> bytes:
         frame: bytearray = bytearray([cmd.value, 0x00, 0x00]) + data
         checksum: Final[int] = BMS._crc(frame)
         frame = (
@@ -184,7 +184,7 @@ class BMS(BaseBMS):
 
         result: BMSSample = BMS._decode_data(BMS._FIELDS, self._msg)
         result["cell_voltages"] = BMS._decode_cells(
-            self._msg[Cmd.CELLVOLT],
+            self._msg[_Cmd.CELLVOLT],
             cells=result.get("cell_count", 0),
             start=7,
         )

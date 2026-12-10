@@ -21,7 +21,7 @@ from aiobmsble.exceptions import BMSDataError, BMSTimeoutError
 from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, b2str, crc_modbus
 
 
-class Proto(IntEnum):
+class _Proto(IntEnum):
     """Supported Daly protocol variants."""
 
     D2 = 0xD2
@@ -54,8 +54,8 @@ class BMS(BaseBMS):
         mos: BMS._dcmd | None
         fields: tuple[BMSDp[BMSValue], ...]
 
-    _PROTOS: Final[dict[Proto, BMS._ProtoDef]] = {
-        Proto.D2: _ProtoDef(
+    _PROTOS: Final[dict[_Proto, BMS._ProtoDef]] = {
+        _Proto.D2: _ProtoDef(
             resp=0xD2,
             max_cells=32,
             cmds=(_dcmd(_FCT_RD, 0x0, 62),),
@@ -76,7 +76,7 @@ class BMS(BaseBMS):
                 BMSDp("dischrg_mosfet", 108, 2, False, bool, 62),
             ),
         ),
-        Proto.X81: _ProtoDef(
+        _Proto.X81: _ProtoDef(
             resp=0x51,
             max_cells=48,
             cmds=(_dcmd(_FCT_RD, 0x0, 64), _dcmd(_FCT_RD, 0x41, 62)),
@@ -107,7 +107,7 @@ class BMS(BaseBMS):
     ) -> None:
         """Initialize private BMS members."""
         super().__init__(ble_device, config, logger)
-        self._proto: Proto = Proto.D2
+        self._proto: _Proto = _Proto.D2
         self._msg: bytes = b""
         self._fet_avail: bool | None = None
 
@@ -146,7 +146,7 @@ class BMS(BaseBMS):
     async def _fetch_device_info(self) -> BMSInfo:
         """Fetch the device information via BLE."""
         await self._await_msg(BMS._cmd_modbus(self._proto, *BMS._PROTOS[self._proto].info))
-        if self._msg[0] == BMS._PROTOS[Proto.X81].resp:
+        if self._msg[0] == BMS._PROTOS[_Proto.X81].resp:
             return {
                 "sw_version": b2str(self._msg[3:31]),
                 "hw_version": b2str(self._msg[31:45]),
@@ -174,7 +174,7 @@ class BMS(BaseBMS):
             except TimeoutError:
                 ...  # try next protocol
         else:
-            self._proto = Proto.D2  # fallback to first protocol
+            self._proto = _Proto.D2  # fallback to first protocol
             raise BMSTimeoutError
 
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
