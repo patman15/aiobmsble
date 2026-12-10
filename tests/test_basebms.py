@@ -319,7 +319,7 @@ class BMSBasicTests:
     async def test_empty_notification(self) -> None:
         """Verify that notification handler does not crash with empty input."""
         bms: BaseBMS = self.bms_class(generate_ble_device(), self.config)
-        handler: Callable[..., Awaitable[None] | None] = bms._notification_handler  # type: ignore[attr-defined]
+        handler: Callable[..., Awaitable[None] | None] = bms._notification_handler
         char = BleakGATTCharacteristic(
             None, 1, "0001", ["notify"], lambda: 512, BleakGATTService(None, 0, "fff0")
         )

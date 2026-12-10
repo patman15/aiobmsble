@@ -35,7 +35,6 @@ Run `pre-commit install` after that to enable automatic checks on each commit.
     ```bash
     ruff check .
     mypy .
-    mypy aiobmsble --strict
     codespell
     pyright
     pytest
@@ -82,7 +81,6 @@ Guidelines closely follow [Home Assistant core integration](https://developers.h
 - The code shall pass the automated linting checks:
   - `ruff check .`
   - `mypy .`
-  - `mypy aiobmsble --strict`
   - `pyright`
   - `codespell`
 - Keep all names and comments in English.

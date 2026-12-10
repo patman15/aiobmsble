@@ -105,10 +105,10 @@ def test_TempSensor_ordering() -> None:
     assert 2 < TS(3) <= 3.0
     assert max([TS(1.0), TS(5.0, TSKind.MOSFET), TS(3.0)]) == TS(5.0, TSKind.MOSFET)
     with pytest.raises(TypeError):
-        assert TS(1.0) < "2"  # type: ignore[operator]
+        assert TS(1.0) < "2"
     with pytest.raises(TypeError):
-        assert TS(1.0) <= "2"  # type: ignore[operator]
+        assert TS(1.0) <= "2"
     with pytest.raises(TypeError):
-        assert TS(1.0) > "2"  # type: ignore[operator]
+        assert TS(1.0) > "2"
     with pytest.raises(TypeError):
-        assert TS(1.0) >= "2"  # type: ignore[operator]
+        assert TS(1.0) >= "2"

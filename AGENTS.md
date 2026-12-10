@@ -60,7 +60,6 @@ After activating the environment, run:
 python -m pytest
 ruff check .
 mypy .
-mypy aiobmsble --strict
 codespell
 pyright
 ```
@@ -124,7 +123,7 @@ A pull request is expected to satisfy the repository PR checklist:
 
 - no commented-out code;
 - `ruff check .` passes;
-- `mypy .` passes (CI additionally runs `mypy aiobmsble --strict`);
+- `mypy .` passes (strict for `aiobmsble.*` via the project configuration);
 - `codespell` passes;
 - `pyright` passes;
 - `pytest` passes with 100% branch coverage;

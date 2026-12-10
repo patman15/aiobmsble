@@ -60,7 +60,7 @@ Repository = "https://github.com/patman15/aiobmsble.git"
 aiobmsble = "aiobmsble.__main__:main"
 
 [tool.setuptools.package-data]
-# "aiobmsble" = ["py.typed"]
+"aiobmsble" = ["py.typed"]
 "aiobmsble.test_data" = ["*.json"]
 
 [tool.setuptools_scm]
@@ -241,6 +241,14 @@ split-on-trailing-comma = false
 
 [tool.ruff.lint.mccabe]
 max-complexity = 25
+
+[tool.mypy]
+strict = true
+
+[[tool.mypy.overrides]]
+module = ["tests", "tests.*"]
+disallow_incomplete_defs = false
+disallow_untyped_defs = false
 
 [tool.pylint.main]
 load-plugins = [
