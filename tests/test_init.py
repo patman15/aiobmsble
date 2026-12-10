@@ -71,9 +71,10 @@ def test_TempSensor() -> None:
     assert len(s) == 1
 
     # Test __repr__
-    assert repr(TS(3.14)) == "TempSensor(3.14, <TSKind.GENERIC: 0>)"
-    assert repr(TS(5.0, TSKind.CELL)) == "TempSensor(5.0, <TSKind.CELL: 1>)"
-    assert repr(TS(25, TSKind.PCB)) == "TempSensor(25, <TSKind.PCB: 5>)"
+    assert repr(TS(3.14)) == "TempSensor(3.14)"
+    assert repr(TS(3.14, TSKind.GENERIC)) == "TempSensor(3.14)"
+    assert repr(TS(5.0, TSKind.CELL)) == "TempSensor(5.0, TSKind.CELL)"
+    assert repr(TS(25, TSKind.PCB)) == "TempSensor(25, TSKind.PCB)"
 
 
 def test_TempSensor_conversion() -> None:

@@ -32,6 +32,11 @@ class BMS(BaseBMS):
     """Jikong smart BMS class implementation."""
 
     INFO: BMSInfo = {"manufacturer": "Jikong", "model": "smart BMS"}
+    _MODES: Final[dict[int, BMSMode]] = {
+        0x00: BMSMode.BULK,
+        0x01: BMSMode.ABSORPTION,
+        0x02: BMSMode.FLOAT,
+    }
     _HEAD_RSP: Final[bytes] = b"\x55\xaa\xeb\x90"  # header for responses
     _HEAD_CMD: Final[bytes] = b"\xaa\x55\x90\xeb"  # cmd header (endianness!)
     _READY_MSG: Final[bytes] = _HEAD_CMD + b"\xc8\x01\x01" + bytes(12) + b"\x44"
@@ -308,9 +313,7 @@ class BMS(BaseBMS):
         )
 
         if sw_majv >= 15:
-            result["battery_mode"] = (
-                BMSMode(data[280 + offs]) if data[280 + offs] in BMSMode else BMSMode.UNKNOWN
-            )
+            result["battery_mode"] = BMS._MODES.get(data[280 + offs], BMSMode.UNKNOWN)
 
         return result
 
