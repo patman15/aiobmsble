@@ -311,14 +311,14 @@ class BatterySample(TypedDict, total=False):
     Only fields that the BMS provides (or that can be derived) are present.
     """
 
-    battery_level: float | int  # [%]
-    battery_health: float | int  # [%]
+    battery_level: float  # [%]
+    battery_health: float  # [%]
     cell_count: int  # [#]
     cell_voltages: list[float]  # [V]
     current: float  # [A] (positive: charging)
     cycles: int  # [#]
-    cycle_charge: float | int  # [Ah]
-    cycle_energy: float | int  # [Wh]
+    cycle_charge: float  # [Ah]
+    cycle_energy: float  # [Wh]
     delta_cell_voltage: float  # [V]
     design_capacity: int  # [Ah]
     power: float  # [W] (positive: charging)

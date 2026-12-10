@@ -378,7 +378,10 @@ class BMSBasicTests:
                 args: tuple[Any, ...] = get_args(expected_type)
 
                 if origin is None:
-                    result = type(value) is expected_type
+                    # int is valid for float (PEP 484 numeric tower), bool is not
+                    result = type(value) is expected_type or (
+                        expected_type is float and type(value) is int
+                    )
                 elif origin is UnionType:
                     result = any(_is_instance_of_type(value, arg) for arg in args)
                 elif type(value) is not origin:
