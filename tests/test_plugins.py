@@ -7,15 +7,16 @@ from pathlib import Path
 import pkgutil
 import random
 from types import ModuleType
-from typing import Final
+from typing import Final, TypeAliasType, get_args, get_type_hints
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.service import BleakGATTService
 import pytest
 
 import aiobmsble
-from aiobmsble import PROBLEM_DEFAULTS, BMSProblem, PrbType
+from aiobmsble import PROBLEM_DEFAULTS, BatterySample, BMSProblem, BMSSample, PrbType
 from aiobmsble.basebms import BaseBMS
+from aiobmsble.plugin import BMSPackValue, BMSValue, CommonValue
 from aiobmsble.test_data import bms_advertisements, ignore_advertisements
 from aiobmsble.utils import _load_bms_plugins
 from tests.bluetooth import generate_ble_device
@@ -249,3 +250,26 @@ def test_docs_naming() -> None:
         if doc.name not in extra_docs and doc.stem not in plugin_names
     ]
     assert not misnamed, f"Doc pages not named docs/<plugin_module>.md: {misnamed}"
+
+
+def _flatten_literal(alias: TypeAliasType) -> set[str]:
+    """Return the literal values of a (possibly nested) type alias."""
+    if isinstance(alias.__value__, TypeAliasType):
+        return _flatten_literal(alias.__value__)
+    values: set[str] = set()
+    for arg in get_args(alias.__value__):
+        if isinstance(arg, TypeAliasType):
+            values |= _flatten_literal(arg)
+        else:
+            values.add(arg)
+    return values
+
+
+def test_value_literals_match_sample_types() -> None:
+    """Check that the hand-maintained value Literals match the BatterySample and BMSSample keys."""
+    common_keys: Final[set[str]] = set(get_type_hints(BatterySample))
+    bms_keys: Final[set[str]] = set(get_type_hints(BMSSample)) - {"packs"}
+
+    assert _flatten_literal(CommonValue) == common_keys
+    assert _flatten_literal(BMSPackValue) == common_keys
+    assert _flatten_literal(BMSValue) == bms_keys
