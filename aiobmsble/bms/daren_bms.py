@@ -37,7 +37,7 @@ class BMS(JBDBMS):
         # extended frame fields, overwrite previous fields
         BMSDp("battery_health", 39, 1, False),
         BMSDp("cycle_charge", 43, 2, False, lambda x: x / 10),
-        BMSDp("design_capacity", 45, 2, False, lambda x: x / 10),
+        BMSDp("design_capacity", 45, 2, False, lambda x: x // 10),
         BMSDp("current", 49, 2, True, lambda x: x / 10),
     )
 

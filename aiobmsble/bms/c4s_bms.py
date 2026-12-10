@@ -25,7 +25,7 @@ class BMS(VatrerBMS):
         BMSDp("current", 5, 4, True, lambda x: x / 100),
         BMSDp("battery_level", 9, 2, False),
         BMSDp("cycle_charge", 11, 2, False, lambda x: x / 100),
-        BMSDp("design_capacity", 13, 2, False, lambda x: round(x / 100)),
+        BMSDp("design_capacity", 13, 2, False, lambda x: x // 100),
         BMSDp("cycles", 15, 2, False),
         BMSDp("battery_health", 17, 2, False),
         BMSDp("delta_cell_voltage", 29, 2, False, lambda x: x / 1000),

@@ -28,7 +28,7 @@ class BMS(BaseBMS):
         BMSDp("voltage", 2, 2, False, lambda x: x / 100),
         BMSDp("battery_level", 4, 2, False),
         BMSDp("cycle_charge", 8, 2, False, lambda x: x / 100),
-        BMSDp("design_capacity", 10, 2, False, lambda x: round(x / 100)),
+        BMSDp("design_capacity", 10, 2, False, lambda x: x // 100),
         BMSDp("battery_health", 6, 2, False),
         BMSDp("cycles", 14, 2, False),
         BMSDp("chrg_mosfet", 24, 2, False, lambda x: bool(x & 0x02)),
