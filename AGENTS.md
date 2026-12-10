@@ -14,7 +14,7 @@ The package requires Python `>=3.12`. It is licensed under Apache-2.0.
 - `aiobmsble/plugin.py` — plugin-author API: `BMSDp`, `LimitDp`, `BMSPrbDef`, `MatcherPattern`, `BMSValue`, and the CRC/decoding helpers.
 - `aiobmsble/basebms.py` — `BaseBMS`, BLE connection/operation behavior, common decoding, integrity helpers, and derived-value support.
 - `aiobmsble/exceptions.py` — public `BMSError` hierarchy raised by `BaseBMS` operations (also re-exported from `aiobmsble`).
-- `aiobmsble/utils.py` — public helpers to find BMS classes (`identify()`, `get_bms()`, `available_bms()`, `load_bms_plugins()`), convert advertisement dictionaries (`adv_dict_to_advdata()`), and summarize problems (`problem_levels()`).
+- `aiobmsble/utils.py` — public helpers to find BMS classes (`identify()`, `get_bms()`, `available_bms()`), convert advertisement dictionaries (`adv_dict_to_advdata()`), and summarize problems (`problem_levels()`).
 - `aiobmsble/__main__.py` — the `aiobmsble` command-line interface.
 - Private helpers (not public API, may change without notice):
   - `aiobmsble/_boundedbytearr.py` — `BoundedByteArray`, the size-limited frame buffer behind `BaseBMS._frame`.

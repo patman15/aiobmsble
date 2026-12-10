@@ -25,7 +25,6 @@ __all__: list[str] = [
     "available_bms",
     "get_bms",
     "identify",
-    "load_bms_plugins",
     "problem_levels",
 ]
 
@@ -92,7 +91,7 @@ def adv_dict_to_advdata(adv_dict: Mapping[str, Any]) -> AdvertisementData:
 
 
 @cache
-def load_bms_plugins() -> frozenset[ModuleType]:
+def _load_bms_plugins() -> frozenset[ModuleType]:
     """Discover and load all available Battery Management System (BMS) plugin modules.
 
     This function scans the 'aiobmsble/bms' directory for all Python modules,
@@ -160,7 +159,7 @@ def available_bms() -> frozenset[type[BaseBMS]]:
     Blocking (imports plugin modules); from async code use `identify()`/`get_bms()` or run
     it in an executor.
     """
-    return frozenset(bms_module.BMS for bms_module in load_bms_plugins())
+    return frozenset(bms_module.BMS for bms_module in _load_bms_plugins())
 
 
 async def identify(adv: AdvertisementData, address: str) -> list[type[BaseBMS]]:

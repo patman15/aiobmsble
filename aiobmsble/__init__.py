@@ -16,7 +16,7 @@ are safety relevant, e.g. prevent battery damage, overheating, or fire.
 - `aiobmsble.basebms`: `aiobmsble.basebms.BaseBMS`, the interface all BMS classes implement.
 - `aiobmsble.exceptions`: errors raised by BMS operations, also exported here.
 - `aiobmsble.utils`: helpers to find the BMS class for a device (`identify()`,
-  `get_bms()`, `available_bms()`, `load_bms_plugins()`), convert advertisement
+  `get_bms()`, `available_bms()`), convert advertisement
   dictionaries (`adv_dict_to_advdata()`), and summarize problems (`problem_levels()`).
 - `aiobmsble.bms`: the BMS plugin modules, one per supported protocol.
 - `aiobmsble.test_data`: recorded advertisements for integration tests.

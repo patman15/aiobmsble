@@ -17,7 +17,7 @@ import aiobmsble
 from aiobmsble import PROBLEM_DEFAULTS, BMSProblem, PrbType
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.test_data import bms_advertisements, ignore_advertisements
-from aiobmsble.utils import load_bms_plugins
+from aiobmsble.utils import _load_bms_plugins
 from tests.bluetooth import generate_ble_device
 from tests.conftest import MockBleakClient
 
@@ -40,7 +40,7 @@ _SEVERITY_WORDS: Final[frozenset[str]] = frozenset(
 def test_advertisements_unique() -> None:
     """Check that each advertisement only matches one, the right BMS."""
     for adv, mac_addr, bms_real, _comments in bms_advertisements():
-        for bms_under_test in load_bms_plugins():
+        for bms_under_test in _load_bms_plugins():
             supported: bool = bms_under_test.BMS.matches(adv, mac_addr)
             assert supported == (f"aiobmsble.bms.{bms_real}" == bms_under_test.__name__), (
                 f"{adv} {'incorrectly matches' if supported else 'does not match'} {bms_under_test.__name__}!"
@@ -50,7 +50,7 @@ def test_advertisements_unique() -> None:
 def test_advertisements_ignore() -> None:
     """Check that each advertisement to be ignored is actually ignored."""
     for adv, mac_addr, reason, _comments in ignore_advertisements():
-        for bms_under_test in load_bms_plugins():
+        for bms_under_test in _load_bms_plugins():
             supported: bool = bms_under_test.BMS.matches(adv, mac_addr)
             assert not supported, f"{adv} incorrectly matches {bms_under_test.__name__}! {reason=}"
 
@@ -230,7 +230,7 @@ def test_module_naming() -> None:
     tests_dir: Final[Path] = Path(__file__).parent / "bms"
     missing: list[str] = [
         plugin.__name__
-        for plugin in load_bms_plugins()
+        for plugin in _load_bms_plugins()
         if not (tests_dir / f"test_{plugin.__name__.rsplit('.', 1)[-1]}.py").is_file()
     ]
     assert not missing, f"Missing test module for plugins: {missing}"
@@ -241,7 +241,7 @@ def test_docs_naming() -> None:
     docs_dir: Final[Path] = Path(__file__).parent.parent / "docs"
     extra_docs: Final[tuple[str, ...]] = ("quickstart.md",)
     plugin_names: Final[set[str]] = {
-        plugin.__name__.rsplit(".", 1)[-1] for plugin in load_bms_plugins()
+        plugin.__name__.rsplit(".", 1)[-1] for plugin in _load_bms_plugins()
     }
     misnamed: list[str] = [
         doc.name
