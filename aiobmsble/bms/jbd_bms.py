@@ -6,7 +6,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 
 from functools import lru_cache
 import logging
-from typing import Final
+from typing import ClassVar, Final
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -21,7 +21,7 @@ from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, b2str, 
 class BMS(BaseBMS):
     """JBD smart BMS class implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "Jiabaida", "model": "smart BMS"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Jiabaida", "model": "smart BMS"}
     _HEAD_INIT: Final[bytes] = b"\xff\xaa"  # header for initialization
     _HEAD_RSP: Final[bytes] = b"\xdd"  # header for responses
     _HEAD_CMD: Final[bytes] = b"\xdd\xa5"  # read header for commands
@@ -52,7 +52,7 @@ class BMS(BaseBMS):
         BMSDp("cycle_charge", 8, 2, False, lambda x: x / 10),
         BMSDp("design_capacity", 10, 2, False, lambda x: x // 10),
     )  # overrides for BMS reporting 100 mA / 100 mAh units
-    _PROBLEMS: tuple[BMSPrbDef, ...] = (
+    _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = (
         BMSPrbDef(1 << 0, PT.CELL_OV),
         BMSPrbDef(1 << 1, PT.CELL_UV),
         BMSPrbDef(1 << 2, PT.PACK_OV),
@@ -69,7 +69,7 @@ class BMS(BaseBMS):
         BMSPrbDef(1 << 13, PT.OTHER, text="Charge timeout"),
     )  # bits 14, 15 undocumented
 
-    ACCEPT_SECRET: bool = True
+    ACCEPT_SECRET: ClassVar[bool] = True
 
     def __init__(
         self,

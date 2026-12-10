@@ -7,7 +7,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 import asyncio
 from enum import StrEnum
 import logging
-from typing import Final
+from typing import ClassVar, Final
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -24,7 +24,7 @@ from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern
 class BMS(BaseBMS):
     """Dometic BMS implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "Dometic", "model": "Büttner BMS"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Dometic", "model": "Büttner BMS"}
 
     class _NotifyChars(StrEnum):
         ch_a_tx = "00000001-0000-1000-8000-008025000000"
@@ -36,7 +36,7 @@ class BMS(BaseBMS):
 
     _HEAD: Final[bytes] = b"\x23\x85"
     _FRAME_LEN: Final[int] = 8
-    _ALIVE_INTERVAL: float | None = 24.0  # seconds
+    _ALIVE_INTERVAL: ClassVar[float | None] = 24.0  # seconds
     _GATHER_TIMEOUT: Final[float] = BLEAK_TIMEOUT
     _UUID_SLC: Final[slice] = slice(4, 8)
     _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
@@ -60,7 +60,7 @@ class BMS(BaseBMS):
         0x57,
     }  # do not wait for design capacity (won't change anyway)
 
-    ACCEPT_SECRET: bool = True
+    ACCEPT_SECRET: ClassVar[bool] = True
 
     def __init__(
         self,

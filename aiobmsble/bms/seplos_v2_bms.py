@@ -6,7 +6,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 
 from functools import lru_cache
 import logging
-from typing import Final
+from typing import ClassVar, Final
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -30,7 +30,7 @@ from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, LimitDp, MatcherPattern
 class BMS(BaseBMS):
     """Seplos v2 BMS implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "Seplos", "model": "smart BMS V2"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Seplos", "model": "smart BMS V2"}
     _HEAD: Final[bytes] = b"\x7e"
     _TAIL: Final[bytes] = b"\x0d"
     _CMD_VER: Final[int] = 0x10  # TX protocol version
@@ -43,7 +43,7 @@ class BMS(BaseBMS):
     _PRB_MAX: Final[int] = 8  # max number of alarm event bytes
     _PRB_MASK: Final[int] = ~0x80CFC0  # clear internal bits of alarm events 6-8
     # alarm event bytes 1..8 are big-endian: event n occupies bits (8-n)*8 .. (8-n)*8+7
-    _PROBLEMS: tuple[BMSPrbDef, ...] = (
+    _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = (
         # alarm event 1: sensing and switch failures
         BMSPrbDef(1 << 56, PT.SENSOR_FAILURE, text="Voltage sensing"),
         BMSPrbDef(1 << 57, PT.SENSOR_FAILURE, text="Temperature sensing"),

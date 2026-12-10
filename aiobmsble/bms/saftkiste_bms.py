@@ -8,7 +8,7 @@ from datetime import datetime
 from functools import cache
 import logging
 from string import ascii_uppercase, digits
-from typing import Final
+from typing import ClassVar, Final
 from zlib import crc32
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
@@ -24,7 +24,7 @@ from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern
 class BMS(BaseBMS):
     """Saftkiste BMS implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "Batterieschmiede", "model": "Saftkiste BMS"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Batterieschmiede", "model": "Saftkiste BMS"}
     _HEAD: Final[bytes] = b"\xf0\xff"
     _MAX_CELLS: Final[int] = 4
     _MIN_LEN: Final[int] = 5  # minimum length (SOF+type+16bit)
@@ -39,7 +39,7 @@ class BMS(BaseBMS):
         BMSDp("balancer", 33, 1, False, bool, idx=0x2),
         BMSDp("problem_code", 38, 2, False, idx=0x2),
     )
-    ACCEPT_SECRET: bool = True
+    ACCEPT_SECRET: ClassVar[bool] = True
 
     def __init__(
         self,

@@ -8,7 +8,7 @@ import asyncio
 from collections.abc import Iterable
 from enum import IntEnum, auto
 import logging
-from typing import Final, Literal
+from typing import ClassVar, Final, Literal
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -27,7 +27,7 @@ class BMS(BaseBMS):
         prim = auto()
         stat = auto()
 
-    INFO: BMSInfo = {"manufacturer": "Lithionics", "model": "NeverDie smart BMS"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Lithionics", "model": "NeverDie smart BMS"}
     _HEAD_STAT: Final[bytes] = b"&,"
     _MIN_FIELDS_PRIM: Final[int] = 10
     _MIN_FIELDS_STAT: Final[int] = 3

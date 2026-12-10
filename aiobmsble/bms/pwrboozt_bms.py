@@ -5,7 +5,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 from string import hexdigits
-from typing import Final
+from typing import ClassVar, Final
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
@@ -19,7 +19,7 @@ from .ej_bms import BMS as EJBMS
 class BMS(EJBMS):
     """PowerBoozt battery implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "Powerboozt", "model": "battery"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Powerboozt", "model": "battery"}
     _FIELDS: tuple[BMSDp[BMSValue], ...] = (
         BMSDp("battery_charging", 45, 1, False, lambda x: bool(x & 0x1)),
         BMSDp("battery_level", 69, 1, False),
@@ -30,7 +30,7 @@ class BMS(EJBMS):
         BMSDp("problem_code", 44, 2, False, lambda x: x & BMS._PRB_MASK),
         BMSDp("heater", 104, 4, False, bool),
     )
-    _PROBLEMS: tuple[BMSPrbDef, ...] = (
+    _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = (
         BMSPrbDef(1 << 4, PT.CHARGE_OC),
         BMSPrbDef(1 << 5, PT.SHORT_CIRCUIT),
         BMSPrbDef(1 << 6, PT.DISCHARGE_OC),

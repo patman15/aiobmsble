@@ -5,7 +5,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 import logging
-from typing import Final
+from typing import ClassVar, Final
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -20,7 +20,7 @@ from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, b2str
 class BMS(BaseBMS):
     """TianPwr BMS implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "TianPwr", "model": "smart BMS"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "TianPwr", "model": "smart BMS"}
     _HEAD: Final[bytes] = b"\x55"
     _TAIL: Final[bytes] = b"\xaa"
     _RDCMD: Final[bytes] = b"\x04"
@@ -46,7 +46,7 @@ class BMS(BaseBMS):
     )
     # problem_code bit layout (64 bit, MSB first): voltage status 63-48, current status 47-32,
     # temperature status 31-16 (warnings 31-24, protections 23-16), alarms 15-0
-    _PROBLEMS: tuple[BMSPrbDef, ...] = (
+    _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = (
         # alarms (bits 0-15)
         BMSPrbDef(1 << 0, PT.CELL_IMBALANCE, SV.WARN),
         BMSPrbDef(1 << 1, PT.FET_FAILURE),

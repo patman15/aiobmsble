@@ -7,7 +7,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 import asyncio
 from collections.abc import Iterable
 import logging
-from typing import Final, Literal
+from typing import ClassVar, Final, Literal
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -22,9 +22,9 @@ from aiobmsble.plugin import BMSDp, BMSValue, LimitDp, MatcherPattern
 class BMS(BaseBMS):
     r"""123\\SmartBMS gen3 implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "123electric", "model": "123\\SmartBMS"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "123electric", "model": "123\\SmartBMS"}
 
-    ACCEPT_SECRET: bool = True  # requires a 4-digit PIN for authentication
+    ACCEPT_SECRET: ClassVar[bool] = True  # requires a 4-digit PIN for authentication
 
     _ALIVE_INTERVAL = 1.0  # s, keep-alive poll rate (app uses 330 ms)
     _CR: Final[bytes] = b"\r"

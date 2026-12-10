@@ -5,6 +5,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 import logging
+from typing import ClassVar
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -19,7 +20,7 @@ from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern
 class BMS(RenogyBMS):
     """Renogy Pro battery class implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "Renogy", "model": "BT battery pro"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Renogy", "model": "BT battery pro"}
     _HEAD: bytes = b"\xff\x03"  # SOP, read fct (x03)
     _FIELDS: tuple[BMSDp[BMSValue], ...] = (
         BMSDp("voltage", 5, 2, False, lambda x: x / 10),

@@ -5,7 +5,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 import logging
-from typing import Final
+from typing import ClassVar, Final
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -18,7 +18,7 @@ from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern
 class BMS(BaseBMS):
     """Super-B v2 BMS implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "Super-B", "model": "Epsilon v2"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Super-B", "model": "Epsilon v2"}
     _NOTIFY_CHAR: Final[str] = "e0fef452-9d2b-4005-a1e3-69fe1102b436"
     _FRAME_LEN: Final[int] = 24
     _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (

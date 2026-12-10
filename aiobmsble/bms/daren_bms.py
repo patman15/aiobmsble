@@ -4,7 +4,7 @@ Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
 
-from typing import Final
+from typing import ClassVar, Final
 
 from aiobmsble import BMSInfo, TSKind
 from aiobmsble.bms.jbd_bms import BMS as JBDBMS
@@ -14,7 +14,7 @@ from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, b2str, swap32
 class BMS(JBDBMS):
     """Daren smart BMS class implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "Daren", "model": "smart BMS"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Daren", "model": "smart BMS"}
     _VALID_CMD: frozenset[int] = frozenset({0x03, 0x04, 0x05, 0x08, 0xFF})
     _MAX_TEMP_COUNT: Final[int] = 4
     _TEMP_TYPES: tuple[TSKind, ...] = (TSKind.CELL,) * 4 + (
@@ -41,7 +41,7 @@ class BMS(JBDBMS):
         BMSDp("current", 49, 2, True, lambda x: x / 10),
     )
 
-    ACCEPT_SECRET: bool = False
+    ACCEPT_SECRET: ClassVar[bool] = False
 
     @staticmethod
     def matcher_dict_list() -> list[MatcherPattern]:

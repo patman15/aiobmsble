@@ -9,7 +9,7 @@ from functools import lru_cache
 import logging
 from math import isfinite
 from struct import error as StructError, unpack_from
-from typing import Any, Final, Literal, NamedTuple
+from typing import Any, ClassVar, Final, Literal, NamedTuple
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -43,7 +43,7 @@ class BMS(BaseBMS):
         fct: Callable[[int], Any] = lambda x: x  # conversion function (default do nothing)
         idx: int = -1  # array index containing the message to be parsed
 
-    INFO: BMSInfo = {"manufacturer": "Neey", "model": "Balancer"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Neey", "model": "Balancer"}
     _BT_MODULE_MSG: Final = b"\x41\x54\x0d\x0a"  # AT\r\n from BLE module
     _HEAD_RSP: Final = b"\x55\xaa\x11\x01"  # start, dev addr, read cmd
     _HEAD_CMD: Final = b"\xaa\x55\x11\x01"  # cmd header (endianness!)
@@ -61,7 +61,7 @@ class BMS(BaseBMS):
         Dp("cycle_charge", 246, "<f", lambda x: round(x, 3)),
         Dp("battery_level", 250, "<f", lambda x: round(x, 3)),
     )
-    _PROBLEMS: tuple[BMSPrbDef, ...] = (
+    _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = (
         BMSPrbDef(0xFF, PT.OTHER, SV.FAULT, value=0x01, text="Wrong cell count"),
         BMSPrbDef(0xFF, PT.OTHER, SV.FAULT, value=0x03, text="AcqLine Res exceed"),
         BMSPrbDef(0xFF, PT.PACK_UV, SV.PROTECT, value=0x07),

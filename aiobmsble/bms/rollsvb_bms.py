@@ -5,7 +5,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 import logging
-from typing import Final
+from typing import ClassVar, Final
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -19,7 +19,7 @@ from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, crc_modbus
 class BMS(BaseBMS):
     """Rolls VB-series LFP battery class implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "Rolls", "model": "VB-series", "model_id": "RD-RJ8S150A"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Rolls", "model": "VB-series", "model_id": "RD-RJ8S150A"}
     _DEV_ID: Final[int] = 0xD2
     _HEAD_LEN: Final[int] = 3  # device id, function code, byte count
     _CRC_POS: Final[int] = -2

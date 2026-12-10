@@ -5,7 +5,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 import logging
-from typing import Final
+from typing import ClassVar, Final
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -20,7 +20,7 @@ from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, b2str, 
 class BMS(BaseBMS):
     """Renogy battery class implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "Renogy", "model": "Bluetooth battery"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Renogy", "model": "Bluetooth battery"}
     _HEAD: bytes = b"\x30\x03"  # SOP, read fct (x03)
     _CRC_POS: Final[int] = -2
     _TEMP_POS: Final[int] = 37
@@ -34,7 +34,7 @@ class BMS(BaseBMS):
         BMSDp("cycle_charge", 7, 4, False, lambda x: x / 1000),
         BMSDp("cycles", 15, 2, False),
     )
-    _PROBLEMS: tuple[BMSPrbDef, ...] = (
+    _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = (
         BMSPrbDef(1 << 16, PT.SHORT_CIRCUIT),
         BMSPrbDef(1 << 20, PT.CHARGE_OC, text="Charge overcurrent 2"),
         BMSPrbDef(1 << 21, PT.DISCHARGE_OC, text="Discharge overcurrent 2"),

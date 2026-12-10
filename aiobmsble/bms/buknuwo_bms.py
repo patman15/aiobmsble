@@ -5,7 +5,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 import logging
-from typing import Final
+from typing import ClassVar, Final
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -19,7 +19,7 @@ from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, crc_modbus
 class BMS(BaseBMS):
     """Buknuwo BMS implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "Buknuwo", "model": "smart battery"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Buknuwo", "model": "smart battery"}
     _HEAD: Final[bytes] = b"\x01\x03"  # dev, read (0x03)
     _MIN_LEN: Final[int] = 5  # length of frame, including SOF and checksum
     _MAX_TEMP: Final[int] = 10  # maximum number of cell temperature

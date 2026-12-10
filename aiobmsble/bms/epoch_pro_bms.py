@@ -5,7 +5,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 import logging
-from typing import Final
+from typing import ClassVar, Final
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -20,7 +20,7 @@ from aiobmsble.plugin import BMSDp, BMSPackValue, BMSValue, MatcherPattern, crc_
 class BMS(BaseBMS):
     """Epoch Pro BMS implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "Epoch", "model": "Pro"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Epoch", "model": "Pro"}
     _HEAD: Final[bytes] = b"\xfa"
     _PROT: Final[bytes] = b"\xf3"
     _CMD: Final[bytes] = b"\x16"

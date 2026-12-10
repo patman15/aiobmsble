@@ -4,6 +4,8 @@ Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
 
+from typing import ClassVar
+
 from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo
@@ -14,7 +16,7 @@ from aiobmsble.plugin import MatcherPattern
 class BMS(JBDBMS):
     """Eleksol battery BMS class implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "Jiabaida", "model": "Eleksol BMS"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Jiabaida", "model": "Eleksol BMS"}
 
     @staticmethod
     def matcher_dict_list() -> list[MatcherPattern]:

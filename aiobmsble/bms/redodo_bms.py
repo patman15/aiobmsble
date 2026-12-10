@@ -6,7 +6,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 
 import contextlib
 import logging
-from typing import Final
+from typing import ClassVar, Final
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -20,7 +20,7 @@ from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, crc_sum
 class BMS(BaseBMS):
     """Redodo BMS implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "Redodo", "model": "Bluetooth battery"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Redodo", "model": "Bluetooth battery"}
     _HEAD_LEN: Final[int] = 3
     _MAX_CELLS: Final[int] = 16
     _MAX_TEMP: Final[int] = 5

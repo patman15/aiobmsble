@@ -8,7 +8,7 @@ import asyncio
 from contextlib import suppress
 from dataclasses import replace
 import logging
-from typing import Literal
+from typing import ClassVar, Literal
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -22,7 +22,7 @@ from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern
 class BMS(TopbandBMS):
     """PowerXtreme BMS implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "PowerXtreme", "model": "smart BMS"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "PowerXtreme", "model": "smart BMS"}
     _FIELDS: tuple[BMSDp[BMSValue], ...] = tuple(
         replace(f, fct=lambda x: x / 10) if f.key == "current" else f
         for f in TopbandBMS._FIELDS  # noqa: SLF001 - patch parent field map

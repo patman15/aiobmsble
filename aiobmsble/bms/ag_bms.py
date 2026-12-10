@@ -4,6 +4,8 @@ Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
 
+from typing import ClassVar
+
 from aiobmsble import BMSInfo
 from aiobmsble.bms.ej_bms import BMS as EJBMS
 from aiobmsble.plugin import MatcherPattern
@@ -12,7 +14,7 @@ from aiobmsble.plugin import MatcherPattern
 class BMS(EJBMS):
     """AG Automotive (E&J) BMS implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "AG Automotive", "model": "AG Power Lithium"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "AG Automotive", "model": "AG Power Lithium"}
 
     @staticmethod
     def matcher_dict_list() -> list[MatcherPattern]:

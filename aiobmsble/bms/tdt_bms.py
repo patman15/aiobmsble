@@ -6,7 +6,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 
 from functools import lru_cache
 import logging
-from typing import Final
+from typing import ClassVar, Final
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -22,7 +22,7 @@ from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, b2str, crc_modbus
 class BMS(BaseBMS):
     """TDT BMS implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "TDT", "model": "smart BMS"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "TDT", "model": "smart BMS"}
     _UUID_CFG: Final[str] = "fffa"
     _RSP_HEAD: Final[int] = 0x7E
     _CMD_HEADS: Final[set[int]] = {0x7E, 0x1E}  # alternative command head

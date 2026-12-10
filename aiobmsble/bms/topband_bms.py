@@ -6,7 +6,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 
 import asyncio
 import logging
-from typing import Final
+from typing import ClassVar, Final
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -20,7 +20,7 @@ from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, crc_sum
 class BMS(BaseBMS):
     """Topband BMS implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "Topband", "model": "smart BMS"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Topband", "model": "smart BMS"}
     _HEX_UPPER: Final[frozenset[int]] = frozenset(b"0123456789ABCDEF")
     _HEAD_TABLE = bytes(0x00 if chr(i) in "0123456789ABCDEF" else 0xFF for i in range(256))
     _HEAD_RSP: Final[bytes] = bytes(c for c in range(256) if chr(c) not in "0123456789ABCDEF")
@@ -36,7 +36,7 @@ class BMS(BaseBMS):
         BMSDp("temperature", 16, 2, False, lambda x: [TS(round(x / 10 - 273.15, 3))]),
         BMSDp("problem_code", 18, 1, False),
     )
-    _PROBLEMS: tuple[BMSPrbDef, ...] = (
+    _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = (
         BMSPrbDef(1 << 0, PT.CHARGE_OT),
         BMSPrbDef(1 << 1, PT.DISCHARGE_OT),
         BMSPrbDef(1 << 2, PT.CHARGE_UT),

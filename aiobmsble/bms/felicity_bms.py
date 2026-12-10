@@ -7,7 +7,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 from collections.abc import Callable
 from json import JSONDecodeError, loads
 import logging
-from typing import Any, Final, Literal
+from typing import Any, ClassVar, Final, Literal
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -22,7 +22,7 @@ from aiobmsble.plugin import MatcherPattern
 class BMS(BaseBMS):
     """Felicity BMS implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "Felicity Solar", "model": "LiFePo4 battery"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Felicity Solar", "model": "LiFePo4 battery"}
     _HEAD: Final[bytes] = b"{"
     _TAIL: Final[bytes] = b"}"
     _CMD_PRE: Final[bytes] = b"wifilocalMonitor:"  # CMD prefix

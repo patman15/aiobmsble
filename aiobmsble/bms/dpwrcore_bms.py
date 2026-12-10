@@ -8,7 +8,7 @@ from enum import IntEnum
 from functools import lru_cache
 import logging
 from string import hexdigits
-from typing import Final
+from typing import ClassVar, Final
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -37,7 +37,7 @@ class _Cmd(IntEnum):
 class BMS(BaseBMS):
     """D-powercore smart BMS class implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "D-powercore", "model": "smart BMS"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "D-powercore", "model": "smart BMS"}
     _PAGE_LEN: Final[int] = 20
     _MIN_LEN: Final[int] = 8  # header, command, CRC, CR/LF
     _MAX_CELLS: Final[int] = 32

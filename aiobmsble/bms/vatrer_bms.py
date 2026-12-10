@@ -5,7 +5,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 import logging
-from typing import Final
+from typing import ClassVar, Final
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -19,7 +19,7 @@ from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, crc_modbus
 class BMS(BaseBMS):
     """Vatrer BMS implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "Vatrer", "model": "smart BMS"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Vatrer", "model": "smart BMS"}
     _HEAD: Final[bytes] = b"\x02\x03"  # beginning of frame
     _FRAME_LEN: Final[int] = 5  # head + len + CRC
     _MAX_CELLS: Final[int] = 0x1F

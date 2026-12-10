@@ -7,7 +7,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 from functools import lru_cache
 import logging
 from string import hexdigits
-from typing import Final
+from typing import ClassVar, Final
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -22,7 +22,7 @@ from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, lrc_modbus
 class BMS(BaseBMS):
     """CBT Power VB series battery class implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "Creabest", "model": "VB series"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Creabest", "model": "VB series"}
     _HEAD: Final[bytes] = b"\x7e"
     _TAIL: Final[bytes] = b"\x0d"
     _CMD_VER: Final[int] = 0x11  # TX protocol version

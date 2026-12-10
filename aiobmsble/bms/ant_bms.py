@@ -6,7 +6,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 
 from functools import lru_cache
 import logging
-from typing import Final
+from typing import ClassVar, Final
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -20,7 +20,7 @@ from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, b2str, 
 class BMS(BaseBMS):
     """ANT BMS implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "ANT", "model": "smart BMS"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "ANT", "model": "smart BMS"}
     _HEAD: Final[bytes] = b"\x7e\xa1"
     _TAIL: Final[bytes] = b"\xaa\x55"
     _MIN_LEN: Final[int] = 10  # frame length without data
@@ -58,7 +58,7 @@ class BMS(BaseBMS):
     )
     # problem_code: chMosState (bits 8-15) | disMosState (bits 0-7), states 0/1 are no problem,
     # charge MOS state 0x04 (battery full) is not a problem
-    _PROBLEMS: tuple[BMSPrbDef, ...] = (
+    _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = (
         BMSPrbDef(0xFF, PT.CELL_UV, value=0x02),
         BMSPrbDef(0xFF, PT.DISCHARGE_OC, value=0x03),
         BMSPrbDef(0xFF, PT.DISCHARGE_OC, value=0x04, text="Discharge overcurrent (2)"),
@@ -94,7 +94,7 @@ class BMS(BaseBMS):
         BMSPrbDef(0xFF00, PT.CELL_IMBALANCE, SV.PROTECT, value=0x1100),
         BMSPrbDef(0xFF00, PT.OTHER, SV.FAULT, value=0x1200, text="Charge self-test"),
     )
-    ACCEPT_SECRET: bool = True
+    ACCEPT_SECRET: ClassVar[bool] = True
 
     def __init__(
         self,

@@ -6,7 +6,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 
 import logging
 from string import digits, hexdigits
-from typing import Final, NamedTuple
+from typing import ClassVar, Final, NamedTuple
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -21,7 +21,7 @@ from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern
 class BMS(BaseBMS):
     """Offgridtec LiFePO4 Smart Pro type A and type B BMS implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "Offgridtec", "model": "LiFePo4 Smart Pro"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Offgridtec", "model": "LiFePo4 Smart Pro"}
     _SKIP_INFO_CHARS = True  # device reports mock values
     # magic crypt sequence of length 16
     _CRY_SEQ: Final[tuple[int, ...]] = (2, 5, 4, 3, 1, 4, 1, 6, 8, 3, 7, 2, 5, 8, 9, 3)

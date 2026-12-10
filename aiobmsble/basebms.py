@@ -14,7 +14,7 @@ import logging
 from math import isfinite
 import struct
 from types import TracebackType
-from typing import Any, Final, Literal, Self, final
+from typing import Any, ClassVar, Final, Literal, Self, final
 
 from bleak import BleakClient
 from bleak.backends.characteristic import BleakGATTCharacteristic
@@ -99,11 +99,14 @@ class BaseBMS(ABC):
     `ACCEPT_SECRET` describe the device type and are usable without an instance. Underscore
     methods (`_update()`, `_notification_handler()`, `_fetch_device_info()`, ...) are hooks
     called by the base class; implement or override them, but do not call them from outside.
+    When overriding a hook, decorate the method with `@override` (from `typing`) so that a
+    typo or a stale hook name is reported by the type checker. See `CONTRIBUTING.md` for the
+    full list of hooks.
     """
 
-    ACCEPT_SECRET: bool = False  # if True, the BMS accepts a secret for authentication
-    INFO: BMSInfo  # static BMS info (available before connect)
-    _ALIVE_INTERVAL: float | None = None  # keep-alive period in seconds; None disables
+    ACCEPT_SECRET: ClassVar[bool] = False  # if True, the BMS accepts a secret for authentication
+    INFO: ClassVar[BMSInfo]  # static BMS info (available before connect)
+    _ALIVE_INTERVAL: ClassVar[float | None] = None  # keep-alive period in seconds; None disables
     _BLE_MAX_ATTR_SIZE: Final[int] = 512  # max size of BLE attribute value
     _TIMEOUT: Final[float] = BLEAK_TIMEOUT / 4  # default timeout for BMS operations
     # hard timeout for the whole connection setup (connect + GATT + notify), safety net if BlueZ hangs
@@ -116,10 +119,10 @@ class BaseBMS(ABC):
     _NON_NEGATIVE: Final[frozenset[str]] = frozenset(
         {"cycles", "cycle_energy", "design_capacity", "runtime", "total_charge"}
     )
-    _PROBLEMS: tuple[BMSPrbDef, ...] = ()  # decoding of problem_code, empty: not supported
+    _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = ()  # decoding of problem_code, empty: not supported
     # calculate time between retries to complete all retries (2 modes) in _TIMEOUT seconds
     _RETRY_TIMEOUT: Final[float] = _TIMEOUT / (2**_MAX_RETRY - 1)
-    _SKIP_INFO_CHARS: bool = False  # set True to skip information from _INFO_CHARS for BMSInfo()
+    _SKIP_INFO_CHARS: ClassVar[bool] = False  # set True to skip information from _INFO_CHARS for BMSInfo()
     type _InfoCharType = Literal[
         "model", "serial_number", "fw_version", "sw_version", "hw_version", "manufacturer"
     ]

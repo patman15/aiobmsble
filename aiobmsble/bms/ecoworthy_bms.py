@@ -7,7 +7,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 import asyncio
 from dataclasses import replace
 import logging
-from typing import Final
+from typing import ClassVar, Final
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -21,7 +21,7 @@ from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, crc_modbus
 class BMS(BaseBMS):
     """ECO-WORTHY BMS implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "ECO-WORTHY", "model": "BW 02/0B"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "ECO-WORTHY", "model": "BW 02/0B"}
     _HEAD: Final[tuple[bytes, ...]] = (b"\xa1", b"\xa2")
     _CELL_POS: Final[int] = 14
     _TEMP_POS: Final[int] = 80

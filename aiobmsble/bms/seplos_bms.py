@@ -6,7 +6,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 
 from functools import lru_cache
 import logging
-from typing import Final
+from typing import ClassVar, Final
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -40,7 +40,7 @@ from aiobmsble.plugin import (
 class BMS(BaseBMS):
     """Seplos V3 smart BMS class implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "Seplos", "model": "smart BMS V3"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Seplos", "model": "smart BMS V3"}
     _CMD_READ: Final[list[int]] = [0x01, 0x04]
     _HEAD_LEN: Final[int] = 3
     _CRC_LEN: Final[int] = 2
@@ -54,7 +54,7 @@ class BMS(BaseBMS):
     _TEMP_START: Final[int] = _HEAD_LEN + 32
     # problem_code bytes (EIC 0x2208..0x2248): TB02, TB03, TB05, TB06, TB15 (MSB first)
     _PRB_MASK: Final[int] = 0xFFFF00FF00FF0000FF
-    _PROBLEMS: tuple[BMSPrbDef, ...] = (
+    _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = (
         # byte 0: voltage event code (TB02)
         BMSPrbDef(1 << 64, PT.CELL_OV, SV.WARN),
         BMSPrbDef(1 << 65, PT.CELL_OV),

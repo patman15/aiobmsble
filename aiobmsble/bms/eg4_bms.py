@@ -5,7 +5,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 import logging
-from typing import Final, Literal
+from typing import ClassVar, Final, Literal
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -19,7 +19,7 @@ from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, crc_mod
 class BMS(BaseBMS):
     """EG4 BMS implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "EG4 electronics", "model": "LL"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "EG4 electronics", "model": "LL"}
     _HEAD: Final[bytes] = b"\x01\x03"  # dev addr, fct code (read)
     _MAX_CELLS: Final[int] = 16
     _MAX_TEMP: Final[int] = 6
@@ -37,7 +37,7 @@ class BMS(BaseBMS):
         BMSDp("balancer", 79, 2, False),
     )
     # problem_code contains registers 26 (warning), 27 (protection), and 28 (error code).
-    _PROBLEMS: tuple[BMSPrbDef, ...] = (
+    _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = (
         BMSPrbDef(1 << 32, PT.PACK_OV, SV.WARN),
         BMSPrbDef(1 << 33, PT.CELL_OV, SV.WARN),
         BMSPrbDef(1 << 34, PT.PACK_UV, SV.WARN),

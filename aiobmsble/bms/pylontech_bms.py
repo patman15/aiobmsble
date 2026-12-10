@@ -5,7 +5,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 import logging
-from typing import Final
+from typing import ClassVar, Final
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -19,7 +19,7 @@ from aiobmsble.plugin import BMSDp, BMSValue, LimitDp, MatcherPattern, b2str, cr
 class BMS(BaseBMS):
     """Pylontech RT series BMS implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "Pylontech", "model": "RT series"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Pylontech", "model": "RT series"}
     _DEV_ID: Final[int] = 1
     _REG_SN: Final[tuple[int, int]] = (0x2000, 8)
     # Contiguous block 0x1016-0x1022 = 13 registers

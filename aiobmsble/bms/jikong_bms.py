@@ -7,7 +7,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 import asyncio
 from functools import lru_cache
 import logging
-from typing import Final
+from typing import ClassVar, Final
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -31,7 +31,7 @@ from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, b2str, 
 class BMS(BaseBMS):
     """Jikong smart BMS class implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "Jikong", "model": "smart BMS"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Jikong", "model": "smart BMS"}
     _MODES: Final[dict[int, BMSMode]] = {
         0x00: BMSMode.BULK,
         0x01: BMSMode.ABSORPTION,
@@ -61,7 +61,7 @@ class BMS(BaseBMS):
         BMSDp("heater", 215, 1, False, bool),
         BMSDp("heater_current", 236, 2, True, lambda x: x / 1000),
     )
-    _PROBLEMS: tuple[BMSPrbDef, ...] = (
+    _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = (
         BMSPrbDef(1 << 0, PT.OTHER, text="Wire resistance"),
         BMSPrbDef(1 << 1, PT.FET_OT),
         BMSPrbDef(1 << 2, PT.OTHER, text="Cell count is not equal to settings"),

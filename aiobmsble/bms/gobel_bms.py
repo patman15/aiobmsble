@@ -5,7 +5,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 import logging
-from typing import Final
+from typing import ClassVar, Final
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -18,7 +18,7 @@ from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, b2str, crc_modbus
 class BMS(BaseBMS):
     """Gobel Power BLE BMS class implementation using Modbus RTU over BLE."""
 
-    INFO: BMSInfo = {"manufacturer": "Gobel Power", "model": "BLE BMS"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Gobel Power", "model": "BLE BMS"}
 
     # Modbus constants
     _SLAVE_ADDR: Final[int] = 0x01

@@ -7,7 +7,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 from enum import Enum
 from functools import lru_cache
 import logging
-from typing import Final, cast
+from typing import ClassVar, Final, cast
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -22,7 +22,7 @@ from aiobmsble.plugin import BMSDp, BMSPackValue, BMSValue, MatcherPattern, b2st
 class BMS(BaseBMS):
     """PACEEX BMS implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "PeiCheng Technology", "model": "PACEEX Smart BMS"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "PeiCheng Technology", "model": "PACEEX Smart BMS"}
 
     class _Cmd(bytes, Enum):
         SERIAL = b"\x00\x00\x00\x02\x00\x00"

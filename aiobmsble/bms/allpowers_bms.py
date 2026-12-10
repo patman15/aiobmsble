@@ -6,7 +6,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 
 import asyncio
 import logging
-from typing import Final
+from typing import ClassVar, Final
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -20,7 +20,7 @@ from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern
 class BMS(BaseBMS):
     """Allpowers portable power station BMS class implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "Allpowers", "model": "portable power station"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Allpowers", "model": "portable power station"}
 
     _SOF: Final[int] = 0xA5
     _STATUS_MIN_LEN: Final[int] = 15  # minimum length for a status frame

@@ -4,7 +4,7 @@ Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
 
-from typing import Final
+from typing import ClassVar, Final
 
 from aiobmsble import BMSInfo, BMSSample, TSKind
 from aiobmsble.bms.vatrer_bms import BMS as VatrerBMS
@@ -15,7 +15,7 @@ from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern
 class BMS(VatrerBMS):
     """C4S100-family generic Modbus-over-BLE Smart BMS (derived from VatrerBMS)."""
 
-    INFO: BMSInfo = {"manufacturer": "Generic", "model": "C4S100 Smart BMS (RC6621A)"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Generic", "model": "C4S100 Smart BMS (RC6621A)"}
     _TEMPS: Final[int] = 2  # 2 physical temp sensors (FET_T, ENV_T), see docs
     _REG_COUNT: Final[int] = 0x46  # 70 holding registers polled in one request
 

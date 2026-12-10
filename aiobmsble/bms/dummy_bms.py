@@ -5,6 +5,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 import logging
+from typing import ClassVar
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -18,7 +19,7 @@ from aiobmsble.plugin import MatcherPattern
 class BMS(BaseBMS):
     """Dummy BMS implementation."""
 
-    INFO: BMSInfo = {  # TODO: fill correct manufacturer/model
+    INFO: ClassVar[BMSInfo] = {  # TODO: fill correct manufacturer/model
         "manufacturer": "Dummy Manufacturer",
         "model": "dummy model",
     }

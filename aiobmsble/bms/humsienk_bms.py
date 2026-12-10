@@ -6,7 +6,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 
 from functools import lru_cache
 import logging
-from typing import Final
+from typing import ClassVar, Final
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -33,7 +33,7 @@ class BMS(BaseBMS):
     the full register map, frame format, and bit-level field definitions.
     """
 
-    INFO: BMSInfo = {"manufacturer": "Humsienk", "model": "BMC"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Humsienk", "model": "BMC"}
     _HEAD: Final[bytes] = b"\xaa"  # beginning of frame
     _MIN_LEN: Final[int] = 5  # minimal frame len
     _PRB_MASK: Final[int] = 0xFF7F7F7F  # bits 7, 15, 23 are chrg FET, heater, dischrg FET
@@ -51,7 +51,7 @@ class BMS(BaseBMS):
         BMSDp("balancer", 11, 3, False, idx=0x20),  # bit 0 = cell 1
         BMSDp("problem_code", 7, 4, False, lambda x: x & BMS._PRB_MASK, 0x20),
     )
-    _PROBLEMS: tuple[BMSPrbDef, ...] = (
+    _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = (
         BMSPrbDef(1 << 0, PT.CHARGE_OC),
         BMSPrbDef(1 << 1, PT.CHARGE_OT),
         BMSPrbDef(1 << 2, PT.CHARGE_UT),

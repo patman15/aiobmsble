@@ -6,7 +6,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 
 from functools import lru_cache
 import logging
-from typing import Final
+from typing import ClassVar, Final
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -21,7 +21,7 @@ from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, crc_sum
 class BMS(BaseBMS):
     """CBT Power smart BMS class implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "CBT Power", "model": "smart BMS"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "CBT Power", "model": "smart BMS"}
     _HEAD: Final[bytes] = b"\xaa\x55"
     _TAIL_RX: Final[bytes] = b"\x0d\x0a"
     _TAIL_TX: Final[bytes] = b"\x0a\x0d"

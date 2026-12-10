@@ -7,7 +7,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 import asyncio
 from enum import IntEnum
 import logging
-from typing import Final
+from typing import ClassVar, Final
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -42,7 +42,7 @@ class _MsgT(IntEnum):
 class BMS(BaseBMS):
     """MyVolta BMS implementation."""
 
-    INFO: BMSInfo = {
+    INFO: ClassVar[BMSInfo] = {
         "manufacturer": "Voltagen Power Solutions",
         "model": "MyVolta BLE HW",
     }

@@ -7,7 +7,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 import contextlib
 from functools import lru_cache
 import logging
-from typing import Final
+from typing import ClassVar, Final
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -22,7 +22,7 @@ from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, b2str, 
 class BMS(BaseBMS):
     """ABC BMS implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "Chunguang Song", "model": "ABC-BMS"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Chunguang Song", "model": "ABC-BMS"}
     _HEAD_CMD: Final[int] = 0xEE
     _HEAD_RESP: Final[bytes] = b"\xcc"
     _INFO_LEN: Final[int] = 0x14
@@ -56,7 +56,7 @@ class BMS(BaseBMS):
         BMSDp("balancer", 10, 1, False, idx=0xF3),
     )
     _RESPS: Final[set[int]] = {field.idx for field in _FIELDS} | {0xF4}  # cell voltages
-    _PROBLEMS: tuple[BMSPrbDef, ...] = (  # problem_code bit i = status flag i (0xF9 byte 2 + i)
+    _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = (  # problem_code bit i = status flag i (0xF9 byte 2 + i)
         BMSPrbDef(1 << 0, PT.CELL_OV),  # COV
         BMSPrbDef(1 << 1, PT.OTHER, SV.INFO, text="Fully charged"),  # FC
         BMSPrbDef(1 << 2, PT.OTHER, text="SOC overcharge"),  # SOCC

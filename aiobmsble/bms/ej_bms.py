@@ -7,7 +7,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 from enum import IntEnum
 import logging
 from string import hexdigits
-from typing import Final
+from typing import ClassVar, Final
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -30,7 +30,7 @@ class BMS(BaseBMS):
         RT = 0x2
         CAP = 0x10
 
-    INFO: BMSInfo = {"manufacturer": "E&J Technology", "model": "smart BMS"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "E&J Technology", "model": "smart BMS"}
     _BT_MODULE_MSG: Final[bytes] = b"\x41\x54\x0d\x0a"  # BLE module message
     _IGNORE_CRC: Final[str] = "libattU"
     _HEAD: Final[bytes] = b"\x3a"
@@ -53,7 +53,7 @@ class BMS(BaseBMS):
         BMSDp("heater", 54, 1, False, bool, Cmd.RT),
         BMSDp("design_capacity", 66, 2, False, lambda x: x // 10, Cmd.RT),
     )
-    _PROBLEMS: tuple[BMSPrbDef, ...] = (  # bits 0, 1, 12-15 are masked by _PRB_MASK
+    _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = (  # bits 0, 1, 12-15 are masked by _PRB_MASK
         BMSPrbDef(1 << 2, PT.PACK_OV),
         BMSPrbDef(1 << 3, PT.PACK_UV),
         BMSPrbDef(1 << 4, PT.CHARGE_OC),

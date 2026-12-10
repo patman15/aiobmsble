@@ -26,6 +26,13 @@ Run `pre-commit install` after that to enable automatic checks on each commit.
     - `uuid_tx()` — 16/32/128-bit UUID of the characteristic used to send commands.
     - `_notification_handler()` — callback invoked when a BLE notification arrives; validates the frame and sets `self._msg_event` when a complete, valid frame is available.
     - `_update()` — sends command(s) to the BMS, parses the response, and returns a `BMSSample`.
+
+   Any hook override (`matcher_dict_list()`, `uuid_services()`, `uuid_rx()`, `uuid_tx()`,
+   `_update()`, `_notification_handler()`, `_fetch_device_info()`, `_fetch_limits()`,
+   `_init_connection()`, `_alive()`, `_raw_values()`, `_check_secret()`, …) is decorated
+   with `@override` (from `typing`). This makes a misspelled or stale hook name fail the
+   type check instead of silently doing nothing. Class attributes that are not
+   `Final` constants are annotated `ClassVar` (e.g. `INFO: ClassVar[BMSInfo]`).
  5. Make sure that the `BMSSample` returned by `_update()` contains at minimum the values required in [How to qualify as a BMS](#how-to-qualify-as-a-bms).
  6. Add recorded BLE advertisement from a real device to `aiobmsble/test_data/my_bms.json`.
  7. Add a test file at `tests/bms/test_my_bms.py`. Subclass `BMSBasicTests` (from `tests/test_basebms.py`) and add BMS-specific tests. Use `tests/bms/test_dummy_bms.py` as a template.

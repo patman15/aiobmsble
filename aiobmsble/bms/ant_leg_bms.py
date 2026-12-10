@@ -8,7 +8,7 @@ import contextlib
 from enum import IntEnum
 from functools import lru_cache
 import logging
-from typing import Final
+from typing import ClassVar, Final
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -33,7 +33,7 @@ class BMS(BaseBMS):
 
         STATUS = 0x00
 
-    INFO: BMSInfo = {"manufacturer": "ANT", "model": "legacy smart BMS"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "ANT", "model": "legacy smart BMS"}
     _RX_HEADER: Final[bytes] = b"\xaa\x55\xaa"
     _RX_HEADER_RSP_STAT: Final[bytes] = b"\xaa\x55\xaa\xff"
 
@@ -64,7 +64,7 @@ class BMS(BaseBMS):
         BMSDp("balancer", 105, 1, False, lambda x: bool(x & 0x4)),
     )
     # problem_code: charge MOSFET status (bits 8-15) | discharge MOSFET status.
-    _PROBLEMS: tuple[BMSPrbDef, ...] = (
+    _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = (
         BMSPrbDef(0xFF, PT.CELL_UV, value=0x02),
         BMSPrbDef(0xFF, PT.DISCHARGE_OC, value=0x03),
         BMSPrbDef(0xFF, PT.PACK_UV, value=0x05),
