@@ -247,12 +247,6 @@ class BaseBMS(ABC):
         """Return True if BMS is connected."""
         return self._client.is_connected
 
-    @final
-    @classmethod
-    def module(cls) -> str:
-        """Return the plugin module name of the BMS class, e.g. aiobmsble.bms.dummy_bms."""
-        return cls.__module__
-
     @staticmethod
     @abstractmethod
     def matcher_dict_list() -> list[MatcherPattern]:
@@ -276,7 +270,7 @@ class BaseBMS(ABC):
     @classmethod
     def bms_type(cls) -> str:
         """Return the BMS type (plugin module name), e.g. dummy_bms."""
-        return cls.module().rpartition(".")[2]
+        return cls.__module__.rpartition(".")[2]
 
     @staticmethod
     @abstractmethod

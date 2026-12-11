@@ -1121,8 +1121,8 @@ async def test_disconnect_hook_error(
 
 def test_get_bms_module() -> None:
     """Check that basebms and dummy_bms return correct module name."""
-    assert BaseBMS.module() == "aiobmsble.basebms"
-    assert DummyBMS.module() == "aiobmsble.bms.dummy_bms"
+    assert BaseBMS.__module__ == "aiobmsble.basebms"
+    assert DummyBMS.__module__ == "aiobmsble.bms.dummy_bms"
 
 
 def test_abstract_notification_handler() -> None:
