@@ -172,7 +172,7 @@ class DataTestBMS(MinTestBMS):
     @staticmethod
     @override
     def _raw_values() -> frozenset[BMSValue]:
-        return frozenset({"power", "battery_charging"})
+        return frozenset({"battery_charging"})
 
     @override
     async def _update(self) -> BMSSample:
@@ -632,10 +632,9 @@ async def test_update(patch_bleak_client: Callable[..., None], raw: bool) -> Non
             "problem_code": 21,
         }
     )
-    if not raw:
+    if not raw:  # _raw_values() set to 'battery_charging'
         base_result.update(
             {
-                "battery_charging": True,
                 "cycle_energy": 247,
                 "power": 22.1,
                 "problem": True,
@@ -1303,7 +1302,6 @@ async def test_context_mgr(
         assert await bms.update() == {
             "voltage": 13,
             "current": 1.7,
-            "battery_charging": True,
             "power": 22.1,
             "cycle_energy": 247,
             "cycle_charge": 19,

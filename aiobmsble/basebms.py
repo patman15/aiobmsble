@@ -100,8 +100,7 @@ class BaseBMS(ABC):
     methods (`_update()`, `_notification_handler()`, `_fetch_device_info()`, ...) are hooks
     called by the base class; implement or override them, but do not call them from outside.
     When overriding a hook, decorate the method with `@override` (from `typing`) so that a
-    typo or a stale hook name is reported by the type checker. See `CONTRIBUTING.md` for the
-    full list of hooks.
+    typo or a stale hook name is reported by the type checker.
     """
 
     ACCEPT_SECRET: ClassVar[bool] = False  # if True, the BMS accepts a secret for authentication
