@@ -8,7 +8,7 @@ import asyncio
 from collections.abc import Iterable
 from enum import IntEnum, auto
 import logging
-from typing import Final, Literal
+from typing import ClassVar, Final, Literal, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -27,7 +27,7 @@ class BMS(BaseBMS):
         prim = auto()
         stat = auto()
 
-    INFO: BMSInfo = {"manufacturer": "Lithionics", "model": "NeverDie smart BMS"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Lithionics", "model": "NeverDie smart BMS"}
     _HEAD_STAT: Final[bytes] = b"&,"
     _MIN_FIELDS_PRIM: Final[int] = 10
     _MIN_FIELDS_STAT: Final[int] = 3
@@ -71,6 +71,7 @@ class BMS(BaseBMS):
         BMSDp("delta_cell_voltage", 8, 2, False),
     )
 
+    @override
     def __init__(
         self,
         ble_device: BLEDevice,
@@ -82,28 +83,32 @@ class BMS(BaseBMS):
         self._msg: dict[int, bytes] = {}
 
     @staticmethod
-    def matcher_dict_list() -> list[MatcherPattern]:
+    @override
+    def device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
-        return [
+        return (
             MatcherPattern(
                 local_name="Li[0-9]-*",
                 service_uuid=BMS.uuid_services()[0],
                 manufacturer_id=19784,
                 connectable=True,
             ),
-        ]
+        )
 
     @staticmethod
+    @override
     def uuid_services() -> tuple[str, ...]:
         """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("ffe0"),)
 
     @staticmethod
+    @override
     def uuid_rx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "ffe1"
 
     @staticmethod
+    @override
     def uuid_tx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic used to send commands.
 
@@ -112,6 +117,7 @@ class BMS(BaseBMS):
         """
         raise NotImplementedError
 
+    @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
         self._log.debug("RX BLE data: %s", data)
@@ -182,6 +188,7 @@ class BMS(BaseBMS):
             result["cell_voltages"] = [BMS._int(value) / 100 for value in cell_values]
         return result
 
+    @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
         try:
@@ -204,6 +211,7 @@ class BMS(BaseBMS):
         return result
 
     @staticmethod
+    @override
     def _decode_data(
         fields: Iterable[BMSDp[BMSValue]],
         data: bytes | dict[int, bytes],

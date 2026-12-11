@@ -7,7 +7,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 from enum import IntEnum
 import logging
 from string import hexdigits
-from typing import Final
+from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -30,7 +30,7 @@ class BMS(BaseBMS):
         RT = 0x2
         CAP = 0x10
 
-    INFO: BMSInfo = {"manufacturer": "E&J Technology", "model": "smart BMS"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "E&J Technology", "model": "smart BMS"}
     _BT_MODULE_MSG: Final[bytes] = b"\x41\x54\x0d\x0a"  # BLE module message
     _IGNORE_CRC: Final[str] = "libattU"
     _HEAD: Final[bytes] = b"\x3a"
@@ -53,7 +53,7 @@ class BMS(BaseBMS):
         BMSDp("heater", 54, 1, False, bool, Cmd.RT),
         BMSDp("design_capacity", 66, 2, False, lambda x: x // 10, Cmd.RT),
     )
-    _PROBLEMS: tuple[BMSPrbDef, ...] = (  # bits 0, 1, 12-15 are masked by _PRB_MASK
+    _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = (  # bits 0, 1, 12-15 are masked by _PRB_MASK
         BMSPrbDef(1 << 2, PT.PACK_OV),
         BMSPrbDef(1 << 3, PT.PACK_UV),
         BMSPrbDef(1 << 4, PT.CHARGE_OC),
@@ -66,6 +66,7 @@ class BMS(BaseBMS):
         BMSPrbDef(1 << 11, PT.DISCHARGE_UT),
     )
 
+    @override
     def __init__(
         self,
         ble_device: BLEDevice,
@@ -77,56 +78,58 @@ class BMS(BaseBMS):
         self._msg: bytes = b""
 
     @staticmethod
-    def matcher_dict_list() -> list[MatcherPattern]:
+    @override
+    def device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return (
-            [  # Lithtech Energy (2x), Volthium
+            *(  # Lithtech Energy (2x), Volthium
                 MatcherPattern(local_name=pattern, connectable=True)
                 for pattern in ("L-12V???AH-*", "LT-12V-*", "V-12V???Ah-*")
-            ]
-            + [  # Fliteboard, Electronix battery
-                {
-                    "local_name": "libatt*",
-                    "manufacturer_id": 21320,
-                    "connectable": True,
-                },
-                {"local_name": "SV12V*", "manufacturer_id": 33384, "connectable": True},
-            ]
-            + [  # LiTime
+            ),
+            # Fliteboard, Electronix battery
+            {
+                "local_name": "libatt*",
+                "manufacturer_id": 21320,
+                "connectable": True,
+            },
+            {"local_name": "SV12V*", "manufacturer_id": 33384, "connectable": True},
+            *(  # LiTime
                 MatcherPattern(  # LiTime based on serial #
                     local_name="LT-12???BG-A0[0-6]*",
                     manufacturer_id=m_id,
                     connectable=True,
                 )
                 for m_id in (33384, 22618)
-            ]
-            + [  # LiTime based on serial #
-                {
-                    "local_name": "LT-24???B-A00[0-2]*",
-                    "manufacturer_id": 22618,
-                    "connectable": True,
-                }
-            ]
-            + [  # Chins/MOBILEKTRO Battery "G-{voltage}V{capacity}Ah-{serial}"
-                MatcherPattern(local_name="G-[0-5][2-8]V[0-9]*A[Hh]-[0-9]*", connectable=True),
-            ]
+            ),
+            # LiTime based on serial #
+            {
+                "local_name": "LT-24???B-A00[0-2]*",
+                "manufacturer_id": 22618,
+                "connectable": True,
+            },
+            # Chins/MOBILEKTRO Battery "G-{voltage}V{capacity}Ah-{serial}"
+            MatcherPattern(local_name="G-[0-5][2-8]V[0-9]*A[Hh]-[0-9]*", connectable=True),
         )
 
     @staticmethod
+    @override
     def uuid_services() -> tuple[str, ...]:
         """Return the UUIDs of the services required by the BMS."""
         return ("6e400001-b5a3-f393-e0a9-e50e24dcca9e",)
 
     @staticmethod
+    @override
     def uuid_rx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "6e400003-b5a3-f393-e0a9-e50e24dcca9e"
 
     @staticmethod
+    @override
     def uuid_tx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "6e400002-b5a3-f393-e0a9-e50e24dcca9e"
 
+    @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
 
@@ -203,6 +206,7 @@ class BMS(BaseBMS):
                 break
         return raw_data
 
+    @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
         raw_data: Final[dict[int, bytes]] = await self._query_bms()

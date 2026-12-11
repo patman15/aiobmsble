@@ -7,7 +7,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 import asyncio
 from collections.abc import Iterable
 import logging
-from typing import Final, Literal
+from typing import ClassVar, Final, Literal, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -22,9 +22,9 @@ from aiobmsble.plugin import BMSDp, BMSValue, LimitDp, MatcherPattern
 class BMS(BaseBMS):
     r"""123\\SmartBMS gen3 implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "123electric", "model": "123\\SmartBMS"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "123electric", "model": "123\\SmartBMS"}
 
-    ACCEPT_SECRET: bool = True  # requires a 4-digit PIN for authentication
+    ACCEPT_SECRET: ClassVar[bool] = True  # requires a 4-digit PIN for authentication
 
     _ALIVE_INTERVAL = 1.0  # s, keep-alive poll rate (app uses 330 ms)
     _CR: Final[bytes] = b"\r"
@@ -64,6 +64,7 @@ class BMS(BaseBMS):
         LimitDp(Limit.DISCHARGE_UTP, "trip", 6, offset=_T_OFFS),  # discharge T-min
     )
 
+    @override
     def __init__(
         self,
         ble_device: BLEDevice,
@@ -76,31 +77,36 @@ class BMS(BaseBMS):
         self._cell_count: int = 0
 
     @staticmethod
-    def matcher_dict_list() -> list[MatcherPattern]:
+    @override
+    def device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
-        return [
+        return (
             MatcherPattern(
                 local_name="123\\SmartBMS",
                 service_uuid=BMS.uuid_services()[0],
                 connectable=True,
-            )
-        ]
+            ),
+        )
 
     @staticmethod
+    @override
     def uuid_services() -> tuple[str, ...]:
         """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("6e400001-b5a3-f393-e0a9-e50e24dcca9e"),)
 
     @staticmethod
+    @override
     def uuid_rx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "6e400003-b5a3-f393-e0a9-e50e24dcca9e"
 
     @staticmethod
+    @override
     def uuid_tx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "6e400002-b5a3-f393-e0a9-e50e24dcca9e"
 
+    @override
     async def _fetch_device_info(self) -> BMSInfo:
         """Fetch the device information via BLE."""
         await self._cmd_expect_ok(b"D!")
@@ -141,6 +147,7 @@ class BMS(BaseBMS):
             )
         return {prot: Threshold(**attrs) for prot, attrs in values.items()}
 
+    @override
     async def _fetch_limits(self) -> BMSLimits:
         """Fetch the protection thresholds from the settings reply (S2@)."""
         self._msg.pop(BMS._LMSG, None)  # discard stale reply
@@ -148,6 +155,7 @@ class BMS(BaseBMS):
         reply: Final[bytes] = self._msg.pop(BMS._LMSG, b"")
         return BMS._parse_limits(reply.decode("ascii", errors="ignore").split("_")[:-1])
 
+    @override
     async def _alive(self) -> None:
         """Send the keep-alive ping while connected."""
         await self._await_msg(BMS._PING, await_notify=False)
@@ -165,6 +173,7 @@ class BMS(BaseBMS):
         self._msg.clear()
         self._msg_event.clear()
 
+    @override
     async def _init_connection(
         self, char_notify: BleakGATTCharacteristic | int | str | None = None
     ) -> None:
@@ -178,6 +187,7 @@ class BMS(BaseBMS):
         await self._cmd_expect_ok(b"E!")
         await self._await_msg(BMS._PING, await_notify=False)
 
+    @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle notifications: split CR-terminated ASCII lines."""
         self._log.debug("RX BLE data: %s", data)
@@ -220,6 +230,7 @@ class BMS(BaseBMS):
     def _crc_sum(data: bytes | bytearray) -> int:
         return (sum(data) - data.count(0x5F) * 0x5F) & 0xFF
 
+    @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
 
@@ -241,6 +252,7 @@ class BMS(BaseBMS):
         return result
 
     @staticmethod
+    @override
     def _decode_data(
         fields: Iterable[BMSDp[BMSValue]],
         data: bytes | dict[int, bytes],

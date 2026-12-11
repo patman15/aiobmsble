@@ -7,7 +7,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 import asyncio
 from functools import lru_cache
 import logging
-from typing import Final
+from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -31,7 +31,12 @@ from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, b2str, 
 class BMS(BaseBMS):
     """Jikong smart BMS class implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "Jikong", "model": "smart BMS"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Jikong", "model": "smart BMS"}
+    _MODES: Final[dict[int, BMSMode]] = {
+        0x00: BMSMode.BULK,
+        0x01: BMSMode.ABSORPTION,
+        0x02: BMSMode.FLOAT,
+    }
     _HEAD_RSP: Final[bytes] = b"\x55\xaa\xeb\x90"  # header for responses
     _HEAD_CMD: Final[bytes] = b"\xaa\x55\x90\xeb"  # cmd header (endianness!)
     _READY_MSG: Final[bytes] = _HEAD_CMD + b"\xc8\x01\x01" + bytes(12) + b"\x44"
@@ -56,7 +61,7 @@ class BMS(BaseBMS):
         BMSDp("heater", 215, 1, False, bool),
         BMSDp("heater_current", 236, 2, True, lambda x: x / 1000),
     )
-    _PROBLEMS: tuple[BMSPrbDef, ...] = (
+    _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = (
         BMSPrbDef(1 << 0, PT.OTHER, text="Wire resistance"),
         BMSPrbDef(1 << 1, PT.FET_OT),
         BMSPrbDef(1 << 2, PT.OTHER, text="Cell count is not equal to settings"),
@@ -87,6 +92,7 @@ class BMS(BaseBMS):
         BMSPrbDef(1 << 28, PT.FET_LOCKED, SV.PROTECT, text="GPS remote lock"),
     )  # JK02 error bit definitions; undocumented bits remain UNKNOWN
 
+    @override
     def __init__(
         self,
         ble_device: BLEDevice,
@@ -103,9 +109,10 @@ class BMS(BaseBMS):
         self._bms_ready: bool = False
 
     @staticmethod
-    def matcher_dict_list() -> list[MatcherPattern]:
+    @override
+    def device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
-        return [
+        return tuple(
             MatcherPattern(
                 {
                     "service_uuid": BMS.uuid_services()[0],
@@ -114,23 +121,27 @@ class BMS(BaseBMS):
                 }
             )
             for m_id in (0x0B65, 0x4B4A)
-        ]
+        )
 
     @staticmethod
+    @override
     def uuid_services() -> tuple[str, ...]:
         """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("ffe0"),)
 
     @staticmethod
+    @override
     def uuid_rx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "ffe1"
 
     @staticmethod
+    @override
     def uuid_tx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "ffe1"
 
+    @override
     async def _fetch_device_info(self) -> BMSInfo:
         """Fetch the device information via BLE."""
         self._valid_reply = 0x03
@@ -146,6 +157,7 @@ class BMS(BaseBMS):
             "serial_number": b2str(self._msg[86:94]),
         }
 
+    @override
     async def _init_connection(
         self, char_notify: BleakGATTCharacteristic | int | str | None = None
     ) -> None:
@@ -189,6 +201,7 @@ class BMS(BaseBMS):
             await asyncio.wait_for(self._wait_event(), timeout=BMS._TIMEOUT)
         self._valid_reply = 0x02  # cell information
 
+    @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Retrieve BMS data update."""
 
@@ -308,12 +321,11 @@ class BMS(BaseBMS):
         )
 
         if sw_majv >= 15:
-            result["battery_mode"] = (
-                BMSMode(data[280 + offs]) if data[280 + offs] in BMSMode else BMSMode.UNKNOWN
-            )
+            result["battery_mode"] = BMS._MODES.get(data[280 + offs], BMSMode.UNKNOWN)
 
         return result
 
+    @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
         if not self._msg_event.is_set() or self._msg[4] != 0x02:

@@ -7,7 +7,18 @@ import logging
 from logging import DEBUG
 from string import hexdigits
 from types import UnionType
-from typing import Any, Final, Literal, NoReturn, cast, get_args, get_origin, get_type_hints
+from typing import (
+    Any,
+    ClassVar,
+    Final,
+    Literal,
+    NoReturn,
+    cast,
+    get_args,
+    get_origin,
+    get_type_hints,
+    override,
+)
 from uuid import UUID
 
 import aiooui
@@ -113,36 +124,42 @@ class MockWriteModeBleakClient(MockBleakClient):
 class MinTestBMS(BaseBMS):
     """Minimal Test BMS implementation."""
 
-    INFO: BMSInfo = {
+    INFO: ClassVar[BMSInfo] = {
         "manufacturer": "Test Manufacturer",
         "model": "minimal BMS for test",
     }
 
     @staticmethod
-    def matcher_dict_list() -> list[MatcherPattern]:
+    @override
+    def device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the advertisement patterns used to identify the BMS."""
-        return [{"local_name": "Test", "connectable": True}]
+        return ({"local_name": "Test", "connectable": True},)
 
     @staticmethod
+    @override
     def uuid_services() -> tuple[str, ...]:
         """Return list of 128-bit UUIDs of services required by BMS."""
         return (normalize_uuid_str("afe0"),)
 
     @staticmethod
+    @override
     def uuid_rx() -> str:
         """Return 16-bit UUID of characteristic that provides notification/read property."""
         return "afe1"
 
     @staticmethod
+    @override
     def uuid_tx() -> str:
         """Return 16-bit UUID of characteristic that provides write property."""
         return "afe2"
 
+    @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
         self._log.debug("RX BLE data: %s", data)
         # do not set event to make tests fail if await_notify is not set
 
+    @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
         await self._await_msg(b"mock_command", await_notify=False)  # do not wait
@@ -153,9 +170,11 @@ class DataTestBMS(MinTestBMS):
     """BMS providing simple data to test, e.g. value calculation."""
 
     @staticmethod
-    def _calc_values() -> frozenset[BMSValue]:
-        return frozenset({"power", "battery_charging"})
+    @override
+    def _raw_values() -> frozenset[BMSValue]:
+        return frozenset({"battery_charging"})
 
+    @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
         await self._await_msg(b"mock_command", await_notify=False)  # do not wait
@@ -171,7 +190,7 @@ class DataTestBMS(MinTestBMS):
 class AliveTestBMS(MinTestBMS):
     """BMS exercising the periodic keep-alive task in the base class."""
 
-    _ALIVE_INTERVAL: float | None = 0.0
+    _ALIVE_INTERVAL: ClassVar[float | None] = 0.0
 
     def __init__(
         self,
@@ -184,6 +203,7 @@ class AliveTestBMS(MinTestBMS):
         self.alive_calls: int = 0
         self.alive_raise: bool = False
 
+    @override
     async def _alive(self) -> None:
         """Record each periodic invocation, optionally failing the loop."""
         self.alive_calls += 1
@@ -204,6 +224,7 @@ class OpGuardTestBMS(MinTestBMS):
         super().__init__(ble_device, config, logger)
         self._op_active = False
 
+    @override
     async def _fetch_device_info(self) -> BMSInfo:
         if self._op_active:
             raise RuntimeError("overlapping base operations")
@@ -216,6 +237,7 @@ class OpGuardTestBMS(MinTestBMS):
         finally:
             self._op_active = False
 
+    @override
     async def _update(self) -> BMSSample:
         if self._op_active:
             raise RuntimeError("overlapping base operations")
@@ -228,6 +250,7 @@ class OpGuardTestBMS(MinTestBMS):
         finally:
             self._op_active = False
 
+    @override
     async def _fetch_limits(self) -> BMSLimits:
         if self._op_active:
             raise RuntimeError("overlapping base operations")
@@ -255,15 +278,18 @@ class WMTestBMS(MinTestBMS):
         super().__init__(ble_device, config, logger)
         self._char_tx_properties: list[str] = char_tx_properties
 
+    @override
     def _wr_response(self, char: int | str) -> bool:
         return bool("write" in self._char_tx_properties)
 
+    @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
         self._log.debug("RX BLE data: %s", data)
         self._data = data
         self._msg_event.set()
 
+    @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
         await self._await_msg(b"mock_command")
@@ -285,11 +311,13 @@ class BMSBasicTests:
         assert len(self.bms_class.bms_descr().strip())
         assert self.bms_class.bms_type().endswith("_bms")
 
-    async def test_matcher_dict(self) -> None:
-        """Test that the BMS returns BT matcher."""
+    async def test_device_matchers(self) -> None:
+        """Test that the BMS returns immutable BT matchers."""
 
-        assert len(self.bms_class.matcher_dict_list())
-        for matcher in self.bms_class.matcher_dict_list():
+        matchers = self.bms_class.device_matchers()
+        assert isinstance(matchers, tuple)
+        assert len(matchers)
+        for matcher in matchers:
             if manufacturer_id := matcher.get("manufacturer_id"):
                 assert manufacturer_id == manufacturer_id & 0xFFFF, f"incorrect {manufacturer_id=}"
 
@@ -319,7 +347,7 @@ class BMSBasicTests:
     async def test_empty_notification(self) -> None:
         """Verify that notification handler does not crash with empty input."""
         bms: BaseBMS = self.bms_class(generate_ble_device(), self.config)
-        handler: Callable[..., Awaitable[None] | None] = bms._notification_handler  # type: ignore[attr-defined]
+        handler: Callable[..., Awaitable[None] | None] = bms._notification_handler
         char = BleakGATTCharacteristic(
             None, 1, "0001", ["notify"], lambda: 512, BleakGATTService(None, 0, "fff0")
         )
@@ -378,7 +406,10 @@ class BMSBasicTests:
                 args: tuple[Any, ...] = get_args(expected_type)
 
                 if origin is None:
-                    result = type(value) is expected_type
+                    # int is valid for float (PEP 484 numeric tower), bool is not
+                    result = type(value) is expected_type or (
+                        expected_type is float and type(value) is int
+                    )
                 elif origin is UnionType:
                     result = any(_is_instance_of_type(value, arg) for arg in args)
                 elif type(value) is not origin:
@@ -603,10 +634,9 @@ async def test_update(patch_bleak_client: Callable[..., None], raw: bool) -> Non
             "problem_code": 21,
         }
     )
-    if not raw:
+    if not raw:  # _raw_values() set to 'battery_charging'
         base_result.update(
             {
-                "battery_charging": True,
                 "cycle_energy": 247,
                 "power": 22.1,
                 "problem": True,
@@ -618,7 +648,7 @@ async def test_update(patch_bleak_client: Callable[..., None], raw: bool) -> Non
 class ProblemTestBMS(MinTestBMS):
     """BMS decoding its problem code."""
 
-    _PROBLEMS: tuple[BMSPrbDef, ...] = (
+    _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = (
         BMSPrbDef(1 << 0, PrbType.CELL_OV),
         BMSPrbDef(1 << 2, PrbType.FET_LOCKED, Severity.INFO, text="locked by app"),
     )
@@ -1093,8 +1123,8 @@ async def test_disconnect_hook_error(
 
 def test_get_bms_module() -> None:
     """Check that basebms and dummy_bms return correct module name."""
-    assert BaseBMS.module() == "aiobmsble.basebms"
-    assert DummyBMS.module() == "aiobmsble.bms.dummy_bms"
+    assert BaseBMS.__module__ == "aiobmsble.basebms"
+    assert DummyBMS.__module__ == "aiobmsble.bms.dummy_bms"
 
 
 def test_abstract_notification_handler() -> None:
@@ -1274,7 +1304,6 @@ async def test_context_mgr(
         assert await bms.update() == {
             "voltage": 13,
             "current": 1.7,
-            "battery_charging": True,
             "power": 22.1,
             "cycle_energy": 247,
             "cycle_charge": 19,
@@ -1928,7 +1957,7 @@ def test_decode_limits() -> None:
 class SecretTestBMS(MinTestBMS):
     """Minimal test BMS that accepts a secret."""
 
-    ACCEPT_SECRET: bool = True
+    ACCEPT_SECRET: ClassVar[bool] = True
 
 
 @pytest.mark.parametrize(

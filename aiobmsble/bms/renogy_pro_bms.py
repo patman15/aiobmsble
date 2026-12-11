@@ -5,6 +5,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 import logging
+from typing import ClassVar, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -19,7 +20,7 @@ from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern
 class BMS(RenogyBMS):
     """Renogy Pro battery class implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "Renogy", "model": "BT battery pro"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Renogy", "model": "BT battery pro"}
     _HEAD: bytes = b"\xff\x03"  # SOP, read fct (x03)
     _FIELDS: tuple[BMSDp[BMSValue], ...] = (
         BMSDp("voltage", 5, 2, False, lambda x: x / 10),
@@ -31,6 +32,7 @@ class BMS(RenogyBMS):
         # https://github.com/patman15/BMS_BLE-HA/issues/596
     )
 
+    @override
     def __init__(
         self,
         ble_device: BLEDevice,
@@ -42,17 +44,19 @@ class BMS(RenogyBMS):
         self._char_write_handle: int = -1
 
     @staticmethod
-    def matcher_dict_list() -> list[MatcherPattern]:
+    @override
+    def device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
-        return [
+        return tuple(
             {
                 "local_name": pattern,
                 "manufacturer_id": 0xE14C,
                 "connectable": True,
             }
             for pattern in ("RNGRBP*", "RNGC*", "RNGPRO*")
-        ]
+        )
 
+    @override
     async def _init_connection(
         self, char_notify: BleakGATTCharacteristic | int | str | None = None
     ) -> None:
@@ -100,6 +104,7 @@ class BMS(RenogyBMS):
 
         await super()._init_connection(char_notify_handle)
 
+    @override
     async def _await_msg(
         self,
         data: bytes,

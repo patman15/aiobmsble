@@ -16,7 +16,7 @@ are safety relevant, e.g. prevent battery damage, overheating, or fire.
 - `aiobmsble.basebms`: `aiobmsble.basebms.BaseBMS`, the interface all BMS classes implement.
 - `aiobmsble.exceptions`: errors raised by BMS operations, also exported here.
 - `aiobmsble.utils`: helpers to find the BMS class for a device (`identify()`,
-  `get_bms()`, `available_bms()`, `load_bms_plugins()`), convert advertisement
+  `get_bms()`, `available_bms()`), convert advertisement
   dictionaries (`adv_dict_to_advdata()`), and summarize problems (`problem_levels()`).
 - `aiobmsble.bms`: the BMS plugin modules, one per supported protocol.
 - `aiobmsble.test_data`: recorded advertisements for integration tests.
@@ -79,20 +79,20 @@ with suppress(PackageNotFoundError):
 
 
 @unique
-class BMSMode(IntEnum):
-    """Enumeration of BMS modes."""
+class BMSMode(StrEnum):
+    """Enumeration of BMS modes (value = stable key)."""
 
-    UNKNOWN = -1
-    BULK = 0x00
-    ABSORPTION = 0x01
-    FLOAT = 0x02
+    UNKNOWN = auto()
+    BULK = auto()
+    ABSORPTION = auto()
+    FLOAT = auto()
 
 
 @unique
-class TSKind(IntEnum):
-    """Enumeration of temperature sensor source types."""
+class TSKind(StrEnum):
+    """Enumeration of temperature sensor source types (value = stable key)."""
 
-    GENERIC = 0x0
+    GENERIC = auto()
     CELL = auto()
     CELL_MAX = auto()
     CELL_MIN = auto()
@@ -186,8 +186,10 @@ class TempSensor:
         return hash(self.value)
 
     def __repr__(self) -> str:
-        """Return the string representation of the sensor value/type."""
-        return f"{self.__class__.__name__}({self.value!r}, {self.kind!r})"
+        """Return an evaluable representation, omitting the default kind."""
+        if self.kind is TSKind.GENERIC:
+            return f"{self.__class__.__name__}({self.value!r})"
+        return f"{self.__class__.__name__}({self.value!r}, {TSKind.__name__}.{self.kind.name})"
 
 
 @unique
@@ -309,14 +311,14 @@ class BatterySample(TypedDict, total=False):
     Only fields that the BMS provides (or that can be derived) are present.
     """
 
-    battery_level: float | int  # [%]
-    battery_health: float | int  # [%]
+    battery_level: float  # [%]
+    battery_health: float  # [%]
     cell_count: int  # [#]
     cell_voltages: list[float]  # [V]
     current: float  # [A] (positive: charging)
     cycles: int  # [#]
-    cycle_charge: float | int  # [Ah]
-    cycle_energy: float | int  # [Wh]
+    cycle_charge: float  # [Ah]
+    cycle_energy: float  # [Wh]
     delta_cell_voltage: float  # [V]
     design_capacity: int  # [Ah]
     power: float  # [W] (positive: charging)

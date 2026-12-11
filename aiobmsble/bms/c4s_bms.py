@@ -4,7 +4,7 @@ Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
 
-from typing import Final
+from typing import ClassVar, Final, override
 
 from aiobmsble import BMSInfo, BMSSample, TSKind
 from aiobmsble.bms.vatrer_bms import BMS as VatrerBMS
@@ -15,7 +15,7 @@ from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern
 class BMS(VatrerBMS):
     """C4S100-family generic Modbus-over-BLE Smart BMS (derived from VatrerBMS)."""
 
-    INFO: BMSInfo = {"manufacturer": "Generic", "model": "C4S100 Smart BMS (RC6621A)"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Generic", "model": "C4S100 Smart BMS (RC6621A)"}
     _TEMPS: Final[int] = 2  # 2 physical temp sensors (FET_T, ENV_T), see docs
     _REG_COUNT: Final[int] = 0x46  # 70 holding registers polled in one request
 
@@ -25,7 +25,7 @@ class BMS(VatrerBMS):
         BMSDp("current", 5, 4, True, lambda x: x / 100),
         BMSDp("battery_level", 9, 2, False),
         BMSDp("cycle_charge", 11, 2, False, lambda x: x / 100),
-        BMSDp("design_capacity", 13, 2, False, lambda x: round(x / 100)),
+        BMSDp("design_capacity", 13, 2, False, lambda x: x // 100),
         BMSDp("cycles", 15, 2, False),
         BMSDp("battery_health", 17, 2, False),
         BMSDp("delta_cell_voltage", 29, 2, False, lambda x: x / 1000),
@@ -33,16 +33,18 @@ class BMS(VatrerBMS):
     )
 
     @staticmethod
-    def matcher_dict_list() -> list[MatcherPattern]:
+    @override
+    def device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
-        return [
+        return (
             {
                 "local_name": "C4S100IE?????",
                 "service_uuid": BMS.uuid_services()[0],
                 "connectable": True,
-            }
-        ]
+            },
+        )
 
+    @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
         self._msg.clear()

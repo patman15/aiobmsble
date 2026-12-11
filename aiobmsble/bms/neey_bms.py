@@ -9,7 +9,7 @@ from functools import lru_cache
 import logging
 from math import isfinite
 from struct import error as StructError, unpack_from
-from typing import Any, Final, Literal, NamedTuple
+from typing import Any, ClassVar, Final, Literal, NamedTuple, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -43,7 +43,7 @@ class BMS(BaseBMS):
         fct: Callable[[int], Any] = lambda x: x  # conversion function (default do nothing)
         idx: int = -1  # array index containing the message to be parsed
 
-    INFO: BMSInfo = {"manufacturer": "Neey", "model": "Balancer"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Neey", "model": "Balancer"}
     _BT_MODULE_MSG: Final = b"\x41\x54\x0d\x0a"  # AT\r\n from BLE module
     _HEAD_RSP: Final = b"\x55\xaa\x11\x01"  # start, dev addr, read cmd
     _HEAD_CMD: Final = b"\xaa\x55\x11\x01"  # cmd header (endianness!)
@@ -61,7 +61,7 @@ class BMS(BaseBMS):
         Dp("cycle_charge", 246, "<f", lambda x: round(x, 3)),
         Dp("battery_level", 250, "<f", lambda x: round(x, 3)),
     )
-    _PROBLEMS: tuple[BMSPrbDef, ...] = (
+    _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = (
         BMSPrbDef(0xFF, PT.OTHER, SV.FAULT, value=0x01, text="Wrong cell count"),
         BMSPrbDef(0xFF, PT.OTHER, SV.FAULT, value=0x03, text="AcqLine Res exceed"),
         BMSPrbDef(0xFF, PT.PACK_UV, SV.PROTECT, value=0x07),
@@ -80,6 +80,7 @@ class BMS(BaseBMS):
         Dp("balance_current", 217, "<f", lambda x: round(x, 3)),
     )
 
+    @override
     def __init__(
         self,
         ble_device: BLEDevice,
@@ -95,32 +96,37 @@ class BMS(BaseBMS):
         self._valid_reply: int = 0x02
 
     @staticmethod
-    def matcher_dict_list() -> list[MatcherPattern]:
+    @override
+    def device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
-        return [
+        return tuple(
             {
                 "local_name": pattern,
                 "service_uuid": normalize_uuid_str("fee7"),
                 "connectable": True,
             }
             for pattern in ("EK-*", "GW-*")
-        ]
+        )
 
     @staticmethod
+    @override
     def uuid_services() -> tuple[str, ...]:
         """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("ffe0"),)
 
     @staticmethod
+    @override
     def uuid_rx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "ffe1"
 
     @staticmethod
+    @override
     def uuid_tx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "ffe1"
 
+    @override
     async def _fetch_device_info(self) -> BMSInfo:
         """Fetch the device information via BLE."""
         self._valid_reply = 0x01
@@ -135,6 +141,7 @@ class BMS(BaseBMS):
             "sw_version": b2str(self._msg[32:40]),
         }
 
+    @override
     async def _init_connection(
         self, char_notify: BleakGATTCharacteristic | int | str | None = None
     ) -> None:
@@ -143,6 +150,7 @@ class BMS(BaseBMS):
         await self._fetch_device_info()
         self._valid_reply = 0x02  # cell information
 
+    @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Retrieve BMS data update."""
 
@@ -207,6 +215,7 @@ class BMS(BaseBMS):
         frame.extend(bytes([crc_sum(frame), BMS._TAIL]))
         return bytes(frame)
 
+    @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
         if not self._msg_event.is_set() or self._msg[4] != 0x02:
@@ -235,6 +244,7 @@ class BMS(BaseBMS):
         return data
 
     @staticmethod
+    @override
     def _decode_cells(
         data: bytes,
         *,
@@ -253,6 +263,7 @@ class BMS(BaseBMS):
         ]
 
     @staticmethod
+    @override
     def _decode_temp(
         data: bytes,
         *,

@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import IntEnum
 import logging
-from typing import Final, NamedTuple
+from typing import ClassVar, Final, NamedTuple, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -21,7 +21,7 @@ from aiobmsble.exceptions import BMSDataError, BMSTimeoutError
 from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, b2str, crc_modbus
 
 
-class Proto(IntEnum):
+class _Proto(IntEnum):
     """Supported Daly protocol variants."""
 
     D2 = 0xD2
@@ -31,7 +31,7 @@ class Proto(IntEnum):
 class BMS(BaseBMS):
     """Daly smart BMS class implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "Daly", "model": "smart BMS"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Daly", "model": "smart BMS"}
     _FCT_RD: Final[int] = 0x03
     _HEAD_LEN: Final[int] = 3
     _CRC_LEN: Final[int] = 2
@@ -54,8 +54,8 @@ class BMS(BaseBMS):
         mos: BMS._dcmd | None
         fields: tuple[BMSDp[BMSValue], ...]
 
-    _PROTOS: Final[dict[Proto, BMS._ProtoDef]] = {
-        Proto.D2: _ProtoDef(
+    _PROTOS: Final[dict[_Proto, BMS._ProtoDef]] = {
+        _Proto.D2: _ProtoDef(
             resp=0xD2,
             max_cells=32,
             cmds=(_dcmd(_FCT_RD, 0x0, 62),),
@@ -76,7 +76,7 @@ class BMS(BaseBMS):
                 BMSDp("dischrg_mosfet", 108, 2, False, bool, 62),
             ),
         ),
-        Proto.X81: _ProtoDef(
+        _Proto.X81: _ProtoDef(
             resp=0x51,
             max_cells=48,
             cmds=(_dcmd(_FCT_RD, 0x0, 64), _dcmd(_FCT_RD, 0x41, 62)),
@@ -99,6 +99,7 @@ class BMS(BaseBMS):
         ),
     }
 
+    @override
     def __init__(
         self,
         ble_device: BLEDevice,
@@ -107,46 +108,52 @@ class BMS(BaseBMS):
     ) -> None:
         """Initialize private BMS members."""
         super().__init__(ble_device, config, logger)
-        self._proto: Proto = Proto.D2
+        self._proto: _Proto = _Proto.D2
         self._msg: bytes = b""
         self._fet_avail: bool | None = None
 
     @staticmethod
-    def matcher_dict_list() -> list[MatcherPattern]:
+    @override
+    def device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
-        return [
+        return (
             MatcherPattern(
                 local_name="DL-*",
                 service_uuid=BMS.uuid_services()[0],
                 connectable=True,
-            )
-        ] + [
-            MatcherPattern(
-                manufacturer_id=m_id,
-                connectable=True,
-            )
-            for m_id in (0x102, 0x104, 0x107, 0x302, 0x303, 0x402)
-        ]
+            ),
+            *(
+                MatcherPattern(
+                    manufacturer_id=m_id,
+                    connectable=True,
+                )
+                for m_id in (0x102, 0x104, 0x107, 0x302, 0x303, 0x402)
+            ),
+        )
 
     @staticmethod
+    @override
     def uuid_services() -> tuple[str, ...]:
         """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("fff0"),)
 
     @staticmethod
+    @override
     def uuid_rx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "fff1"
 
     @staticmethod
+    @override
     def uuid_tx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "fff2"
 
+    @override
     async def _fetch_device_info(self) -> BMSInfo:
         """Fetch the device information via BLE."""
         await self._await_msg(BMS._cmd_modbus(self._proto, *BMS._PROTOS[self._proto].info))
-        if self._msg[0] == BMS._PROTOS[Proto.X81].resp:
+        if self._msg[0] == BMS._PROTOS[_Proto.X81].resp:
             return {
                 "sw_version": b2str(self._msg[3:31]),
                 "hw_version": b2str(self._msg[31:45]),
@@ -158,6 +165,7 @@ class BMS(BaseBMS):
             # "manuf.date": barr2str(self._msg[35:51]),
         }
 
+    @override
     async def _init_connection(
         self, char_notify: BleakGATTCharacteristic | int | str | None = None
     ) -> None:
@@ -174,9 +182,10 @@ class BMS(BaseBMS):
             except TimeoutError:
                 ...  # try next protocol
         else:
-            self._proto = Proto.D2  # fallback to first protocol
+            self._proto = _Proto.D2  # fallback to first protocol
             raise BMSTimeoutError
 
+    @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         self._log.debug("RX BLE data: %s", data)
 
@@ -201,6 +210,7 @@ class BMS(BaseBMS):
         self._msg = bytes(data)
         self._msg_event.set()
 
+    @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
         result: BMSSample = {}

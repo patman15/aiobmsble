@@ -14,18 +14,18 @@ from aiobmsble.exceptions import BMSConfigError
 from aiobmsble.plugin import BMSPrbDef, MatcherPattern, decode_problems
 from aiobmsble.test_data import BMSAdvSample, bms_advertisements
 from aiobmsble.utils import (
+    _load_bms_plugins,
     adv_dict_to_advdata,
     available_bms,
     get_bms,
     identify,
-    load_bms_plugins,
     problem_levels,
 )
 
 
 @pytest.fixture(
     name="plugin",
-    params=sorted(load_bms_plugins(), key=lambda plugin: getattr(plugin, "__name__", "")),
+    params=sorted(_load_bms_plugins(), key=lambda plugin: getattr(plugin, "__name__", "")),
     ids=lambda param: param.__name__.rpartition(".")[2],
 )
 def plugin_fixture(request: pytest.FixtureRequest) -> ModuleType:
@@ -135,7 +135,7 @@ def test_load_bms_plugins_continue_paths(
     monkeypatch: pytest.MonkeyPatch,
     modules: list[tuple[str, str | None]],
 ) -> None:
-    """Exercise continue paths in load_bms_plugins."""
+    """Exercise continue paths in _load_bms_plugins."""
 
     def fake_iter_modules(_) -> Generator[tuple[None, str, None], Any, None]:
         for name, _ in modules:
@@ -164,7 +164,7 @@ def test_load_bms_plugins_continue_paths(
     monkeypatch.setattr("pkgutil.iter_modules", fake_iter_modules)
     monkeypatch.setattr("importlib.import_module", fake_import)
 
-    result: frozenset[ModuleType] = load_bms_plugins.__wrapped__()
+    result: frozenset[ModuleType] = _load_bms_plugins.__wrapped__()
     assert len(result) == 1
 
     # Ensure only valid modules are present

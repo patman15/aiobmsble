@@ -10,6 +10,7 @@ import pytest
 
 from aiobmsble import (
     BMSConfig,
+    BMSInfo,
     BMSProblem,
     BMSSample,
     Limit,
@@ -252,7 +253,7 @@ async def test_short_frame(
     patch_bleak_client,
     cmd: bytes,
     length: int,
-    operation: Callable[[BMS], Awaitable],
+    operation: Callable[[BMS], Awaitable[BMSSample] | Awaitable[BMSInfo]],
 ) -> None:
     """Reject valid but too short Seplos V2 response frames."""
 

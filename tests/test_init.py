@@ -71,9 +71,10 @@ def test_TempSensor() -> None:
     assert len(s) == 1
 
     # Test __repr__
-    assert repr(TS(3.14)) == "TempSensor(3.14, <TSKind.GENERIC: 0>)"
-    assert repr(TS(5.0, TSKind.CELL)) == "TempSensor(5.0, <TSKind.CELL: 1>)"
-    assert repr(TS(25, TSKind.PCB)) == "TempSensor(25, <TSKind.PCB: 5>)"
+    assert repr(TS(3.14)) == "TempSensor(3.14)"
+    assert repr(TS(3.14, TSKind.GENERIC)) == "TempSensor(3.14)"
+    assert repr(TS(5.0, TSKind.CELL)) == "TempSensor(5.0, TSKind.CELL)"
+    assert repr(TS(25, TSKind.PCB)) == "TempSensor(25, TSKind.PCB)"
 
 
 def test_TempSensor_conversion() -> None:
@@ -104,10 +105,10 @@ def test_TempSensor_ordering() -> None:
     assert 2 < TS(3) <= 3.0
     assert max([TS(1.0), TS(5.0, TSKind.MOSFET), TS(3.0)]) == TS(5.0, TSKind.MOSFET)
     with pytest.raises(TypeError):
-        assert TS(1.0) < "2"  # type: ignore[operator]
+        assert TS(1.0) < "2"
     with pytest.raises(TypeError):
-        assert TS(1.0) <= "2"  # type: ignore[operator]
+        assert TS(1.0) <= "2"
     with pytest.raises(TypeError):
-        assert TS(1.0) > "2"  # type: ignore[operator]
+        assert TS(1.0) > "2"
     with pytest.raises(TypeError):
-        assert TS(1.0) >= "2"  # type: ignore[operator]
+        assert TS(1.0) >= "2"

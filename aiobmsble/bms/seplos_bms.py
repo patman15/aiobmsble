@@ -6,7 +6,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 
 from functools import lru_cache
 import logging
-from typing import Final
+from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -40,7 +40,7 @@ from aiobmsble.plugin import (
 class BMS(BaseBMS):
     """Seplos V3 smart BMS class implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "Seplos", "model": "smart BMS V3"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Seplos", "model": "smart BMS V3"}
     _CMD_READ: Final[list[int]] = [0x01, 0x04]
     _HEAD_LEN: Final[int] = 3
     _CRC_LEN: Final[int] = 2
@@ -54,7 +54,7 @@ class BMS(BaseBMS):
     _TEMP_START: Final[int] = _HEAD_LEN + 32
     # problem_code bytes (EIC 0x2208..0x2248): TB02, TB03, TB05, TB06, TB15 (MSB first)
     _PRB_MASK: Final[int] = 0xFFFF00FF00FF0000FF
-    _PROBLEMS: tuple[BMSPrbDef, ...] = (
+    _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = (
         # byte 0: voltage event code (TB02)
         BMSPrbDef(1 << 64, PT.CELL_OV, SV.WARN),
         BMSPrbDef(1 << 65, PT.CELL_OV),
@@ -159,6 +159,7 @@ class BMS(BaseBMS):
     _PCMDS: Final = frozenset({field[2] for field in _PQUERY.values()})
     _VALID_CMDS: Final = frozenset(_CMDS | _PCMDS | {_SPA_LEN})
 
+    @override
     def __init__(
         self,
         ble_device: BLEDevice,
@@ -172,36 +173,41 @@ class BMS(BaseBMS):
         self._pkglen: int = 0  # expected packet length
 
     @staticmethod
-    def matcher_dict_list() -> list[MatcherPattern]:
+    @override
+    def device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
-        return [
+        return tuple(
             {
                 "local_name": pattern,
                 "service_uuid": BMS.uuid_services()[0],
                 "connectable": True,
             }
             for pattern in ("SP??B*", "XZHX*", "CSY*", "SP1??B*", "ST*")
-        ]
+        )
 
     # setup UUIDs
     #    serv fff0
     # 	 char fff1 (#16): ['read', 'notify']
     # 	 char fff2 (#20): ['read', 'write-without-response', 'write']
     @staticmethod
+    @override
     def uuid_services() -> tuple[str, ...]:
         """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("fff0"),)
 
     @staticmethod
+    @override
     def uuid_rx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "fff1"
 
     @staticmethod
+    @override
     def uuid_tx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "fff2"
 
+    @override
     async def _fetch_limits(self) -> BMSLimits:
         """Fetch the protection thresholds from the SPA register blocks."""
         payload = bytearray()
@@ -212,6 +218,7 @@ class BMS(BaseBMS):
             payload += self._msg.pop(BMS._SPA_LEN)[BMS._HEAD_LEN : -BMS._CRC_LEN]
         return BMS._decode_limits(BMS._LIMIT_FIELDS, bytes(payload))
 
+    @override
     async def _init_connection(
         self, char_notify: BleakGATTCharacteristic | int | str | None = None
     ) -> None:
@@ -220,6 +227,7 @@ class BMS(BaseBMS):
         self._pack_count = 0
         self._pkglen = 0
 
+    @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Retrieve BMS data update."""
 
@@ -287,6 +295,7 @@ class BMS(BaseBMS):
         frame.extend(int.to_bytes(crc_modbus(frame), 2, byteorder="little"))
         return bytes(frame)
 
+    @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
         self._msg.clear()

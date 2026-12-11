@@ -255,7 +255,7 @@ async def test_device_info_sn_register_timeout(
 def test_matcher_covers_rt_variants(
     local_name: str, has_service_uuid: bool, should_match: bool
 ) -> None:
-    """Test that matcher_dict_list covers all RT voltage/capacity variants."""
+    """Test that device_matchers covers all RT voltage/capacity variants."""
     # All variants advertise 0x180F in BLE advertisement packets.
     adv_dict: dict[str, Any] = {}
     if local_name:
@@ -263,5 +263,5 @@ def test_matcher_covers_rt_variants(
     if has_service_uuid:
         adv_dict["service_uuids"] = [normalize_uuid_str("180f")]
     adv: AdvertisementData = adv_dict_to_advdata(adv_dict)
-    matched: bool = any(advertisement_matches(m, adv, "") for m in BMS.matcher_dict_list())
+    matched: bool = any(advertisement_matches(m, adv, "") for m in BMS.device_matchers())
     assert matched is should_match

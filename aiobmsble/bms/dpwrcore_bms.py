@@ -8,7 +8,7 @@ from enum import IntEnum
 from functools import lru_cache
 import logging
 from string import hexdigits
-from typing import Final
+from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -21,7 +21,7 @@ from aiobmsble.exceptions import BMSDataError, BMSError
 from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern
 
 
-class Cmd(IntEnum):
+class _Cmd(IntEnum):
     """BMS operation codes."""
 
     UNLOCKACC = 0x32
@@ -37,29 +37,30 @@ class Cmd(IntEnum):
 class BMS(BaseBMS):
     """D-powercore smart BMS class implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "D-powercore", "model": "smart BMS"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "D-powercore", "model": "smart BMS"}
     _PAGE_LEN: Final[int] = 20
     _MIN_LEN: Final[int] = 8  # header, command, CRC, CR/LF
     _MAX_CELLS: Final[int] = 32
     _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
-        BMSDp("voltage", 6, 2, False, lambda x: x / 10, Cmd.LEGINFO1),
-        BMSDp("current", 8, 2, True, lambda x: x / 10, Cmd.LEGINFO1),
-        BMSDp("battery_level", 14, 1, False, idx=Cmd.LEGINFO1),
-        BMSDp("cycle_charge", 12, 2, False, lambda x: x / 1000, Cmd.LEGINFO1),
+        BMSDp("voltage", 6, 2, False, lambda x: x / 10, _Cmd.LEGINFO1),
+        BMSDp("current", 8, 2, True, lambda x: x / 10, _Cmd.LEGINFO1),
+        BMSDp("battery_level", 14, 1, False, idx=_Cmd.LEGINFO1),
+        BMSDp("cycle_charge", 12, 2, False, lambda x: x / 1000, _Cmd.LEGINFO1),
         BMSDp(
             "temperature",
             12,
             2,
             False,
             lambda x: [TempSensor(round(x / 10 - 273.15, 3))],
-            Cmd.LEGINFO2,
+            _Cmd.LEGINFO2,
         ),
-        BMSDp("cell_count", 6, 1, False, lambda x: min(x, BMS._MAX_CELLS), Cmd.CELLVOLT),
-        BMSDp("cycles", 8, 2, False, idx=Cmd.LEGINFO2),
-        BMSDp("problem_code", 15, 1, False, lambda x: x & 0xFF, Cmd.LEGINFO1),
+        BMSDp("cell_count", 6, 1, False, lambda x: min(x, BMS._MAX_CELLS), _Cmd.CELLVOLT),
+        BMSDp("cycles", 8, 2, False, idx=_Cmd.LEGINFO2),
+        BMSDp("problem_code", 15, 1, False, lambda x: x & 0xFF, _Cmd.LEGINFO1),
     )
-    _CMDS: Final = frozenset(Cmd(field.idx) for field in _FIELDS)
+    _CMDS: Final = frozenset(_Cmd(field.idx) for field in _FIELDS)
 
+    @override
     def __init__(
         self,
         ble_device: BLEDevice,
@@ -72,31 +73,36 @@ class BMS(BaseBMS):
         self._msg: dict[int, bytes] = {}
 
     @staticmethod
-    def matcher_dict_list() -> list[MatcherPattern]:
+    @override
+    def device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
-        return [
+        return tuple(
             {
                 "local_name": pattern,
                 "connectable": True,
             }
             for pattern in ("DXB-*", "TBA-*")
-        ]
+        )
 
     @staticmethod
+    @override
     def uuid_services() -> tuple[str, ...]:
         """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("fff0"),)
 
     @staticmethod
+    @override
     def uuid_rx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "fff4"
 
     @staticmethod
+    @override
     def uuid_tx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "fff3"
 
+    @override
     async def _init_connection(
         self, char_notify: BleakGATTCharacteristic | int | str | None = None
     ) -> None:
@@ -114,12 +120,13 @@ class BMS(BaseBMS):
         pwd = int(self.name[-4:], 16)
         await self._await_msg(
             BMS._cmd(
-                Cmd.UNLOCK,
+                _Cmd.UNLOCK,
                 bytes([(pwd >> 8) & 0xFF, pwd & 0xFF]),
             ),
             await_notify=False,
         )
 
+    @override
     async def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         self._log.debug("RX BLE data: %s", data)
 
@@ -162,7 +169,7 @@ class BMS(BaseBMS):
 
     @staticmethod
     @lru_cache(maxsize=32)
-    def _cmd(cmd: Cmd, data: bytes) -> bytes:
+    def _cmd(cmd: _Cmd, data: bytes) -> bytes:
         frame: bytearray = bytearray([cmd.value, 0x00, 0x00]) + data
         checksum: Final[int] = BMS._crc(frame)
         frame = (
@@ -173,6 +180,7 @@ class BMS(BaseBMS):
 
         return bytes(frame)
 
+    @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
         for request in BMS._CMDS:
@@ -184,7 +192,7 @@ class BMS(BaseBMS):
 
         result: BMSSample = BMS._decode_data(BMS._FIELDS, self._msg)
         result["cell_voltages"] = BMS._decode_cells(
-            self._msg[Cmd.CELLVOLT],
+            self._msg[_Cmd.CELLVOLT],
             cells=result.get("cell_count", 0),
             start=7,
         )

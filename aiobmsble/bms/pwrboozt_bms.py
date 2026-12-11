@@ -5,7 +5,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 from string import hexdigits
-from typing import Final
+from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
@@ -19,7 +19,7 @@ from .ej_bms import BMS as EJBMS
 class BMS(EJBMS):
     """PowerBoozt battery implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "Powerboozt", "model": "battery"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Powerboozt", "model": "battery"}
     _FIELDS: tuple[BMSDp[BMSValue], ...] = (
         BMSDp("battery_charging", 45, 1, False, lambda x: bool(x & 0x1)),
         BMSDp("battery_level", 69, 1, False),
@@ -30,7 +30,7 @@ class BMS(EJBMS):
         BMSDp("problem_code", 44, 2, False, lambda x: x & BMS._PRB_MASK),
         BMSDp("heater", 104, 4, False, bool),
     )
-    _PROBLEMS: tuple[BMSPrbDef, ...] = (
+    _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = (
         BMSPrbDef(1 << 4, PT.CHARGE_OC),
         BMSPrbDef(1 << 5, PT.SHORT_CIRCUIT),
         BMSPrbDef(1 << 6, PT.DISCHARGE_OC),
@@ -44,32 +44,37 @@ class BMS(EJBMS):
     )
 
     @staticmethod
-    def matcher_dict_list() -> list[MatcherPattern]:
+    @override
+    def device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
-        return [
+        return (
             {
                 "local_name": "BT-Battery*",
                 "manufacturer_id": 32516,
                 "service_uuid": BMS.uuid_services()[0],
                 "connectable": True,
             },
-        ]
+        )
 
     @staticmethod
+    @override
     def uuid_services() -> tuple[str, ...]:
         """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("fff0"),)
 
     @staticmethod
+    @override
     def uuid_rx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "fff1"
 
     @staticmethod
+    @override
     def uuid_tx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "fff2"
 
+    @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
 
@@ -127,6 +132,7 @@ class BMS(EJBMS):
         self._msg = msg
         self._msg_event.set()
 
+    @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
 

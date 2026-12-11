@@ -14,7 +14,7 @@ import logging
 from math import isfinite
 import struct
 from types import TracebackType
-from typing import Any, Final, Literal, Self, final
+from typing import Any, ClassVar, Final, Literal, Self, final
 
 from bleak import BleakClient
 from bleak.backends.characteristic import BleakGATTCharacteristic
@@ -94,16 +94,18 @@ class BaseBMS(ABC):
     the caller. `gatt_profile()` returns the GATT services of the connected device
     for diagnostics.
 
-    Naming convention for plugin authors: public static methods (`matcher_dict_list()`,
+    Naming convention for plugin authors: public static methods (`device_matchers()`,
     `uuid_services()`, `uuid_rx()`, `uuid_tx()`) and the class attributes `INFO` and
     `ACCEPT_SECRET` describe the device type and are usable without an instance. Underscore
     methods (`_update()`, `_notification_handler()`, `_fetch_device_info()`, ...) are hooks
     called by the base class; implement or override them, but do not call them from outside.
+    When overriding a hook, decorate the method with `@override` (from `typing`) so that a
+    typo or a stale hook name is reported by the type checker.
     """
 
-    ACCEPT_SECRET: bool = False  # if True, the BMS accepts a secret for authentication
-    INFO: BMSInfo  # static BMS info (available before connect)
-    _ALIVE_INTERVAL: float | None = None  # keep-alive period in seconds; None disables
+    ACCEPT_SECRET: ClassVar[bool] = False  # if True, the BMS accepts a secret for authentication
+    INFO: ClassVar[BMSInfo]  # static BMS info (available before connect)
+    _ALIVE_INTERVAL: ClassVar[float | None] = None  # keep-alive period in seconds; None disables
     _BLE_MAX_ATTR_SIZE: Final[int] = 512  # max size of BLE attribute value
     _TIMEOUT: Final[float] = BLEAK_TIMEOUT / 4  # default timeout for BMS operations
     # hard timeout for the whole connection setup (connect + GATT + notify), safety net if BlueZ hangs
@@ -116,10 +118,10 @@ class BaseBMS(ABC):
     _NON_NEGATIVE: Final[frozenset[str]] = frozenset(
         {"cycles", "cycle_energy", "design_capacity", "runtime", "total_charge"}
     )
-    _PROBLEMS: tuple[BMSPrbDef, ...] = ()  # decoding of problem_code, empty: not supported
+    _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = ()  # decoding of problem_code, empty: not supported
     # calculate time between retries to complete all retries (2 modes) in _TIMEOUT seconds
     _RETRY_TIMEOUT: Final[float] = _TIMEOUT / (2**_MAX_RETRY - 1)
-    _SKIP_INFO_CHARS: bool = False  # set True to skip information from _INFO_CHARS for BMSInfo()
+    _SKIP_INFO_CHARS: ClassVar[bool] = False  # set True to skip information from _INFO_CHARS for BMSInfo()
     type _InfoCharType = Literal[
         "model", "serial_number", "fw_version", "sw_version", "hw_version", "manufacturer"
     ]
@@ -160,7 +162,7 @@ class BaseBMS(ABC):
         assert {"manufacturer", "model"}.issubset(self.INFO), "BMS class must define `INFO`"
         self._ble_device: Final[BLEDevice] = ble_device
         self._cfg: Final[BMSConfig] = config or BMSConfig()
-        self.name: Final[str] = (self._ble_device.name or "undefined").rstrip()
+        self.name: Final[str] = (self._ble_device.name or "unknown").rstrip()
         """BLE device name of this instance, see `bms_descr()` for manufacturer and model."""
         self._inv_wr_mode: bool | None = None  # invert write mode (WNR <-> W)
         self._log: Final[BaseBMS._PrefixAdapter] = BaseBMS._PrefixAdapter(
@@ -245,15 +247,9 @@ class BaseBMS(ABC):
         """Return True if BMS is connected."""
         return self._client.is_connected
 
-    @final
-    @classmethod
-    def module(cls) -> str:
-        """Return the plugin module name of the BMS class, e.g. aiobmsble.bms.dummy_bms."""
-        return cls.__module__
-
     @staticmethod
     @abstractmethod
-    def matcher_dict_list() -> list[MatcherPattern]:
+    def device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
 
     @final
@@ -261,7 +257,7 @@ class BaseBMS(ABC):
     def matches(cls, adv: AdvertisementData, address: str) -> bool:
         """Return whether this BMS matches BLE advertisement data."""
         return any(
-            advertisement_matches(matcher, adv, address) for matcher in cls.matcher_dict_list()
+            advertisement_matches(matcher, adv, address) for matcher in cls.device_matchers()
         )
 
     @final
@@ -274,7 +270,7 @@ class BaseBMS(ABC):
     @classmethod
     def bms_type(cls) -> str:
         """Return the BMS type (plugin module name), e.g. dummy_bms."""
-        return cls.module().rpartition(".")[2]
+        return cls.__module__.rpartition(".")[2]
 
     @staticmethod
     @abstractmethod
@@ -1117,7 +1113,11 @@ class BaseBMS(ABC):
 
     @final
     async def gatt_profile(self) -> str:
-        """Return a string containing all services, characteristics and descriptors of the connected device."""
+        """Return a diagnostic dump of the connected device's GATT services.
+
+        The output is intended for humans and support logs only. Its format is
+        not stable; consumers must not rely on it.
+        """
         # Do not query values from device to avoid all kinds of exceptions that would need to be handled/ignored.
         if not self.is_connected:
             return "device not connected"

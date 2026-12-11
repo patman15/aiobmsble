@@ -5,7 +5,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 import logging
-from typing import Final
+from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -19,7 +19,7 @@ from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, b2str, crc_modbus
 class BMS(BaseBMS):
     """SOK SK BMS implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "SOK", "model": "Modbus BMS"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "SOK", "model": "Modbus BMS"}
     _HEAD: Final[bytes] = b"\x01\x03\xf4"
     _FRAME_LEN: Final[int] = 249
     _MODEL_START: Final[int] = 187
@@ -28,7 +28,7 @@ class BMS(BaseBMS):
         BMSDp("voltage", 2, 2, False, lambda x: x / 100),
         BMSDp("battery_level", 4, 2, False),
         BMSDp("cycle_charge", 8, 2, False, lambda x: x / 100),
-        BMSDp("design_capacity", 10, 2, False, lambda x: round(x / 100)),
+        BMSDp("design_capacity", 10, 2, False, lambda x: x // 100),
         BMSDp("battery_health", 6, 2, False),
         BMSDp("cycles", 14, 2, False),
         BMSDp("chrg_mosfet", 24, 2, False, lambda x: bool(x & 0x02)),
@@ -40,6 +40,7 @@ class BMS(BaseBMS):
         BMSDp("temp_count", 40, 2, False),
     )
 
+    @override
     def __init__(
         self,
         ble_device: BLEDevice,
@@ -51,27 +52,32 @@ class BMS(BaseBMS):
         self._msg: bytes = b""
 
     @staticmethod
-    def matcher_dict_list() -> list[MatcherPattern]:
+    @override
+    def device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
-        return [
+        return tuple(
             {"local_name": f"SK{voltage}V*", "connectable": True} for voltage in ("12", "24", "36")
-        ]
+        )
 
     @staticmethod
+    @override
     def uuid_services() -> tuple[str, ...]:
         """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("fff0"),)
 
     @staticmethod
+    @override
     def uuid_rx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "fff1"
 
     @staticmethod
+    @override
     def uuid_tx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "fff2"
 
+    @override
     async def _fetch_device_info(self) -> BMSInfo:
         """Fetch model and serial number from the status registers."""
         info: BMSInfo = await super()._fetch_device_info()
@@ -87,6 +93,7 @@ class BMS(BaseBMS):
         )
         return info
 
+    @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Assemble and validate a fragmented Modbus response."""
         self._log.debug("RX BLE data: %s", data)
@@ -113,6 +120,7 @@ class BMS(BaseBMS):
         self._msg = bytes(self._frame)
         self._msg_event.set()
 
+    @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
         self._frame.clear()

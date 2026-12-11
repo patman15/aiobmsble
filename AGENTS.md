@@ -14,7 +14,7 @@ The package requires Python `>=3.12`. It is licensed under Apache-2.0.
 - `aiobmsble/plugin.py` — plugin-author API: `BMSDp`, `LimitDp`, `BMSPrbDef`, `MatcherPattern`, `BMSValue`, and the CRC/decoding helpers.
 - `aiobmsble/basebms.py` — `BaseBMS`, BLE connection/operation behavior, common decoding, integrity helpers, and derived-value support.
 - `aiobmsble/exceptions.py` — public `BMSError` hierarchy raised by `BaseBMS` operations (also re-exported from `aiobmsble`).
-- `aiobmsble/utils.py` — public helpers to find BMS classes (`identify()`, `get_bms()`, `available_bms()`, `load_bms_plugins()`), convert advertisement dictionaries (`adv_dict_to_advdata()`), and summarize problems (`problem_levels()`).
+- `aiobmsble/utils.py` — public helpers to find BMS classes (`identify()`, `get_bms()`, `available_bms()`), convert advertisement dictionaries (`adv_dict_to_advdata()`), and summarize problems (`problem_levels()`).
 - `aiobmsble/__main__.py` — the `aiobmsble` command-line interface.
 - Private helpers (not public API, may change without notice):
   - `aiobmsble/_boundedbytearr.py` — `BoundedByteArray`, the size-limited frame buffer behind `BaseBMS._frame`.
@@ -25,7 +25,8 @@ The package requires Python `>=3.12`. It is licensed under Apache-2.0.
 - `aiobmsble/test_data/` — recorded BLE advertisements in JSON, packaged as data by `pyproject.toml`.
 - `tests/` — pytest suite; `tests/bms/` contains per-plugin tests, `tests/test_basebms.py` covers shared behavior, and `tests/test_fuzzing.py` exercises notification handlers with Hypothesis.
 - `examples/minimal.py` — standalone asynchronous usage example.
-- `docs/` — BMS protocol notes, generated API documentation, and `available_bms_data.csv`.
+- `docs/` — BMS protocol notes and `available_bms_data.csv`.
+- `docs/api` — generated API documentation
 - `scripts/bms_data_table.py` — regenerates `docs/available_bms_data.csv` from plugin definitions and `BMSSample` fields.
 - `.github/workflows/` — test/lint CI, fuzzing, documentation deployment, and package publication workflows.
 - `CONTRIBUTING.md` — authoritative contribution, plugin, architecture, style, and coverage requirements.
@@ -60,7 +61,6 @@ After activating the environment, run:
 python -m pytest
 ruff check .
 mypy .
-mypy aiobmsble --strict
 codespell
 pyright
 ```
@@ -93,12 +93,12 @@ python scripts/bms_data_table.py
 pdoc -d google aiobmsble aiobmsble.basebms aiobmsble.exceptions aiobmsble.utils aiobmsble.plugin aiobmsble.test_data aiobmsble.bms -o docs/api
 ```
 
-The documentation workflow runs the pdoc command with `-o docs` on pushes to `main`; local generation uses `docs/api`, which is git-ignored. Generated output should be reviewed rather than hand-editing generated API pages.
+The documentation workflow runs the pdoc command with `-o docs/api` on pushes to `main`; local generation uses `docs/api`, which is git-ignored. Generated output should be reviewed rather than hand-editing generated API pages.
 
 ## Architecture and coding conventions
 
 - New protocol support belongs in `aiobmsble/bms/<name>_bms.py`, with a `BMS` class that ultimately derives from `BaseBMS`. For a genuinely new wire protocol, derive directly from `BaseBMS` and use `aiobmsble/bms/dummy_bms.py` as the template. When the device speaks a protocol that an existing plugin already implements, derive that plugin's `BMS` class instead (see "Deriving from an existing plugin" below).
-- A plugin must provide `INFO` with at least `manufacturer` and `model`, a unique `matcher_dict_list()`, `uuid_services()`, `uuid_rx()`, `uuid_tx()`, `_notification_handler()`, and `_update()`, either defined directly or inherited from a parent plugin.
+- A plugin must provide `INFO` with at least `manufacturer` and `model`, unique `device_matchers()` returning a tuple of `MatcherPattern`s, `uuid_services()`, `uuid_rx()`, `uuid_tx()`, `_notification_handler()`, and `_update()`, either defined directly or inherited from a parent plugin.
 - Matchers must be unique across plugins so BLE auto-detection is reliable. A matcher can use the `MatcherPattern` fields defined in `aiobmsble/plugin.py`.
 - Store returned telemetry in the `BMSSample` `TypedDict`, not a dataclass. Include the required common fields available from the device and use `BaseBMS._add_missing_values()`/the existing calculation helpers for consistent derived values.
 - Validate incoming frames according to the protocol (for example, start marker, length, allowed message type, and checksum/CRC). Discard invalid frames; only signal completion when a valid complete response is available.
@@ -124,7 +124,7 @@ A pull request is expected to satisfy the repository PR checklist:
 
 - no commented-out code;
 - `ruff check .` passes;
-- `mypy .` passes (CI additionally runs `mypy aiobmsble --strict`);
+- `mypy .` passes (strict for `aiobmsble.*` via the project configuration);
 - `codespell` passes;
 - `pyright` passes;
 - `pytest` passes with 100% branch coverage;
@@ -186,7 +186,7 @@ A typical plugin contains:
    `_decode_limits()` in `_fetch_limits()`; group the tuples per reply when
    thresholds span several replies (see e.g., `braunpwr_bms.py`).
 6. Bluetooth discovery and GATT metadata methods:
-   - `matcher_dict_list()`
+   - `device_matchers()`
    - `uuid_services()`
    - `uuid_rx()`
    - `uuid_tx()`
@@ -210,7 +210,7 @@ introducing genuinely new framing, notification handling, command building, or
 integrity handling. Current examples fall into two patterns:
 
 - **OEM rebrand / twin** (identical protocol and field layout): override only
-  device identity and BLE addressing — `INFO`, `matcher_dict_list()`, and
+  device identity and BLE addressing — `INFO`, `device_matchers()`, and
   `uuid_services()`/`uuid_rx()`/`uuid_tx()`. See `ag_bms.py` (from `ej_bms.py`)
   and `eleksol_bms.py` (from `jbd_bms.py`).
 - **Protocol variant** (same transport, different data map or a narrow
