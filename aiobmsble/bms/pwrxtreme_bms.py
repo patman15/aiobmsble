@@ -8,7 +8,7 @@ import asyncio
 from contextlib import suppress
 from dataclasses import replace
 import logging
-from typing import ClassVar, Literal
+from typing import ClassVar, Literal, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -31,6 +31,7 @@ class BMS(TopbandBMS):
     _ALIVE_INTERVAL = 3.0  # seconds
     _ctrl_proto: bytes = b""  # parse control protocol
 
+    @override
     def __init__(
         self,
         ble_device: BLEDevice,
@@ -42,6 +43,7 @@ class BMS(TopbandBMS):
         self._alive_task: asyncio.Task[None] | None = None
 
     @staticmethod
+    @override
     def matcher_dict_list() -> list[MatcherPattern]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return [
@@ -53,20 +55,24 @@ class BMS(TopbandBMS):
         ]
 
     @staticmethod
+    @override
     def uuid_services() -> tuple[str, ...]:
         """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("fff0"),)
 
     @staticmethod
+    @override
     def uuid_rx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "fff1"
 
     @staticmethod
+    @override
     def uuid_tx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "fff2"
 
+    @override
     async def _fetch_device_info(self) -> BMSInfo:
         """Fetch the device information via BLE."""
         info_cmd: tuple[tuple[bytes, Literal["serial_number", "model"]], ...] = (
@@ -90,6 +96,7 @@ class BMS(TopbandBMS):
 
         return bms_info
 
+    @override
     async def _alive(self) -> None:
         """Continuously poll the module so it keeps streaming."""
         with suppress(TimeoutError):
@@ -98,6 +105,7 @@ class BMS(TopbandBMS):
             self._ctrl_proto = b""
             self._msg_event.clear()
 
+    @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
         if self._ctrl_proto:
@@ -115,6 +123,7 @@ class BMS(TopbandBMS):
             return
         super()._notification_handler(sender, data)
 
+    @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
 

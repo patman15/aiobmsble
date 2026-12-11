@@ -7,7 +7,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 import asyncio
 from enum import IntEnum
 import logging
-from typing import ClassVar, Final
+from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -64,6 +64,7 @@ class BMS(BaseBMS):
         | set(range(_MsgT.TEMPS3, _MsgT.TEMPS5 + 1))
     )  # set of message types that must be received for a complete update
 
+    @override
     def __init__(
         self,
         ble_device: BLEDevice,
@@ -76,6 +77,7 @@ class BMS(BaseBMS):
         self._parser: Final[StreamParser] = StreamParser(DLE=0x05, STX=0x55, ETX=0x04)
 
     @staticmethod
+    @override
     def matcher_dict_list() -> list[MatcherPattern]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return [
@@ -87,16 +89,19 @@ class BMS(BaseBMS):
         ]
 
     @staticmethod
+    @override
     def uuid_services() -> tuple[str, ...]:
         """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("00035b03-58e6-07dd-021a-08123a000300"),)
 
     @staticmethod
+    @override
     def uuid_rx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "00035b03-58e6-07dd-021a-08123a000301"
 
     @staticmethod
+    @override
     def uuid_tx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic used to send commands.
 
@@ -105,6 +110,7 @@ class BMS(BaseBMS):
         """
         raise NotImplementedError
 
+    @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
         self._log.debug("RX BLE data: %s", data)
@@ -133,6 +139,7 @@ class BMS(BaseBMS):
         """Calculate checksum as simple sum of all bytes modulo 256."""
         return 0xFF ^ (sum(data) % 256)
 
+    @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
         await asyncio.wait_for(self._wait_event(), timeout=BMS._TIMEOUT)

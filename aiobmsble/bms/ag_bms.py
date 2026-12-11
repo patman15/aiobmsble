@@ -4,7 +4,7 @@ Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
 
-from typing import ClassVar
+from typing import ClassVar, override
 
 from aiobmsble import BMSInfo
 from aiobmsble.bms.ej_bms import BMS as EJBMS
@@ -17,6 +17,7 @@ class BMS(EJBMS):
     INFO: ClassVar[BMSInfo] = {"manufacturer": "AG Automotive", "model": "AG Power Lithium"}
 
     @staticmethod
+    @override
     def matcher_dict_list() -> list[MatcherPattern]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return [
@@ -28,16 +29,19 @@ class BMS(EJBMS):
         ]
 
     @staticmethod
+    @override
     def uuid_services() -> tuple[str, ...]:
         """Return the UUIDs of the services required by the BMS."""
         return ("00008000-0000-1000-8000-57616c6b697a",)
 
     @staticmethod
+    @override
     def uuid_rx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "00008002-0000-1000-8000-57616c6b697a"
 
     @staticmethod
+    @override
     def uuid_tx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "00008001-0000-1000-8000-57616c6b697a"

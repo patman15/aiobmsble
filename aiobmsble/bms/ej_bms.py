@@ -7,7 +7,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 from enum import IntEnum
 import logging
 from string import hexdigits
-from typing import ClassVar, Final
+from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -66,6 +66,7 @@ class BMS(BaseBMS):
         BMSPrbDef(1 << 11, PT.DISCHARGE_UT),
     )
 
+    @override
     def __init__(
         self,
         ble_device: BLEDevice,
@@ -77,6 +78,7 @@ class BMS(BaseBMS):
         self._msg: bytes = b""
 
     @staticmethod
+    @override
     def matcher_dict_list() -> list[MatcherPattern]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return (
@@ -113,20 +115,24 @@ class BMS(BaseBMS):
         )
 
     @staticmethod
+    @override
     def uuid_services() -> tuple[str, ...]:
         """Return the UUIDs of the services required by the BMS."""
         return ("6e400001-b5a3-f393-e0a9-e50e24dcca9e",)
 
     @staticmethod
+    @override
     def uuid_rx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "6e400003-b5a3-f393-e0a9-e50e24dcca9e"
 
     @staticmethod
+    @override
     def uuid_tx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "6e400002-b5a3-f393-e0a9-e50e24dcca9e"
 
+    @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
 
@@ -203,6 +209,7 @@ class BMS(BaseBMS):
                 break
         return raw_data
 
+    @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
         raw_data: Final[dict[int, bytes]] = await self._query_bms()

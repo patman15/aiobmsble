@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import IntEnum
 import logging
-from typing import ClassVar, Final, NamedTuple
+from typing import ClassVar, Final, NamedTuple, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -99,6 +99,7 @@ class BMS(BaseBMS):
         ),
     }
 
+    @override
     def __init__(
         self,
         ble_device: BLEDevice,
@@ -112,6 +113,7 @@ class BMS(BaseBMS):
         self._fet_avail: bool | None = None
 
     @staticmethod
+    @override
     def matcher_dict_list() -> list[MatcherPattern]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return [
@@ -129,20 +131,24 @@ class BMS(BaseBMS):
         ]
 
     @staticmethod
+    @override
     def uuid_services() -> tuple[str, ...]:
         """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("fff0"),)
 
     @staticmethod
+    @override
     def uuid_rx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "fff1"
 
     @staticmethod
+    @override
     def uuid_tx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "fff2"
 
+    @override
     async def _fetch_device_info(self) -> BMSInfo:
         """Fetch the device information via BLE."""
         await self._await_msg(BMS._cmd_modbus(self._proto, *BMS._PROTOS[self._proto].info))
@@ -158,6 +164,7 @@ class BMS(BaseBMS):
             # "manuf.date": barr2str(self._msg[35:51]),
         }
 
+    @override
     async def _init_connection(
         self, char_notify: BleakGATTCharacteristic | int | str | None = None
     ) -> None:
@@ -177,6 +184,7 @@ class BMS(BaseBMS):
             self._proto = _Proto.D2  # fallback to first protocol
             raise BMSTimeoutError
 
+    @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         self._log.debug("RX BLE data: %s", data)
 
@@ -201,6 +209,7 @@ class BMS(BaseBMS):
         self._msg = bytes(data)
         self._msg_event.set()
 
+    @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
         result: BMSSample = {}

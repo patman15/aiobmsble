@@ -5,7 +5,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 import logging
-from typing import ClassVar, Final
+from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -102,6 +102,7 @@ class BMS(BaseBMS):
     )
     _CMDS: Final = frozenset(field.idx for field in _FIELDS) | set({0x87})
 
+    @override
     def __init__(
         self,
         ble_device: BLEDevice,
@@ -113,25 +114,30 @@ class BMS(BaseBMS):
         self._msg: dict[int, bytes] = {}
 
     @staticmethod
+    @override
     def matcher_dict_list() -> list[MatcherPattern]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return [{"local_name": "TP_*", "connectable": True}]
 
     @staticmethod
+    @override
     def uuid_services() -> tuple[str, ...]:
         """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("ff00"),)
 
     @staticmethod
+    @override
     def uuid_rx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "ff01"
 
     @staticmethod
+    @override
     def uuid_tx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "ff02"
 
+    @override
     async def _fetch_device_info(self) -> BMSInfo:
         """Fetch the device information via BLE."""
         for cmd in (0x81, 0x82):
@@ -141,6 +147,7 @@ class BMS(BaseBMS):
             "hw_version": b2str(self._msg[0x82][3:-1]),
         }
 
+    @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
         self._log.debug("RX BLE data: %s", data)
@@ -166,6 +173,7 @@ class BMS(BaseBMS):
         """Assemble a TianPwr BMS command."""
         return BMS._HEAD + BMS._RDCMD + addr.to_bytes(1) + BMS._TAIL
 
+    @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
 

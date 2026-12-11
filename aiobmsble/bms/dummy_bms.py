@@ -5,7 +5,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 import logging
-from typing import ClassVar
+from typing import ClassVar, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -34,6 +34,7 @@ class BMS(BaseBMS):
     # ACCEPT_SECRET: bool = True  # if the BMS accepts a secret for authentication
     # _ALIVE_INTERVAL: float | None = None  # keep-alive period in seconds; None disables
 
+    @override
     def __init__(
         self,
         ble_device: BLEDevice,
@@ -44,25 +45,30 @@ class BMS(BaseBMS):
         super().__init__(ble_device, config, logger)
 
     @staticmethod
+    @override
     def matcher_dict_list() -> list[MatcherPattern]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return [{"local_name": "dummy", "connectable": True}]  # TODO: define matcher
 
     @staticmethod
+    @override
     def uuid_services() -> tuple[str, ...]:
         """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("0000"),)  # TODO: change service UUID here!
 
     @staticmethod
+    @override
     def uuid_rx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "0000"  # TODO: change RX characteristic UUID here!
 
     @staticmethod
+    @override
     def uuid_tx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "0000"  # TODO: change TX characteristic UUID here!
 
+    @override
     async def _fetch_device_info(self) -> BMSInfo:
         """Fetch the device information via BLE."""
         return BMSInfo(
@@ -82,6 +88,7 @@ class BMS(BaseBMS):
     #     """Override to run periodic actions while `_ALIVE_INTERVAL` is set."""
     #     raise NotImplementedError
 
+    @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
         # self._log.debug("RX BLE data: %s", data)
@@ -106,6 +113,7 @@ class BMS(BaseBMS):
         # self._msg = bytes(self._frame)
         # self._msg_event.set()
 
+    @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
         self._log.debug("replace with command to UUID %s", BMS.uuid_tx())

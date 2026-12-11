@@ -4,7 +4,7 @@ Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
 
-from typing import ClassVar, Final
+from typing import ClassVar, Final, override
 
 from aiobmsble import BMSInfo, TSKind
 from aiobmsble.bms.jbd_bms import BMS as JBDBMS
@@ -44,6 +44,7 @@ class BMS(JBDBMS):
     ACCEPT_SECRET: ClassVar[bool] = False
 
     @staticmethod
+    @override
     def matcher_dict_list() -> list[MatcherPattern]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return [
@@ -55,6 +56,7 @@ class BMS(JBDBMS):
             for pattern in ("DWF*",)  # Daren BMS, Docan battery
         ]
 
+    @override
     async def _fetch_device_info(self) -> BMSInfo:
         """Fetch the device information via BLE."""
         await self._await_cmd_resp(0x08)

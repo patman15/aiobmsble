@@ -7,7 +7,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 from functools import lru_cache
 import logging
 from string import hexdigits
-from typing import ClassVar, Final
+from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -55,6 +55,7 @@ class BMS(BaseBMS):
         BMSPrbDef(1 << 11, PT.DISCHARGE_UT),
     )
 
+    @override
     def __init__(
         self,
         ble_device: BLEDevice,
@@ -66,6 +67,7 @@ class BMS(BaseBMS):
         self._msg: bytes = b""
 
     @staticmethod
+    @override
     def matcher_dict_list() -> list[MatcherPattern]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return [
@@ -74,26 +76,31 @@ class BMS(BaseBMS):
         ]
 
     @staticmethod
+    @override
     def uuid_services() -> tuple[str, ...]:
         """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("FFF0"),)
 
     @staticmethod
+    @override
     def uuid_rx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "FFF1"
 
     @staticmethod
+    @override
     def uuid_tx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "FFF1"
 
+    @override
     async def _fetch_device_info(self) -> BMSInfo:
         """Fetch the device information via BLE."""
         await self._await_msg(self._cmd(b"\x30\x31\x35\x31\x35\x30\x30\x30\x30\x45\x46\x45"))
         self._msg_event.clear()
         return BMSInfo(serial_number=b2str(self._msg[91:107]))
 
+    @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
 
@@ -139,6 +146,7 @@ class BMS(BaseBMS):
         """Assemble a Wattstunde Nova BMS command frame."""
         return BMS._HEAD + cmd + BMS._TAIL
 
+    @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
         if not self._msg_event.is_set():

@@ -25,7 +25,8 @@ The package requires Python `>=3.12`. It is licensed under Apache-2.0.
 - `aiobmsble/test_data/` — recorded BLE advertisements in JSON, packaged as data by `pyproject.toml`.
 - `tests/` — pytest suite; `tests/bms/` contains per-plugin tests, `tests/test_basebms.py` covers shared behavior, and `tests/test_fuzzing.py` exercises notification handlers with Hypothesis.
 - `examples/minimal.py` — standalone asynchronous usage example.
-- `docs/` — BMS protocol notes, generated API documentation, and `available_bms_data.csv`.
+- `docs/` — BMS protocol notes and `available_bms_data.csv`.
+- `docs/api` — generated API documentation
 - `scripts/bms_data_table.py` — regenerates `docs/available_bms_data.csv` from plugin definitions and `BMSSample` fields.
 - `.github/workflows/` — test/lint CI, fuzzing, documentation deployment, and package publication workflows.
 - `CONTRIBUTING.md` — authoritative contribution, plugin, architecture, style, and coverage requirements.
@@ -92,7 +93,7 @@ python scripts/bms_data_table.py
 pdoc -d google aiobmsble aiobmsble.basebms aiobmsble.exceptions aiobmsble.utils aiobmsble.plugin aiobmsble.test_data aiobmsble.bms -o docs/api
 ```
 
-The documentation workflow runs the pdoc command with `-o docs` on pushes to `main`; local generation uses `docs/api`, which is git-ignored. Generated output should be reviewed rather than hand-editing generated API pages.
+The documentation workflow runs the pdoc command with `-o docs/api` on pushes to `main`; local generation uses `docs/api`, which is git-ignored. Generated output should be reviewed rather than hand-editing generated API pages.
 
 ## Architecture and coding conventions
 

@@ -7,7 +7,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 import asyncio
 from enum import StrEnum
 import logging
-from typing import ClassVar, Final
+from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -62,6 +62,7 @@ class BMS(BaseBMS):
 
     ACCEPT_SECRET: ClassVar[bool] = True
 
+    @override
     def __init__(
         self,
         ble_device: BLEDevice,
@@ -80,6 +81,7 @@ class BMS(BaseBMS):
         self._known_packs: set[int] = set()  # packs that were once reported completely
 
     @staticmethod
+    @override
     def matcher_dict_list() -> list[MatcherPattern]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return [
@@ -91,20 +93,24 @@ class BMS(BaseBMS):
         ]
 
     @staticmethod
+    @override
     def uuid_services() -> tuple[str, ...]:
         """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("fefb"), normalize_uuid_str("2345"))
 
     @staticmethod
+    @override
     def uuid_rx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return BMS._NotifyChars.ch_a_rx
 
     @staticmethod
+    @override
     def uuid_tx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return BMS._NotifyChars.ch_a_tx
 
+    @override
     async def _alive(self) -> None:
         """Continuously poll the module so it keeps streaming."""
         await self._await_msg(b"APP+NET", await_notify=False)
@@ -122,6 +128,7 @@ class BMS(BaseBMS):
         event.clear()
         await asyncio.wait_for(event.wait(), timeout=BMS._TIMEOUT)
 
+    @override
     async def _init_connection(
         self, char_notify: BleakGATTCharacteristic | int | str | None = None
     ) -> None:
@@ -172,6 +179,7 @@ class BMS(BaseBMS):
             self._log.debug("keep-alive write failed (%s)", type(exc).__name__)
         return
 
+    @override
     async def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
         self._log.debug("RX BLE data (UUID=%s): %s", sender.uuid[BMS._UUID_SLC], data)
@@ -220,6 +228,7 @@ class BMS(BaseBMS):
             voltages.extend(BMS._decode_cells(data[0x56 + i], cells=2, start=4))
         return voltages
 
+    @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
 

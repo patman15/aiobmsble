@@ -8,7 +8,7 @@ from datetime import datetime
 from functools import cache
 import logging
 from string import ascii_uppercase, digits
-from typing import ClassVar, Final
+from typing import ClassVar, Final, override
 from zlib import crc32
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
@@ -41,6 +41,7 @@ class BMS(BaseBMS):
     )
     ACCEPT_SECRET: ClassVar[bool] = True
 
+    @override
     def __init__(
         self,
         ble_device: BLEDevice,
@@ -52,6 +53,7 @@ class BMS(BaseBMS):
         self._msg: dict[int, bytes] = {}
 
     @staticmethod
+    @override
     def matcher_dict_list() -> list[MatcherPattern]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return [
@@ -63,20 +65,24 @@ class BMS(BaseBMS):
         ]
 
     @staticmethod
+    @override
     def uuid_services() -> tuple[str, ...]:
         """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("6e400001-b5a3-f393-e0a9-e50e24dcca9e"),)
 
     @staticmethod
+    @override
     def uuid_rx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "6e400003-b5a3-f393-e0a9-e50e24dcca9e"
 
     @staticmethod
+    @override
     def uuid_tx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "6e400002-b5a3-f393-e0a9-e50e24dcca9e"
 
+    @override
     async def _fetch_device_info(self) -> BMSInfo:
         """Fetch the device information via BLE."""
         await self._await_msg(BMS._cmd(0x2))
@@ -86,6 +92,7 @@ class BMS(BaseBMS):
             "sw_version": f"{sw // 10}.{sw % 10}",
         }
 
+    @override
     async def _init_connection(
         self, char_notify: BleakGATTCharacteristic | int | str | None = None
     ) -> None:
@@ -105,6 +112,7 @@ class BMS(BaseBMS):
             self._log.warning("no password provided")
         await self._await_msg(BMS._cmd(0x43) + b"\x01\x01\xe7\x80\x69\x96")
 
+    @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
         self._log.debug("RX BLE data: %s", data)
@@ -132,6 +140,7 @@ class BMS(BaseBMS):
         assert cmd in (0x2, 0x3, 0x4, 0x5, 0x10, 0x43)
         return BMS._HEAD + cmd.to_bytes(1)
 
+    @override
     def _check_secret(self) -> None:
         """Validate the secret format (6 uppercase letters or digits) before connecting."""
         super()._check_secret()
@@ -146,6 +155,7 @@ class BMS(BaseBMS):
                 address=self._ble_device.address,
             )
 
+    @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
         for cmd in (0x2, 0x3):
