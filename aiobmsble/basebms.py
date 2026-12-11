@@ -94,7 +94,7 @@ class BaseBMS(ABC):
     the caller. `gatt_profile()` returns the GATT services of the connected device
     for diagnostics.
 
-    Naming convention for plugin authors: public static methods (`matcher_dict_list()`,
+    Naming convention for plugin authors: public static methods (`device_matchers()`,
     `uuid_services()`, `uuid_rx()`, `uuid_tx()`) and the class attributes `INFO` and
     `ACCEPT_SECRET` describe the device type and are usable without an instance. Underscore
     methods (`_update()`, `_notification_handler()`, `_fetch_device_info()`, ...) are hooks
@@ -162,7 +162,7 @@ class BaseBMS(ABC):
         assert {"manufacturer", "model"}.issubset(self.INFO), "BMS class must define `INFO`"
         self._ble_device: Final[BLEDevice] = ble_device
         self._cfg: Final[BMSConfig] = config or BMSConfig()
-        self.name: Final[str] = (self._ble_device.name or "undefined").rstrip()
+        self.name: Final[str] = (self._ble_device.name or "unknown").rstrip()
         """BLE device name of this instance, see `bms_descr()` for manufacturer and model."""
         self._inv_wr_mode: bool | None = None  # invert write mode (WNR <-> W)
         self._log: Final[BaseBMS._PrefixAdapter] = BaseBMS._PrefixAdapter(
@@ -249,7 +249,7 @@ class BaseBMS(ABC):
 
     @staticmethod
     @abstractmethod
-    def matcher_dict_list() -> list[MatcherPattern]:
+    def device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
 
     @final
@@ -257,7 +257,7 @@ class BaseBMS(ABC):
     def matches(cls, adv: AdvertisementData, address: str) -> bool:
         """Return whether this BMS matches BLE advertisement data."""
         return any(
-            advertisement_matches(matcher, adv, address) for matcher in cls.matcher_dict_list()
+            advertisement_matches(matcher, adv, address) for matcher in cls.device_matchers()
         )
 
     @final
@@ -1113,7 +1113,11 @@ class BaseBMS(ABC):
 
     @final
     async def gatt_profile(self) -> str:
-        """Return a string containing all services, characteristics and descriptors of the connected device."""
+        """Return a diagnostic dump of the connected device's GATT services.
+
+        The output is intended for humans and support logs only. Its format is
+        not stable; consumers must not rely on it.
+        """
         # Do not query values from device to avoid all kinds of exceptions that would need to be handled/ignored.
         if not self.is_connected:
             return "device not connected"

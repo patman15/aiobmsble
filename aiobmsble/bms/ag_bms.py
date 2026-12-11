@@ -18,15 +18,15 @@ class BMS(EJBMS):
 
     @staticmethod
     @override
-    def matcher_dict_list() -> list[MatcherPattern]:
+    def device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
-        return [
+        return (
             MatcherPattern(
                 local_name="AG???L*",
                 manufacturer_id=21320,
                 connectable=True,
-            )
-        ]
+            ),
+        )
 
     @staticmethod
     @override

@@ -46,16 +46,16 @@ class BMS(BaseBMS):
 
     @staticmethod
     @override
-    def matcher_dict_list() -> list[MatcherPattern]:
+    def device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
-        return [
+        return (
             MatcherPattern(
                 local_name="Epsilon*",
                 manufacturer_id=0x50BE,
                 manufacturer_data_start=list(b"Epsilon V2"),
                 connectable=True,
-            )
-        ]
+            ),
+        )
 
     @staticmethod
     @override

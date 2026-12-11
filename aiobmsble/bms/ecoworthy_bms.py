@@ -63,16 +63,19 @@ class BMS(BaseBMS):
 
     @staticmethod
     @override
-    def matcher_dict_list() -> list[MatcherPattern]:
+    def device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
-        return [MatcherPattern(local_name="ECO-WORTHY 02_*", connectable=True)] + [
-            MatcherPattern(
-                local_name=pattern,
-                service_uuid=BMS.uuid_services()[0],
-                connectable=True,
-            )
-            for pattern in ("DCHOUSE*", "ECO-WORTHY*")
-        ]
+        return (
+            MatcherPattern(local_name="ECO-WORTHY 02_*", connectable=True),
+            *(
+                MatcherPattern(
+                    local_name=pattern,
+                    service_uuid=BMS.uuid_services()[0],
+                    connectable=True,
+                )
+                for pattern in ("DCHOUSE*", "ECO-WORTHY*")
+            ),
+        )
 
     @staticmethod
     @override

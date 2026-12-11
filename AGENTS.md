@@ -98,7 +98,7 @@ The documentation workflow runs the pdoc command with `-o docs/api` on pushes to
 ## Architecture and coding conventions
 
 - New protocol support belongs in `aiobmsble/bms/<name>_bms.py`, with a `BMS` class that ultimately derives from `BaseBMS`. For a genuinely new wire protocol, derive directly from `BaseBMS` and use `aiobmsble/bms/dummy_bms.py` as the template. When the device speaks a protocol that an existing plugin already implements, derive that plugin's `BMS` class instead (see "Deriving from an existing plugin" below).
-- A plugin must provide `INFO` with at least `manufacturer` and `model`, a unique `matcher_dict_list()`, `uuid_services()`, `uuid_rx()`, `uuid_tx()`, `_notification_handler()`, and `_update()`, either defined directly or inherited from a parent plugin.
+- A plugin must provide `INFO` with at least `manufacturer` and `model`, unique `device_matchers()` returning a tuple of `MatcherPattern`s, `uuid_services()`, `uuid_rx()`, `uuid_tx()`, `_notification_handler()`, and `_update()`, either defined directly or inherited from a parent plugin.
 - Matchers must be unique across plugins so BLE auto-detection is reliable. A matcher can use the `MatcherPattern` fields defined in `aiobmsble/plugin.py`.
 - Store returned telemetry in the `BMSSample` `TypedDict`, not a dataclass. Include the required common fields available from the device and use `BaseBMS._add_missing_values()`/the existing calculation helpers for consistent derived values.
 - Validate incoming frames according to the protocol (for example, start marker, length, allowed message type, and checksum/CRC). Discard invalid frames; only signal completion when a valid complete response is available.
@@ -186,7 +186,7 @@ A typical plugin contains:
    `_decode_limits()` in `_fetch_limits()`; group the tuples per reply when
    thresholds span several replies (see e.g., `braunpwr_bms.py`).
 6. Bluetooth discovery and GATT metadata methods:
-   - `matcher_dict_list()`
+   - `device_matchers()`
    - `uuid_services()`
    - `uuid_rx()`
    - `uuid_tx()`
@@ -210,7 +210,7 @@ introducing genuinely new framing, notification handling, command building, or
 integrity handling. Current examples fall into two patterns:
 
 - **OEM rebrand / twin** (identical protocol and field layout): override only
-  device identity and BLE addressing — `INFO`, `matcher_dict_list()`, and
+  device identity and BLE addressing — `INFO`, `device_matchers()`, and
   `uuid_services()`/`uuid_rx()`/`uuid_tx()`. See `ag_bms.py` (from `ej_bms.py`)
   and `eleksol_bms.py` (from `jbd_bms.py`).
 - **Protocol variant** (same transport, different data map or a narrow

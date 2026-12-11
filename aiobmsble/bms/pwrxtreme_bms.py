@@ -44,15 +44,15 @@ class BMS(TopbandBMS):
 
     @staticmethod
     @override
-    def matcher_dict_list() -> list[MatcherPattern]:
+    def device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
-        return [
+        return (
             {
                 "service_uuid": BMS.uuid_services()[0],
                 "connectable": True,
                 "manufacturer_id": 76,
-            }
-        ]
+            },
+        )
 
     @staticmethod
     @override

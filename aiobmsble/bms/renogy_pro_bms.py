@@ -45,16 +45,16 @@ class BMS(RenogyBMS):
 
     @staticmethod
     @override
-    def matcher_dict_list() -> list[MatcherPattern]:
+    def device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
-        return [
+        return tuple(
             {
                 "local_name": pattern,
                 "manufacturer_id": 0xE14C,
                 "connectable": True,
             }
             for pattern in ("RNGRBP*", "RNGC*", "RNGPRO*")
-        ]
+        )
 
     @override
     async def _init_connection(

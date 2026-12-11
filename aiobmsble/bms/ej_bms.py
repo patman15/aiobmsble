@@ -79,39 +79,36 @@ class BMS(BaseBMS):
 
     @staticmethod
     @override
-    def matcher_dict_list() -> list[MatcherPattern]:
+    def device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return (
-            [  # Lithtech Energy (2x), Volthium
+            *(  # Lithtech Energy (2x), Volthium
                 MatcherPattern(local_name=pattern, connectable=True)
                 for pattern in ("L-12V???AH-*", "LT-12V-*", "V-12V???Ah-*")
-            ]
-            + [  # Fliteboard, Electronix battery
-                {
-                    "local_name": "libatt*",
-                    "manufacturer_id": 21320,
-                    "connectable": True,
-                },
-                {"local_name": "SV12V*", "manufacturer_id": 33384, "connectable": True},
-            ]
-            + [  # LiTime
+            ),
+            # Fliteboard, Electronix battery
+            {
+                "local_name": "libatt*",
+                "manufacturer_id": 21320,
+                "connectable": True,
+            },
+            {"local_name": "SV12V*", "manufacturer_id": 33384, "connectable": True},
+            *(  # LiTime
                 MatcherPattern(  # LiTime based on serial #
                     local_name="LT-12???BG-A0[0-6]*",
                     manufacturer_id=m_id,
                     connectable=True,
                 )
                 for m_id in (33384, 22618)
-            ]
-            + [  # LiTime based on serial #
-                {
-                    "local_name": "LT-24???B-A00[0-2]*",
-                    "manufacturer_id": 22618,
-                    "connectable": True,
-                }
-            ]
-            + [  # Chins/MOBILEKTRO Battery "G-{voltage}V{capacity}Ah-{serial}"
-                MatcherPattern(local_name="G-[0-5][2-8]V[0-9]*A[Hh]-[0-9]*", connectable=True),
-            ]
+            ),
+            # LiTime based on serial #
+            {
+                "local_name": "LT-24???B-A00[0-2]*",
+                "manufacturer_id": 22618,
+                "connectable": True,
+            },
+            # Chins/MOBILEKTRO Battery "G-{voltage}V{capacity}Ah-{serial}"
+            MatcherPattern(local_name="G-[0-5][2-8]V[0-9]*A[Hh]-[0-9]*", connectable=True),
         )
 
     @staticmethod

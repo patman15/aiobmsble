@@ -131,9 +131,9 @@ class MinTestBMS(BaseBMS):
 
     @staticmethod
     @override
-    def matcher_dict_list() -> list[MatcherPattern]:
+    def device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the advertisement patterns used to identify the BMS."""
-        return [{"local_name": "Test", "connectable": True}]
+        return ({"local_name": "Test", "connectable": True},)
 
     @staticmethod
     @override
@@ -311,11 +311,13 @@ class BMSBasicTests:
         assert len(self.bms_class.bms_descr().strip())
         assert self.bms_class.bms_type().endswith("_bms")
 
-    async def test_matcher_dict(self) -> None:
-        """Test that the BMS returns BT matcher."""
+    async def test_device_matchers(self) -> None:
+        """Test that the BMS returns immutable BT matchers."""
 
-        assert len(self.bms_class.matcher_dict_list())
-        for matcher in self.bms_class.matcher_dict_list():
+        matchers = self.bms_class.device_matchers()
+        assert isinstance(matchers, tuple)
+        assert len(matchers)
+        for matcher in matchers:
             if manufacturer_id := matcher.get("manufacturer_id"):
                 assert manufacturer_id == manufacturer_id & 0xFFFF, f"incorrect {manufacturer_id=}"
 
