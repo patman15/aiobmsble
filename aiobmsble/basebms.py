@@ -162,7 +162,7 @@ class BaseBMS(ABC):
         assert {"manufacturer", "model"}.issubset(self.INFO), "BMS class must define `INFO`"
         self._ble_device: Final[BLEDevice] = ble_device
         self._cfg: Final[BMSConfig] = config or BMSConfig()
-        self.name: Final[str] = (self._ble_device.name or "unknown").rstrip()
+        self.name: Final[str] = str(self._ble_device.name).rstrip()
         """BLE device name of this instance, see `bms_descr()` for manufacturer and model."""
         self._inv_wr_mode: bool | None = None  # invert write mode (WNR <-> W)
         self._log: Final[BaseBMS._PrefixAdapter] = BaseBMS._PrefixAdapter(
