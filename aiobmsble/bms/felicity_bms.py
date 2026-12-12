@@ -7,7 +7,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 from collections.abc import Callable
 from json import JSONDecodeError, loads
 import logging
-from typing import Any, ClassVar, Final, Literal, override
+from typing import Any, ClassVar, Final, Literal, cast, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
@@ -99,7 +99,7 @@ class BMS(BaseBMS):
             self._frame.clear()
 
         try:
-            if not self._frame or self._frame[:1] == BMS._HEAD:
+            if not self._frame or self._frame[0] == BMS._HEAD[0]:
                 self._frame.extend(data)
         except BufferError:
             self._log.debug("frame buffer overflow")
@@ -116,10 +116,12 @@ class BMS(BaseBMS):
             self._msg = loads(bytes(self._frame))
         except (JSONDecodeError, UnicodeDecodeError):
             self._log.debug("JSON decode error: %s", self._frame)
+            self._frame.clear()
             return
 
         if (ver := self._msg.get("CommVer", 0)) != 1:
             self._log.debug("unknown protocol version (%s)", ver)
+            self._frame.clear()
             return
 
         self._msg_event.set()
@@ -147,11 +149,16 @@ class BMS(BaseBMS):
 
     @staticmethod
     def _conv_temp(data: dict[str, object]) -> list[TempSensor]:
-        temp_list = data.get("BtemList")
-        if not isinstance(temp_list, list) or not temp_list:
+        temp_list: object | None = data.get("BtemList")
+        if not temp_list or not isinstance(temp_list, list) or not isinstance(temp_list[0], list):
             raise BMSDataError("invalid temperature data")
+        raw_temps: list[object] = cast(list[object], temp_list[0])
+        if any(isinstance(value, bool) or not isinstance(value, (int, str)) for value in raw_temps):
+            raise BMSDataError("invalid temperature value")
         return [
-            TempSensor(temp / 10) for value in temp_list[0] if (temp := BMS._int(value)) != 0x7FFF
+            TempSensor(temperature / 10)
+            for value in raw_temps
+            if (temperature := BMS._int(str(value))) != 0x7FFF
         ]
 
     @override

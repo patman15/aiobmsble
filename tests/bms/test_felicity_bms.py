@@ -247,8 +247,24 @@ async def test_stale_data_clearance(
             b'"BtemList":[[340,340,340,340,32767,32767,32767,32767]]',
             b'"BtemList":{"0":340}',
         ),
+        (
+            b'"BtemList":[[340,340,340,340,32767,32767,32767,32767]]',
+            b'"BtemList":[{"0":340}]',
+        ),
+        (
+            b'"BtemList":[[340,340,340,340,32767,32767,32767,32767]]',
+            b'"BtemList":[[null]]',
+        ),
     ],
-    ids=["empty list", "dict", "infinite", "out of range", "temp dict"],
+    ids=[
+        "empty list",
+        "dict",
+        "infinite",
+        "out of range",
+        "temp dict",
+        "temp list dict",
+        "temp value null",
+    ],
 )
 async def test_malformed_json_raises_value_error(
     monkeypatch: pytest.MonkeyPatch,

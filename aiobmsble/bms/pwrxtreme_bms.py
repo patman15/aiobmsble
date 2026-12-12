@@ -6,7 +6,6 @@ License: Apache-2.0, http://www.apache.org/licenses/
 
 import asyncio
 from contextlib import suppress
-from dataclasses import replace
 import logging
 from typing import ClassVar, Literal, override
 
@@ -23,9 +22,9 @@ class BMS(TopbandBMS):
     """PowerXtreme BMS implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "PowerXtreme", "model": "smart BMS"}
-    _FIELDS: tuple[BMSDp[BMSValue], ...] = tuple(
-        replace(f, fct=lambda x: x / 10) if f.key == "current" else f
-        for f in TopbandBMS._FIELDS  # noqa: SLF001 - patch parent field map
+    FIELDS: ClassVar[tuple[BMSDp[BMSValue], ...]] = tuple(
+        BMSDp(f.key, f.pos, f.size, f.signed, lambda x: x / 10, f.idx) if f.key == "current" else f
+        for f in TopbandBMS.FIELDS
     )
 
     _ALIVE_INTERVAL = 3.0  # seconds
@@ -132,7 +131,7 @@ class BMS(TopbandBMS):
 
         await asyncio.wait_for(self._wait_event(), timeout=BMS._TIMEOUT)
 
-        return self._decode_data(BMS._FIELDS, self._msg, byteorder="little") | {
+        return self._decode_data(BMS.FIELDS, self._msg, byteorder="little") | {
             "cell_voltages": BMS._decode_cells(
                 self._msg, cells=BMS._MAX_CELLS, start=22, byteorder="little"
             )

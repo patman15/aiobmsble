@@ -209,7 +209,7 @@ class BMS(BaseBMS):
         if len(self._frame) < BMS._MIN_LEN or len(self._frame) < BMS._MIN_LEN + self._frame[2]:
             return
 
-        if self._frame[:1] != BMS._HEAD:
+        if self._frame[0] != BMS._HEAD[0]:
             self._log.debug("incorrect SOF")
             self._frame.clear()
             return

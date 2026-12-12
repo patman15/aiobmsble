@@ -37,12 +37,12 @@ classifiers = [
   "Typing :: Typed"
 ]
 dependencies = [
+  "aiooui>=0.1.11,<1",
   "bleak>=3.0.2,<4",
-  "bleak-retry-connector>=4.6.3",
+  "bleak-retry-connector>=4.6.3,<5",
 ]
 
 [project.optional-dependencies]
-cli = ["aiooui"]
 dev = [
     "pytest", "pytest-asyncio", "pytest-cov", "pytest-xdist", "hypothesis", 
     "mypy", "ruff>=0.17,<0.18.0", "pylint-per-file-ignores", "aiooui", 
@@ -69,6 +69,7 @@ aiobmsble = "aiobmsble.__main__:main"
 include = ["aiobmsble", "examples", "scripts", "tests"]
 exclude = ["**/__pycache__"]
 typeCheckingMode = "standard"   # "basic", "standard", or "strict"
+strict = ["aiobmsble"]          # strict only for the package
 venvPath = "."
 venv = ".venv"                  # lets pyright find installed dependencies
 reportMissingImports = "error"

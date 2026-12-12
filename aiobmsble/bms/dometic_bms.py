@@ -184,7 +184,7 @@ class BMS(BaseBMS):
         """Handle the RX characteristics notify event (new data arrives)."""
         self._log.debug("RX BLE data (UUID=%s): %s", sender.uuid[BMS._UUID_SLC], data)
 
-        if data == b"+++":
+        if bytes(data) == b"+++":
             self._log.debug("received disconnect from BMS")
             self._disconnect_event.set()
             return

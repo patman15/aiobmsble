@@ -5,7 +5,6 @@ License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 import asyncio
-from dataclasses import replace
 import logging
 from typing import ClassVar, Final, override
 
@@ -37,8 +36,8 @@ class BMS(BaseBMS):
         # ("cycles", 0xA1, 8, 2, False,
     )
     _FIELDS_V2: Final[tuple[BMSDp[BMSValue], ...]] = tuple(
-        replace(field, fct=lambda x: x / 10) if field.key == "current" else field
-        for field in _FIELDS_V1
+        BMSDp(f.key, f.pos, f.size, f.signed, lambda x: x / 10, f.idx) if f.key == "current" else f
+        for f in _FIELDS_V1
     )
     _INIT_CMDS: Final[tuple[bytes, ...]] = (
         b"\xff\x08\x02\x00\x0b\x01\x00\x64\x01\xff\xff\xff\xff\xff\xff\xff\x00\x2d",

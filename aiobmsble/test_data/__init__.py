@@ -26,11 +26,7 @@ def _parse_adv_from_json(
     assert isinstance(entry, dict)
     assert {"advertisement", text_key, "_comments"}.issubset(entry.keys())
     adv: AdvertisementData = adv_dict_to_advdata(entry["advertisement"])
-    mac_addr: str = (
-        adv.platform_data[0]
-        if isinstance(adv.platform_data, tuple) and isinstance(adv.platform_data[0], str)
-        else ""
-    )
+    mac_addr: str = adv.platform_data[0] if isinstance(adv.platform_data[0], str) else ""
     bms_type: str = entry[text_key]
     comments: tuple[str, ...] = tuple(entry["_comments"])
 
@@ -66,7 +62,7 @@ def bms_advertisements(bms_filter: str | None = None) -> tuple[BMSAdvSample, ...
             if not resource.name.endswith("_bms.json"):
                 continue
             with resource.open("r", encoding="UTF-8") as f:
-                raw_data: Any = json.load(f)
+                raw_data: list[dict[str, Any]] = json.load(f)
                 assert isinstance(raw_data, list)
 
                 for entry in raw_data:
@@ -90,7 +86,7 @@ def ignore_advertisements() -> tuple[BMSAdvSample, ...]:
 
     def generate_entries() -> Generator[BMSAdvSample, Any, None]:
         with resources.files(__package__).joinpath("ignore.json").open("r", encoding="UTF-8") as f:
-            raw_data: Any = json.load(f)
+            raw_data: list[dict[str, Any]] = json.load(f)
             assert isinstance(raw_data, list)
 
             for entry in raw_data:

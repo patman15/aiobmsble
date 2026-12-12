@@ -46,7 +46,7 @@ from aiobmsble import (
 )
 from aiobmsble._boundedbytearr import BoundedByteArray
 from aiobmsble._discovery import advertisement_matches
-from aiobmsble._sample_calc import _HRS_TO_SECS, derive_missing_fields
+from aiobmsble._sample_calc import HRS_TO_SECS, derive_missing_fields
 from aiobmsble.exceptions import (
     BMSConfigError,
     BMSConnectionError,
@@ -110,7 +110,7 @@ class BaseBMS(ABC):
     _TIMEOUT: Final[float] = BLEAK_TIMEOUT / 4  # default timeout for BMS operations
     # hard timeout for the whole connection setup (connect + GATT + notify), safety net if BlueZ hangs
     _CONNECT_TIMEOUT: Final[float] = MAX_CONNECT_ATTEMPTS * BLEAK_TIMEOUT + 1
-    _HRS_TO_SECS: Final[int] = _HRS_TO_SECS
+    _HRS_TO_SECS: Final[int] = HRS_TO_SECS
     _MAX_CELL_VOLT: Final[float] = 5.906  # max cell potential
     _MAX_MSG_LEN: Final[int] = 0xFF  # maximum allowed frame length
     _MAX_RETRY: Final[int] = 3  # max number of retries for data requests
@@ -900,9 +900,12 @@ class BaseBMS(ABC):
         """
         result: BMSSample = {}
         for field in fields:
-            if isinstance(data, dict) and field.idx not in data:
-                continue
-            msg: bytes = data[field.idx] if isinstance(data, dict) else data
+            if isinstance(data, dict):
+                if field.idx not in data:
+                    continue
+                msg: bytes = data[field.idx]
+            else:
+                msg = data
 
             pos: int = start + field.pos
             end: int = pos + field.size

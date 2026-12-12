@@ -43,23 +43,36 @@ class BMS(BaseBMS):
         fct: Callable[[int], Any] = lambda x: x  # conversion function (default do nothing)
         idx: int = -1  # array index containing the message to be parsed
 
+    @staticmethod
+    def _rnd3(data: float) -> float:
+        return round(data, 3)
+
+    @staticmethod
+    def _filter_problem(value: int) -> int:
+        return value if value in BMS._PRB_CODES else 0
+
+    @staticmethod
+    def _is_balancing(value: int) -> bool:
+        return value == BMS._BALANCE
+
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Neey", "model": "Balancer"}
     _BT_MODULE_MSG: Final = b"\x41\x54\x0d\x0a"  # AT\r\n from BLE module
     _HEAD_RSP: Final = b"\x55\xaa\x11\x01"  # start, dev addr, read cmd
     _HEAD_CMD: Final = b"\xaa\x55\x11\x01"  # cmd header (endianness!)
     _TAIL: Final[int] = 0xFF  # end of message
     _TYPE_POS: Final[int] = 4  # frame type is right after the header
+    _BALANCE: Final[int] = 0x5
     _MIN_FRAME: Final[int] = 10  # header length
     _FIELDS: Final[tuple[Dp, ...]] = (
-        Dp("voltage", 201, "<f", lambda x: round(x, 3)),
-        Dp("delta_cell_voltage", 209, "<f", lambda x: round(x, 3)),
-        Dp("problem_code", 216, "B", lambda x: x if x in BMS._PRB_CODES else 0),
-        Dp("balancer", 216, "B", lambda x: x == 0x5),
-        Dp("balance_current", 218, "<f", lambda x: round(x, 3)),
-        Dp("current", 222, "<f", lambda x: round(x, 3)),
+        Dp("voltage", 201, "<f", _rnd3),
+        Dp("delta_cell_voltage", 209, "<f", _rnd3),
+        Dp("problem_code", 216, "B", _filter_problem),
+        Dp("balancer", 216, "B", _is_balancing),
+        Dp("balance_current", 218, "<f", _rnd3),
+        Dp("current", 222, "<f", _rnd3),
         Dp("design_capacity", 242, "<f", int),
-        Dp("cycle_charge", 246, "<f", lambda x: round(x, 3)),
-        Dp("battery_level", 250, "<f", lambda x: round(x, 3)),
+        Dp("cycle_charge", 246, "<f", _rnd3),
+        Dp("battery_level", 250, "<f", _rnd3),
     )
     _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = (
         BMSPrbDef(0xFF, PT.OTHER, SV.FAULT, value=0x01, text="Wrong cell count"),
@@ -68,16 +81,24 @@ class BMS(BaseBMS):
         BMSPrbDef(0xFF, PT.SYSTEM_OT, SV.PROTECT, value=0x08),
         BMSPrbDef(0xFF, PT.COMM_FAILURE, SV.FAULT, value=0x09, text="Host fails"),
         BMSPrbDef(
-            0xFF, PT.OTHER, SV.INFO, value=0x0A, text="Low battery voltage - balancing stopped"
+            0xFF,
+            PT.OTHER,
+            SV.INFO,
+            value=0x0A,
+            text="Low battery voltage - balancing stopped",
         ),
         BMSPrbDef(
-            0xFF, PT.OTHER, SV.INFO, value=0x0B, text="Temperature too high - balancing stopped"
+            0xFF,
+            PT.OTHER,
+            SV.INFO,
+            value=0x0B,
+            text="Temperature too high - balancing stopped",
         ),
     )
     _PRB_CODES: Final[frozenset[int]] = frozenset(d.value for d in _PROBLEMS if d.value is not None)
     _FIELDS_v1: Final[tuple[Dp, ...]] = (
         *_FIELDS[:4],
-        Dp("balance_current", 217, "<f", lambda x: round(x, 3)),
+        Dp("balance_current", 217, "<f", _rnd3),
     )
 
     @override
