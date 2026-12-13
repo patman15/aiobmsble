@@ -368,7 +368,7 @@ class BMSConfig:
     keep_alive: bool = True
     """Keep the connection open between calls (faster, more stable)."""
     secret: str = ""
-    """Application level secret/PIN, only used if the BMS class sets `ACCEPT_SECRET`."""
+    """Application level secret/PIN, only accepted if the BMS class sets `ACCEPT_SECRET`."""
 
     def __repr__(self) -> str:
         """Represent the config without exposing the secret value."""

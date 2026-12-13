@@ -1994,11 +1994,26 @@ async def test_secret_max_length_accepted(patch_bleak_client: Callable[..., None
     await bms.disconnect()
 
 
-async def test_secret_ignored_without_accept(patch_bleak_client: Callable[..., None]) -> None:
-    """Check that a secret is not validated for plugins that do not accept one."""
+async def test_secret_rejected_without_accept(patch_bleak_client: Callable[..., None]) -> None:
+    """Check that a secret for a plugin without `ACCEPT_SECRET` raises a non-retryable error."""
 
     patch_bleak_client(MockBleakClient)
-    bms = MinTestBMS(generate_ble_device(), BMSConfig(secret="non\u00e9" * 100))
+    bms = MinTestBMS(generate_ble_device(), BMSConfig(secret="1234"))
 
-    bms._check_secret()  # must not raise
+    with pytest.raises(BMSConfigError, match="does not accept a secret") as exc_info:
+        await bms.update()
+
+    assert exc_info.value.retryable is False
+    assert not bms._client.is_connected
+    await bms.disconnect()
+
+
+async def test_no_secret_without_accept(patch_bleak_client: Callable[..., None]) -> None:
+    """Check that an update without a secret succeeds for plugins without `ACCEPT_SECRET`."""
+
+    patch_bleak_client(MockBleakClient)
+    bms = MinTestBMS(generate_ble_device(), BMSConfig())
+
+    result: BMSSample = await bms.update()  # must not raise
+    assert result == {"problem_code": 21, "problem": True}
     await bms.disconnect()

@@ -310,7 +310,7 @@ async def test_invalid_init(
     monkeypatch.setattr(MockDarenBleakClient, "ACK_MSG", wrong_init)
     patch_bleak_client(MockDarenBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(secret="000000"))
+    bms = BMS(generate_ble_device())
 
     with pytest.raises(TimeoutError):
         _result: BMSSample = await bms.update()

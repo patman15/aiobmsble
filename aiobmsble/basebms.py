@@ -587,11 +587,20 @@ class BaseBMS(ABC):
         Plugins with stricter secret formats extend this method and call `super()` first.
 
         Raises:
-            BMSConfigError: the secret cannot be encoded for the device protocol
+            BMSConfigError: a secret is set but the device does not accept one, or the
+                secret cannot be encoded for the device protocol
 
         """
-        if not self.ACCEPT_SECRET or not self._cfg.secret:
+        if not self._cfg.secret:
             return
+
+        if not self.ACCEPT_SECRET:
+            self._log.error("%s does not accept a secret.", self.__class__.__name__)
+            raise BMSConfigError(
+                f"{self.__class__.__name__} does not accept a secret.",
+                bms_type=self.bms_type(),
+                address=self._ble_device.address,
+            )
 
         try:
             encoded: bytes = self._cfg.secret.encode("ascii")
