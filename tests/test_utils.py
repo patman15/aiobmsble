@@ -17,7 +17,7 @@ from aiobmsble.utils import (
     _load_bms_plugins,
     adv_dict_to_advdata,
     available_bms,
-    get_bms,
+    get_bms_cls,
     identify,
     problem_levels,
 )
@@ -72,11 +72,11 @@ def test_adv_dict_to_advdata_invalid(adv_dict: dict[str, Any], msg: str) -> None
         adv_dict_to_advdata(adv_dict)
 
 
-async def test_get_bms(plugin: ModuleType) -> None:
+async def test_get_bms_cls(plugin: ModuleType) -> None:
     """Test that a BMS class is correctly returned from its name."""
     # strip _bms to get only type
     bms_type: str = getattr(plugin, "__name__", "").rsplit(".", 1)[-1]
-    bms_class: type[BaseBMS] | None = await get_bms(bms_type)
+    bms_class: type[BaseBMS] | None = await get_bms_cls(bms_type)
     assert bms_class == plugin.BMS
 
 
@@ -88,9 +88,9 @@ def test_available_bms_returns_classes() -> None:
 
 
 @pytest.mark.parametrize("bms_type", ["unavailable_bms", "ignore_me"])
-async def test_get_bms_none(bms_type: str) -> None:
+async def test_get_bms_cls_none(bms_type: str) -> None:
     """Test that a BMS class is None when name is not correct."""
-    bms_class: type[BaseBMS] | None = await get_bms(bms_type)
+    bms_class: type[BaseBMS] | None = await get_bms_cls(bms_type)
     assert bms_class is None
 
 
@@ -99,11 +99,11 @@ async def test_get_bms_none(bms_type: str) -> None:
     [object(), object, None],
     ids=["not-a-type", "not-subclass", "missing"],
 )
-async def test_get_bms_invalid_bms_class(
+async def test_get_bms_cls_invalid_bms_class(
     monkeypatch: pytest.MonkeyPatch,
     invalid_bms_class: object,
 ) -> None:
-    """Test that get_bms returns None if module.BMS is missing or not a BaseBMS subclass."""
+    """Test that get_bms_cls returns None if module.BMS is missing or not a BaseBMS subclass."""
     test_module = ModuleType("aiobmsble.bms.invalid_bms")
     if invalid_bms_class is not None:
         monkeypatch.setattr(test_module, "BMS", invalid_bms_class, raising=False)
@@ -114,7 +114,7 @@ async def test_get_bms_invalid_bms_class(
 
     monkeypatch.setattr("aiobmsble.utils.importlib.import_module", import_module)
 
-    assert await get_bms("invalid_bms") is None
+    assert await get_bms_cls("invalid_bms") is None
 
 
 @pytest.mark.parametrize(

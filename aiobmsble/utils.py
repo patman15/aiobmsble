@@ -23,7 +23,7 @@ from aiobmsble.exceptions import BMSConfigError
 __all__: list[str] = [
     "adv_dict_to_advdata",
     "available_bms",
-    "get_bms",
+    "get_bms_cls",
     "identify",
     "problem_levels",
 ]
@@ -98,8 +98,8 @@ def _load_bms_plugins() -> frozenset[ModuleType]:
     dynamically imports each discovered module, and returns a frozenset containing
     the imported module objects required to end with "_bms" and be subclass of BaseBMS.
 
-    Blocking (imports plugin modules); from async code use `identify()`/`get_bms()` or run
-    it in an executor.
+    Blocking (imports plugin modules); from async code use `identify()`/`get_bms_cls()` or
+    run it in an executor.
 
     Returns:
         A frozenset of imported BMS plugin modules.
@@ -126,7 +126,7 @@ def _load_bms_plugins() -> frozenset[ModuleType]:
     return frozenset(modules)
 
 
-async def get_bms(bms_type: str) -> type[BaseBMS] | None:
+async def get_bms_cls(bms_type: str) -> type[BaseBMS] | None:
     """Return the BMS class identified by its BMS type.
 
     Args:
@@ -156,8 +156,8 @@ async def get_bms(bms_type: str) -> type[BaseBMS] | None:
 def available_bms() -> frozenset[type[BaseBMS]]:
     """Return all available BMS classes.
 
-    Blocking (imports plugin modules); from async code use `identify()`/`get_bms()` or run
-    it in an executor.
+    Blocking (imports plugin modules); from async code use `identify()`/`get_bms_cls()` or
+    run it in an executor.
     """
     return frozenset(bms_module.BMS for bms_module in _load_bms_plugins())
 
