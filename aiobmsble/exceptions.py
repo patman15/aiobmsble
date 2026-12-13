@@ -17,7 +17,9 @@ are translated and remain available as `__cause__`. Exceptions to this rule are
 | `BMSCommandRejectedError` | BMS refused a command | no |
 
 Most exceptions also derive from the matching built-in exception (e.g. `BMSTimeoutError`
-is a `TimeoutError`), so existing `except` clauses keep working. `BMSCommandRejectedError`
+is a `TimeoutError`), so existing `except` clauses keep working. `BMSUnsupportedError`
+derives from `LookupError` instead of `ConnectionError`: it is not a link problem, so
+generic `except ConnectionError` retry loops must not retry it. `BMSCommandRejectedError`
 has no built-in counterpart and derives from `BMSError` only.
 
 Retries are already done inside the library. Retry a failed call at the next poll
@@ -133,7 +135,7 @@ class BMSConfigError(BMSError, ValueError):
     _default_msg = "Invalid configuration."
 
 
-class BMSUnsupportedError(BMSError, ConnectionError):
+class BMSUnsupportedError(BMSError, LookupError):
     """Device lacks a required GATT service or characteristic.
 
     Usually the wrong BMS plugin was selected or the firmware is not supported.

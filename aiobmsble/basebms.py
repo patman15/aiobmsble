@@ -670,7 +670,7 @@ class BaseBMS(ABC):
                     await self._init_connection()
                     self._start_alive_task()
 
-            except (TimeoutError, BleakError, EOFError, ConnectionError) as exc:
+            except (TimeoutError, BleakError, EOFError, ConnectionError, BMSUnsupportedError) as exc:
                 self._log.info("failed to initialize BMS connection (%s)", type(exc).__name__)
                 await self._disconnect_impl()
                 raise
