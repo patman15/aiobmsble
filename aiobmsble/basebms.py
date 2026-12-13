@@ -832,7 +832,7 @@ class BaseBMS(ABC):
         This calls the protocol-specific implementation in `_update()` and,
         unless `raw` is `True`, decodes `problem_code` into `problems` (if the BMS class
         defines `_PROBLEMS`) and fills in any derived or missing values expected by
-        the library.
+        the library. See `BMSSample` for details.
 
         Args:
             raw: If `True`, return the raw values reported by the BMS

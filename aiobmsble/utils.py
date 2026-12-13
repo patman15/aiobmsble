@@ -188,6 +188,10 @@ def problem_levels(problems: Iterable[BMSProblem]) -> dict[PrbType, Severity]:
     A BMS can report the same problem type more than once, e.g. as warning and as
     protection. Consumers that track one level per type can use this reduction.
 
+    Note that `problems` must come from a `BMSSample["problems"]` that was actually
+    populated: if the key is absent the BMS does not decode problems, and passing
+    nothing there is not the same as passing an empty list (which means "no problems").
+
     Args:
         problems: decoded problems, e.g. `BMSSample["problems"]`
 

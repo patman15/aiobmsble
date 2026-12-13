@@ -334,7 +334,25 @@ class PackSample(BatterySample, total=False):
 
 
 class BMSSample(BatterySample, total=False):
-    """Dictionary representing a sample of battery management system (BMS) data."""
+    """Dictionary representing a sample of battery management system (BMS) data.
+
+    Fields that the BMS cannot provide (and that cannot be derived) are absent;
+    check presence with `in` or `.get()` rather than assuming a default.
+
+    The `problems` key has a special meaning, because it is only set when the BMS
+    can report problems:
+
+    - absent: the BMS does not decode problems (it defines no `_PROBLEMS` table) and
+      no sanity check failed. Consumers must not treat a missing key as "no problems".
+    - empty list: the BMS decoded its problem code and reported no problem, and no
+      sanity check failed.
+    - non-empty list: decoded `problem_code` entries and/or failed value sanity checks
+      (also for packs, with a `Pack N:` prefix in the text).
+
+    Note that `_add_missing_values()` and the sanity checks can set `problems` even
+    for BMSs that do not decode a `problem_code`, so a present key does not prove
+    that the BMS itself reported problems.
+    """
 
     # BMS-specific fields
     battery_charging: bool  # True: battery charging
