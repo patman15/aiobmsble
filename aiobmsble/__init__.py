@@ -379,7 +379,7 @@ class BMSSample(BatterySample, total=False):
     packs: list[PackSample]  # data from battery sub-systems
 
 
-@dataclass(slots=True, frozen=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class BMSConfig:
     """Configuration for the BMS (connection)."""
 

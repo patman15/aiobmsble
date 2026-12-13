@@ -162,7 +162,7 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
     patch_bleak_client(MockSeplosv2BleakClient)
 
-    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS
 
@@ -222,7 +222,7 @@ async def test_short_message(monkeypatch: pytest.MonkeyPatch, patch_bleak_client
 
     patch_bleak_client(MockSeplosv2BleakClient)
 
-    bms = BMS(generate_ble_device(), config=BMSConfig(False))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=False))
 
     result: BMSSample = {}
     with pytest.raises(ValueError, match="BMS data incomplete"):

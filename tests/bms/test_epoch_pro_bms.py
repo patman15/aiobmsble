@@ -169,7 +169,7 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
     bms = BMS(
         generate_ble_device("cc:cc:cc:cc:cc:cc", "MockBLEdevice"),
-        config=BMSConfig(keep_alive_fixture),
+        config=BMSConfig(keep_alive=keep_alive_fixture),
     )
 
     assert await bms.update() == _RESULT_DEFS

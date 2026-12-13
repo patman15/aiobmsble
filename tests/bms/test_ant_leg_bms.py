@@ -152,7 +152,7 @@ async def test_update(patch_bms_timeout, patch_bleak_client, keep_alive_fixture)
     patch_bleak_client(MockANTLEGACYBleakClient)
 
     bms = BMS(
-        generate_ble_device(BT_ADDRESS, "MockBLEdevice"), config=BMSConfig(keep_alive_fixture)
+        generate_ble_device(BT_ADDRESS, "MockBLEdevice"), config=BMSConfig(keep_alive=keep_alive_fixture)
     )
 
     assert await bms.update() == _RESULT_DEFS

@@ -140,7 +140,7 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
     patch_bleak_client(MockFelicityBleakClient)
 
-    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS
 
@@ -170,7 +170,7 @@ async def test_problem_response(monkeypatch: pytest.MonkeyPatch, patch_bleak_cli
 
     monkeypatch.setattr(MockFelicityBleakClient, "RESP", prb_resp)
 
-    bms = BMS(generate_ble_device(), config=BMSConfig(False))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=False))
 
     assert await bms.update() == _RESULT_DEFS | {
         "problem": True,

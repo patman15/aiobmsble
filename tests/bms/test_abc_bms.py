@@ -117,7 +117,7 @@ async def test_update(patch_bleak_client, patch_bms_timeout, keep_alive_fixture:
     patch_bms_timeout()  # required for optional F9 response
     patch_bleak_client(MockABCBleakClient)
 
-    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS
 

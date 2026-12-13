@@ -402,7 +402,7 @@ async def test_update(
     monkeypatch.setattr(MockTDTBleakClient, "RESP", _PROTO_DEFS[protocol_type])
     patch_bleak_client(MockTDTBleakClient)
 
-    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS[protocol_type]
 
@@ -465,7 +465,7 @@ async def test_update_0x1e_head(
     monkeypatch.setattr(MockTDTBleakClient, "RESP", resp_0x1e)
     patch_bleak_client(MockTDTBleakClient)
 
-    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS["4S4Tv0.0"]
 
@@ -726,7 +726,7 @@ async def test_problem_response(
     monkeypatch.setattr(MockTDTBleakClient, "RESP", problem_response[0])
     patch_bleak_client(MockTDTBleakClient)
 
-    bms = BMS(generate_ble_device(), config=BMSConfig(False))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=False))
 
     result: BMSSample = await bms.update()
     assert result.get("problem", False)  # we expect a problem

@@ -124,7 +124,7 @@ async def test_update(
     monkeypatch.setattr(MockRollsVBBleakClient, "RESP", _RESP)
     patch_bleak_client(MockRollsVBBleakClient)
 
-    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT
 

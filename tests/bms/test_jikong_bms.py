@@ -665,7 +665,7 @@ async def test_update(
 
     patch_bleak_client(MockJikongBleakClient)
 
-    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS[protocol_type]
 
@@ -1193,7 +1193,7 @@ async def test_problem_response(
 
     patch_bleak_client(MockJikongBleakClient)
 
-    bms = BMS(generate_ble_device(), config=BMSConfig(False))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=False))
 
     assert await bms.update() == _RESULT_DEFS[protocol_type] | {
         "problem": True,
@@ -1227,7 +1227,7 @@ async def test_32_bit_problem_response(
     monkeypatch.setattr(MockJikongBleakClient, "_FRAME", protocol_def)
     patch_bleak_client(MockJikongBleakClient)
 
-    bms = BMS(generate_ble_device(), config=BMSConfig(False))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=False))
 
     assert await bms.update() == _RESULT_DEFS["JK02_32S"] | {
         "problem": True,

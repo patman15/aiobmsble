@@ -156,7 +156,7 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
     bms = BMS(
         generate_ble_device(),
-        config=BMSConfig(keep_alive_fixture, secret=Mock123SmartBleakClient.SECRET),
+        config=BMSConfig(keep_alive=keep_alive_fixture, secret=Mock123SmartBleakClient.SECRET),
     )
 
     assert await bms.update() == _RESULT_DEFS
