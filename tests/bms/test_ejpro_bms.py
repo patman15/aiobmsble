@@ -62,7 +62,7 @@ def test_gatt_uuids() -> None:
 async def test_update(patch_bleak_client) -> None:
     """Test EJ PRO data updates over its custom GATT characteristics."""
     patch_bleak_client(MockEJProBleakClient)
-    bms = BMS(generate_ble_device(), BMSConfig())
+    bms = BMS(generate_ble_device(), config=BMSConfig())
 
     assert await bms.update() == _RESULT_DEFS
 

@@ -77,7 +77,7 @@ async def test_update(
     monkeypatch.setattr(MockSuperBBleakClient, "_RESP", _PROTO_DEFS)
     patch_bleak_client(MockSuperBBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS
 
@@ -114,7 +114,7 @@ async def test_tx_notimplemented(patch_bleak_client) -> None:
 
     patch_bleak_client(MockSuperBBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(False))
+    bms = BMS(generate_ble_device(), config=BMSConfig(False))
 
     with pytest.raises(NotImplementedError):
         _ret = bms.uuid_tx()

@@ -66,11 +66,12 @@ class BMS(BaseBMS):
     def __init__(
         self,
         ble_device: BLEDevice,
+        *,
         config: BMSConfig | None = None,
         logger: logging.Logger | None = None,
     ) -> None:
         """Initialize BMS."""
-        super().__init__(ble_device, config, logger)
+        super().__init__(ble_device, config=config, logger=logger)
         self._data_final: dict[int, dict[int, bytes]] = {}
         self._exp_reply: bytes = b""
         self._disconnect_event: asyncio.Event = asyncio.Event()

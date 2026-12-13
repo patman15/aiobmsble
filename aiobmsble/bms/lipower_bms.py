@@ -48,11 +48,12 @@ class BMS(BaseBMS):
     def __init__(
         self,
         ble_device: BLEDevice,
+        *,
         config: BMSConfig | None = None,
         logger: logging.Logger | None = None,
     ) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config, logger)
+        super().__init__(ble_device, config=config, logger=logger)
         self._heads: tuple[bytes, ...] = BMS._DEV_IDS
         self._msg: bytes = b""
 

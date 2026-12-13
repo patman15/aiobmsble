@@ -206,7 +206,7 @@ async def test_update_already_streaming(patch_bleak_client) -> None:
     mock_client.set_test_packet(RECORDED_PACKETS["data_charging"])
     patch_bleak_client(lambda *args, **kwargs: mock_client)
 
-    bms = BMS(device, BMSConfig(keep_alive=True))
+    bms = BMS(device, config=BMSConfig(keep_alive=True))
 
     # First update to initialize
     await bms.update()

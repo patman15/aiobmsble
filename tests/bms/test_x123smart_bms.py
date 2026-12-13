@@ -156,7 +156,7 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
     bms = BMS(
         generate_ble_device(),
-        BMSConfig(keep_alive_fixture, secret=Mock123SmartBleakClient.SECRET),
+        config=BMSConfig(keep_alive_fixture, secret=Mock123SmartBleakClient.SECRET),
     )
 
     assert await bms.update() == _RESULT_DEFS
@@ -175,7 +175,7 @@ async def test_update_secret(
     monkeypatch.setattr(Mock123SmartBleakClient, "REQUIRE_PASS", True)
     patch_bleak_client(Mock123SmartBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(secret=secret))
+    bms = BMS(generate_ble_device(), config=BMSConfig(secret=secret))
     if secret == Mock123SmartBleakClient.SECRET:
         assert await bms.update() == _RESULT_DEFS
     else:
@@ -188,7 +188,7 @@ async def test_update_secret(
 async def test_limits(patch_bleak_client) -> None:
     """Test that the BMS returns the protection thresholds from the S2@ reply."""
     patch_bleak_client(Mock123SmartBleakClient)
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive=False))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=False))
     assert await bms.limits() == {
         Limit.CELL_UVP: Threshold(trip=2.9),
         Limit.CELL_OVP: Threshold(trip=3.7),
@@ -310,7 +310,7 @@ async def test_invalid_response(
     patch_bms_timeout("x123smart_bms")
     patch_bleak_client(Mock123SmartBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(secret=Mock123SmartBleakClient.SECRET))
+    bms = BMS(generate_ble_device(), config=BMSConfig(secret=Mock123SmartBleakClient.SECRET))
 
     result: BMSSample = {}
     with pytest.raises(expected_exc):
@@ -331,7 +331,7 @@ async def test_no_cmd_response(
     monkeypatch.setattr(Mock123SmartBleakClient, "DISABLE_E_RESP", True)
     patch_bleak_client(Mock123SmartBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(secret=Mock123SmartBleakClient.SECRET))
+    bms = BMS(generate_ble_device(), config=BMSConfig(secret=Mock123SmartBleakClient.SECRET))
 
     result: BMSSample = {}
     with pytest.raises(TimeoutError):
@@ -370,7 +370,7 @@ async def test_number_range(
     monkeypatch.setattr(Mock123SmartBleakClient, "FRAME", wrong_response)
     patch_bleak_client(Mock123SmartBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(secret=Mock123SmartBleakClient.SECRET))
+    bms = BMS(generate_ble_device(), config=BMSConfig(secret=Mock123SmartBleakClient.SECRET))
 
     assert await bms.update() == _RESULT_DEFS | result
 
@@ -389,7 +389,7 @@ async def test_msg_too_short(
     monkeypatch.setattr(  # index 5 is longer than the "E" message, so it will be skipped
         BMS, "_FIELDS", (*BMS._FIELDS, BMSDp("heater", 5, 1, False, idx=ord("E") << 8))
     )
-    bms = BMS(generate_ble_device(), BMSConfig(secret=Mock123SmartBleakClient.SECRET))
+    bms = BMS(generate_ble_device(), config=BMSConfig(secret=Mock123SmartBleakClient.SECRET))
 
     assert "heater" not in await bms.update()
 

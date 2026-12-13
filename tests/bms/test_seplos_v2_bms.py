@@ -162,7 +162,7 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
     patch_bleak_client(MockSeplosv2BleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS
 
@@ -186,7 +186,7 @@ async def test_device_info(patch_bleak_client) -> None:
 async def test_limits(patch_bleak_client) -> None:
     """Test that the BMS returns the protection thresholds from the 0x47 frame."""
     patch_bleak_client(MockSeplosv2BleakClient)
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive=False))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=False))
     assert await bms.limits() == {
         Limit.CELL_OVP: Threshold(trip=3.65, release=3.4),
         Limit.CELL_UVP: Threshold(trip=2.7, release=3.1),
@@ -222,7 +222,7 @@ async def test_short_message(monkeypatch: pytest.MonkeyPatch, patch_bleak_client
 
     patch_bleak_client(MockSeplosv2BleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(False))
+    bms = BMS(generate_ble_device(), config=BMSConfig(False))
 
     result: BMSSample = {}
     with pytest.raises(ValueError, match="BMS data incomplete"):

@@ -64,11 +64,12 @@ class BMS(BaseBMS):
     def __init__(
         self,
         ble_device: BLEDevice,
+        *,
         config: BMSConfig | None = None,
         logger: logging.Logger | None = None,
     ) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config, logger)
+        super().__init__(ble_device, config=config, logger=logger)
         assert self._ble_device.name is not None  # required for unlock
         self._msg: dict[int, bytes] = {}
 

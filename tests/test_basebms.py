@@ -203,11 +203,12 @@ class AliveTestBMS(MinTestBMS):
     def __init__(
         self,
         ble_device: BLEDevice,
+        *,
         config: BMSConfig | None = None,
         logger: logging.Logger | None = None,
     ) -> None:
         """Initialize the AliveTestBMS."""
-        super().__init__(ble_device, config, logger)
+        super().__init__(ble_device, config=config, logger=logger)
         self.alive_calls: int = 0
         self.alive_raise: bool = False
 
@@ -225,11 +226,12 @@ class OpGuardTestBMS(MinTestBMS):
     def __init__(
         self,
         ble_device: BLEDevice,
+        *,
         config: BMSConfig | None = None,
         logger: logging.Logger | None = None,
     ) -> None:
         """Initialize the OpGuardTestBMS."""
-        super().__init__(ble_device, config, logger)
+        super().__init__(ble_device, config=config, logger=logger)
         self._op_active = False
 
     @override
@@ -279,11 +281,12 @@ class WMTestBMS(MinTestBMS):
         self,
         char_tx_properties: list[str],
         ble_device: BLEDevice,
+        *,
         config: BMSConfig | None = None,
         logger: logging.Logger | None = None,
     ) -> None:
         """Initialize BMS."""
-        super().__init__(ble_device, config, logger)
+        super().__init__(ble_device, config=config, logger=logger)
         self._char_tx_properties: list[str] = char_tx_properties
 
     @override
@@ -354,7 +357,7 @@ class BMSBasicTests:
 
     async def test_empty_notification(self) -> None:
         """Verify that notification handler does not crash with empty input."""
-        bms: BaseBMS = self.bms_class(generate_ble_device(), self.config)
+        bms: BaseBMS = self.bms_class(generate_ble_device(), config=self.config)
         handler: Callable[..., Awaitable[None] | None] = bms._notification_handler
         char = BleakGATTCharacteristic(
             None, 1, "0001", ["notify"], lambda: 512, BleakGATTService(None, 0, "fff0")
@@ -446,7 +449,7 @@ class BMSBasicTests:
         patch_bms_timeout()
         patch_bleak_client(mock_client)
 
-        bms: BaseBMS = self.bms_class(generate_ble_device(), self.config)
+        bms: BaseBMS = self.bms_class(generate_ble_device(), config=self.config)
         result: BMSSample = await bms.update()
         await bms.disconnect()
 
@@ -526,7 +529,7 @@ async def test_device_info_fail(
     """Test only BMS default information is returned if characteristic 0x180a does not exit."""
     monkeypatch.setattr(BleakGATTServiceCollection, "get_service", lambda obj, char: None)
     patch_bleak_client()
-    bms: MinTestBMS = MinTestBMS(generate_ble_device(), BMSConfig(keep_alive=False))
+    bms: MinTestBMS = MinTestBMS(generate_ble_device(), config=BMSConfig(keep_alive=False))
     await bms.update()  # run update to have connection open
     assert await bms.device_info() == {
         "manufacturer": "Test Manufacturer",
@@ -851,7 +854,7 @@ async def test_op_guard_device_info_update(
 ) -> None:
     """Verify device_info, limits, and update are serialized for one BMS instance."""
     patch_bleak_client()
-    bms: OpGuardTestBMS = OpGuardTestBMS(generate_ble_device(), BMSConfig(keep_alive=True))
+    bms: OpGuardTestBMS = OpGuardTestBMS(generate_ble_device(), config=BMSConfig(keep_alive=True))
     await bms._connect()
 
     info, limits, data = await asyncio.gather(bms.device_info(), bms.limits(), bms.update(raw=True))
@@ -1116,9 +1119,7 @@ async def test_write_mode(
     patch_bleak_client(MockWriteModeBleakClient)
 
     bms = WMTestBMS(
-        ["write-no-response", "write"],
-        generate_ble_device(),
-        BMSConfig(keep_alive=False),
+        ["write-no-response", "write"], generate_ble_device(), config=BMSConfig(keep_alive=False)
     )
 
     # NOTE: output must reflect the end result after one call, as init of HA resets the whole BMS!
@@ -1222,7 +1223,7 @@ async def test_no_notify(
     """Test BMS update without waiting for notification event."""
     patch_bleak_client(MockBleakClient)
 
-    bms: MinTestBMS = MinTestBMS(generate_ble_device(), BMSConfig(keep_alive=False))
+    bms: MinTestBMS = MinTestBMS(generate_ble_device(), config=BMSConfig(keep_alive=False))
     with caplog.at_level(DEBUG):
         result: BMSSample = await bms.update()
     assert "MockBleakClient write_gatt_char afe2, data: b'mock_command'" in caplog.text
@@ -1299,7 +1300,7 @@ async def test_update_error_translation(
     patch_bleak_client(MockBleakClient)
     monkeypatch.setattr(MinTestBMS, "_update", _raise)
 
-    bms: MinTestBMS = MinTestBMS(generate_ble_device(), BMSConfig(keep_alive=keep_alive))
+    bms: MinTestBMS = MinTestBMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive))
     with pytest.raises(expected) as exc_info:
         await bms.update()
     assert str(exc_info.value)
@@ -1320,7 +1321,7 @@ async def test_context_mgr_connect_fail(
     patch_bleak_client(MockBleakClient)
     monkeypatch.setattr(MinTestBMS, "_init_connection", _raise)
 
-    bms: MinTestBMS = MinTestBMS(generate_ble_device(), BMSConfig(keep_alive=True))
+    bms: MinTestBMS = MinTestBMS(generate_ble_device(), config=BMSConfig(keep_alive=True))
     with pytest.raises(BMSConnectionError, match="no adapter") as exc_info:
         async with bms:
             pytest.fail("context body must not run")
@@ -1360,7 +1361,7 @@ async def test_context_mgr(
     """Test that context manager provides data."""
     patch_bleak_client(MockBleakClient)
 
-    async with DataTestBMS(generate_ble_device(), BMSConfig(keep_alive=True)) as bms:
+    async with DataTestBMS(generate_ble_device(), config=BMSConfig(keep_alive=True)) as bms:
         assert await bms.update() == {
             "voltage": 13,
             "current": 1.7,
@@ -1382,7 +1383,7 @@ async def test_context_mgr_fail(
     patch_bleak_client(MockBleakClient)
 
     with pytest.raises(ValueError, match=r"usage of context manager*"):
-        async with MinTestBMS(generate_ble_device(), BMSConfig(keep_alive=False)) as bms:
+        async with MinTestBMS(generate_ble_device(), config=BMSConfig(keep_alive=False)) as bms:
             await bms.update()
 
 
@@ -1923,7 +1924,7 @@ async def test_alive_loop_running(
 ) -> None:
     """Verify the periodic keep-alive loop invokes `_alive` and is cancelled on disconnect."""
     patch_bleak_client()
-    bms: AliveTestBMS = AliveTestBMS(generate_ble_device(), BMSConfig(keep_alive=True))
+    bms: AliveTestBMS = AliveTestBMS(generate_ble_device(), config=BMSConfig(keep_alive=True))
 
     await bms.update()
     assert bms.is_connected is True
@@ -1944,7 +1945,7 @@ async def test_alive_loop_exception(
 ) -> None:
     """Verify an exception in the keep-alive loop is logged via the done callback."""
     patch_bleak_client()
-    bms: AliveTestBMS = AliveTestBMS(generate_ble_device(), BMSConfig(keep_alive=True))
+    bms: AliveTestBMS = AliveTestBMS(generate_ble_device(), config=BMSConfig(keep_alive=True))
     bms.alive_raise = True
 
     with caplog.at_level(DEBUG):
@@ -1961,7 +1962,7 @@ async def test_alive_loop_exception(
 async def test_alive_task_disabled(patch_bleak_client: Callable[..., None]) -> None:
     """Verify no keep-alive task is started when `_ALIVE_INTERVAL` is None."""
     patch_bleak_client()
-    bms: MinTestBMS = MinTestBMS(generate_ble_device(), BMSConfig(keep_alive=True))
+    bms: MinTestBMS = MinTestBMS(generate_ble_device(), config=BMSConfig(keep_alive=True))
 
     await bms.update()
     assert bms._alive_task is None
@@ -1981,7 +1982,7 @@ async def test_reconnect_with_running_alive_task(
     """Verify `_start_alive_task` skips creating a new task when one is running."""
     patch_bleak_client()
 
-    bms: AliveTestBMS = AliveTestBMS(generate_ble_device(), BMSConfig(keep_alive=True))
+    bms: AliveTestBMS = AliveTestBMS(generate_ble_device(), config=BMSConfig(keep_alive=True))
     await bms.update()  # first update: keep-alive task created
     task: Final = bms._alive_task
     assert task is not None and not task.done()
@@ -2034,7 +2035,7 @@ async def test_invalid_secret_config_error(
     """Check that an unencodable secret raises a non-retryable BMSConfigError before connecting."""
 
     patch_bleak_client(MockBleakClient)
-    bms = SecretTestBMS(generate_ble_device(), BMSConfig(secret=secret))
+    bms = SecretTestBMS(generate_ble_device(), config=BMSConfig(secret=secret))
 
     with pytest.raises(BMSConfigError, match=reason) as exc_info:
         await bms.update()
@@ -2048,7 +2049,7 @@ async def test_secret_max_length_accepted(patch_bleak_client: Callable[..., None
     """Check that a 255-byte ASCII secret passes validation."""
 
     patch_bleak_client(MockBleakClient)
-    bms = SecretTestBMS(generate_ble_device(), BMSConfig(secret="x" * 255))
+    bms = SecretTestBMS(generate_ble_device(), config=BMSConfig(secret="x" * 255))
 
     bms._check_secret()  # must not raise
     await bms.disconnect()
@@ -2058,7 +2059,7 @@ async def test_secret_rejected_without_accept(patch_bleak_client: Callable[..., 
     """Check that a secret for a plugin without `ACCEPT_SECRET` raises a non-retryable error."""
 
     patch_bleak_client(MockBleakClient)
-    bms = MinTestBMS(generate_ble_device(), BMSConfig(secret="1234"))
+    bms = MinTestBMS(generate_ble_device(), config=BMSConfig(secret="1234"))
 
     with pytest.raises(BMSConfigError, match="does not accept a secret") as exc_info:
         await bms.update()
@@ -2072,7 +2073,7 @@ async def test_no_secret_without_accept(patch_bleak_client: Callable[..., None])
     """Check that an update without a secret succeeds for plugins without `ACCEPT_SECRET`."""
 
     patch_bleak_client(MockBleakClient)
-    bms = MinTestBMS(generate_ble_device(), BMSConfig())
+    bms = MinTestBMS(generate_ble_device(), config=BMSConfig())
 
     result: BMSSample = await bms.update()  # must not raise
     assert result == {"problem_code": 21, "problem": True}

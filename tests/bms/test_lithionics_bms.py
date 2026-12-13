@@ -129,7 +129,7 @@ async def test_update(
     patch_bleak_client(MockLithionicsBleakClient)
 
     device_name = "Lithionics" if protocol_type == "stream" else "Li3-022724009"
-    bms = BMS(generate_ble_device(name=device_name), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(name=device_name), config=BMSConfig(keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS[protocol_type]
 

@@ -148,6 +148,7 @@ class BaseBMS(ABC):
     def __init__(
         self,
         ble_device: BLEDevice,
+        *,
         config: BMSConfig | None = None,
         logger: logging.Logger | None = None,
     ) -> None:

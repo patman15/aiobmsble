@@ -137,7 +137,7 @@ async def test_update(
     monkeypatch.setattr(MockGobelBleakClient, "_RESP", _FRAME_MAIN_DATA)
     patch_bleak_client(MockGobelBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive_fixture))
 
     assert await bms.update() == _RESULT_MAIN_DATA
 

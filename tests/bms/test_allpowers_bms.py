@@ -134,7 +134,7 @@ async def test_update_discharging(
 ) -> None:
     """Test Allpowers BMS data update while discharging."""
     patch_bleak_client(MockAllpowersBleakClient)
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive=keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     result = await bms.update()
     assert result == _RESULT_DEFS["discharging"]

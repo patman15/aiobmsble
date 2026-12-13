@@ -197,7 +197,7 @@ async def test_update(patch_bleak_client, keep_alive_fixture) -> None:
 
     patch_bleak_client(MockPaceBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS | {"pack_count": 1}
 
@@ -321,7 +321,7 @@ async def test_pack_update(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) 
     )
     patch_bleak_client(MockPaceBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig())
+    bms = BMS(generate_ble_device(), config=BMSConfig())
 
     result: BMSSample = await bms.update()
     assert result == _RESULT_DEFS.get("packs", [])[0] | {

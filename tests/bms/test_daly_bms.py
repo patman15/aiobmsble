@@ -228,7 +228,7 @@ async def test_update(
     monkeypatch.setattr(MockDalyBleakClient, "RESP", _PROTO_DEFS[protocol_type])
     patch_bleak_client(MockDalyBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS[protocol_type]
 
@@ -249,7 +249,7 @@ async def test_update_nomos(
 
     patch_bleak_client(MockDalyBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig())
+    bms = BMS(generate_ble_device(), config=BMSConfig())
 
     assert await bms.update() == _RESULT_DEFS[0xD2] | {
         "temperature": [20.0, 21.0, 22.0, 23.0],

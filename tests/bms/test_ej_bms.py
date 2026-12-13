@@ -150,7 +150,7 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
     patch_bleak_client(MockEJBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive_fixture))
 
     assert await bms.update() == {
         "voltage": 39.517,
@@ -199,7 +199,7 @@ async def test_update_single_frame(patch_bleak_client, keep_alive_fixture: bool)
 
     patch_bleak_client(MockEJsfBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive_fixture))
 
     assert await bms.update() == MockEJsfBleakClient.values()
 
@@ -215,7 +215,9 @@ async def test_update_sf_no_crc(patch_bleak_client) -> None:
 
     patch_bleak_client(MockEJsfnoCRCBleakClient)
 
-    bms = BMS(generate_ble_device("cc:cc:cc:cc:cc:cc", "libattU_MockBLEDevice"), BMSConfig(True))
+    bms = BMS(
+        generate_ble_device("cc:cc:cc:cc:cc:cc", "libattU_MockBLEDevice"), config=BMSConfig(True)
+    )
 
     assert await bms.update() == MockEJsfnoCRCBleakClient.values()
 

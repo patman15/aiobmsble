@@ -117,7 +117,7 @@ async def test_update(patch_bleak_client, patch_bms_timeout, keep_alive_fixture:
     patch_bms_timeout()
     patch_bleak_client(MockCBTpwrBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS
 

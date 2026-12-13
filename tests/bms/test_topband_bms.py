@@ -268,7 +268,7 @@ async def test_update(
     monkeypatch.setattr(MockTopbandBleakClient, "_RESP", _PROTO_DEFS[0xAF])
     patch_bleak_client(MockTopbandBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS[0xAF]
 
@@ -290,7 +290,7 @@ async def test_proto_variants(
     monkeypatch.setattr(MockTopbandBleakClient, "_RESP", _PROTO_DEFS[protocol_type])
     patch_bleak_client(MockTopbandBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive=False))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=False))
 
     assert await bms.update() == _RESULT_DEFS[protocol_type]
 
@@ -306,7 +306,7 @@ async def test_tx_notimplemented(patch_bleak_client) -> None:
 
     patch_bleak_client(MockTopbandBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(False))
+    bms = BMS(generate_ble_device(), config=BMSConfig(False))
 
     with pytest.raises(NotImplementedError):
         _ret = bms.uuid_tx()
@@ -316,7 +316,7 @@ def test_invalid_frame_coding(caplog: pytest.LogCaptureFixture) -> None:
     """Test malformed Topband frame fragments are rejected before decoding."""
 
     with caplog.at_level(logging.DEBUG, logger="aiobmsble.bms.topband_bms"):
-        bms = BMS(generate_ble_device(), BMSConfig(False))
+        bms = BMS(generate_ble_device(), config=BMSConfig(False))
         bad_chunks: tuple[bytes, bytes] = (
             b"~" + b"0" * (BMS._INFO_LEN - 11),  # frame: N-10 bytes
             b"0~" + b"0" * 11 + b"\r",  # 14 bytes, 2 non-hex
@@ -529,7 +529,7 @@ async def test_resync(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) -> No
     monkeypatch.setattr(MockTopbandBleakClient, "_send_info", _send_chunks)
     patch_bleak_client(MockTopbandBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive=False))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=False))
 
     assert await bms.update() == {
         "voltage": 13.356,

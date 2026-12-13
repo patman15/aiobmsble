@@ -54,11 +54,12 @@ class BMS(BaseBMS):
     def __init__(
         self,
         ble_device: BLEDevice,
+        *,
         config: BMSConfig | None = None,
         logger: logging.Logger | None = None,
     ) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config, logger)
+        super().__init__(ble_device, config=config, logger=logger)
         self._type: str = (
             self.name[9] if len(self.name) > 10 and set(self.name[10:]).issubset(digits) else "?"
         )

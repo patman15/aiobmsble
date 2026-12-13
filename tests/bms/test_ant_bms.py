@@ -137,7 +137,7 @@ async def test_update(patch_bms_timeout, patch_bleak_client, keep_alive_fixture)
     patch_bms_timeout()
     patch_bleak_client(MockANTBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS
 
@@ -158,7 +158,7 @@ async def test_update_secret(
     monkeypatch.setattr(MockANTBleakClient, "REQUIRE_PASS", True)
     patch_bleak_client(MockANTBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(secret=secret))
+    bms = BMS(generate_ble_device(), config=BMSConfig(secret=secret))
     if secret == "wrong":
         with pytest.raises(TimeoutError):
             await bms.update()

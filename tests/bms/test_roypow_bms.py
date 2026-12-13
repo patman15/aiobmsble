@@ -108,7 +108,7 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
     patch_bleak_client(MockRoyPowBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS
 
@@ -135,7 +135,7 @@ async def test_update_dischrg(monkeypatch: pytest.MonkeyPatch, patch_bleak_clien
 
     monkeypatch.setattr(MockRoyPowBleakClient, "RESP", neg_resp)
 
-    bms = BMS(generate_ble_device(), BMSConfig(False))
+    bms = BMS(generate_ble_device(), config=BMSConfig(False))
 
     assert await bms.update() == _RESULT_DEFS | {
         "battery_charging": False,

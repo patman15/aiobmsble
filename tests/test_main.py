@@ -129,10 +129,10 @@ async def test_bms_retry_with_secret(
     orig_init = DummyBMS.__init__
 
     def init_with_secret(
-        self, ble_device, config: BMSConfig = BMSConfig(True), logger: logging.Logger | None = None
+        self, ble_device, *, config: BMSConfig = BMSConfig(True), logger: logging.Logger | None = None
     ) -> None:
         # call original initializer and remember the secret
-        orig_init(self, ble_device, config, logger)
+        orig_init(self, ble_device, config=config, logger=logger)
 
     monkeypatch.setattr(DummyBMS, "__init__", init_with_secret)
 

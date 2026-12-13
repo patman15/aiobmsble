@@ -266,7 +266,7 @@ async def test_update_unit_scale(
 
     patch_bleak_client(client)
 
-    bms = BMS(generate_ble_device(), BMSConfig())
+    bms = BMS(generate_ble_device(), config=BMSConfig())
 
     assert await bms.update() == expected
 
@@ -278,7 +278,7 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
     patch_bleak_client(MockJBDBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS
 
@@ -298,7 +298,7 @@ async def test_update_secret(
     monkeypatch.setattr(MockJBDBleakClient, "REQUIRE_PASS", True)
     patch_bleak_client(MockJBDBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(secret=secret))
+    bms = BMS(generate_ble_device(), config=BMSConfig(secret=secret))
     if secret == "wrong":
         with pytest.raises(PermissionError):
             await bms.update()
@@ -332,7 +332,7 @@ async def test_invalid_init(
     monkeypatch.setattr(MockJBDBleakClient, "ACK_MSG", wrong_init)
     patch_bleak_client(MockJBDBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(secret="000000"))
+    bms = BMS(generate_ble_device(), config=BMSConfig(secret="000000"))
 
     with pytest.raises(TimeoutError):
         _result: BMSSample = await bms.update()

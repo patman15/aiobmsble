@@ -96,7 +96,7 @@ class MockSKBleakClient(MockBleakClient):
 async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
     """Decode the exact recorded response split across two notifications."""
     patch_bleak_client(MockSKBleakClient)
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS
     await bms.update()

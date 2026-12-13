@@ -279,7 +279,7 @@ async def test_update(
     monkeypatch.setattr(MockDarenBleakClient, "_RESP", _PROTO_DEFS[protocol_type].copy())
     patch_bleak_client(MockDarenBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig())
+    bms = BMS(generate_ble_device(), config=BMSConfig())
 
     assert await bms.update() == _RESULT_DEFS[protocol_type]
 
