@@ -295,9 +295,18 @@ class BaseBMS(ABC):
     async def device_info(self, *, raw: bool = False) -> BMSInfo:
         """Return device information read from the BMS over Bluetooth LE.
 
+        The result is layered, last layer wins:
+
+        1. `BMS.INFO`, the static class-level defaults (omitted if `raw` is `True`).
+        2. Characteristics of the standard Bluetooth Device Information service
+           (`0x180A`) — model, serial number, firmware/hardware/software version and
+           manufacturer (skipped entirely when `_SKIP_INFO_CHARS` is `True`, or when the
+           service is absent).
+        3. The plugin-specific `_fetch_device_info()`, which may add or overwrite any key.
+
         Args:
-            raw: If `True`, return the raw values reported by the BMS
-                without default information
+            raw: If `True`, return the values reported by the BMS (BLE service `0x180A`
+            and `_fetch_device_info()`) without the static `INFO` defaults.
 
         Returns:
             Available device information, such as manufacturer, model, model ID,

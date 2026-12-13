@@ -166,6 +166,14 @@ class MinTestBMS(BaseBMS):
         return {"problem_code": 21}
 
 
+class RawInfoTestBMS(MinTestBMS):
+    """BMS exposing the plugin-specific device info hook for raw=True tests."""
+
+    @override
+    async def _fetch_device_info(self) -> BMSInfo:
+        return {"model_id": "override_model_id", "name": "override_name"}
+
+
 class DataTestBMS(MinTestBMS):
     """BMS providing simple data to test, e.g. value calculation."""
 
@@ -526,6 +534,58 @@ async def test_device_info_fail(
     }  # if characteristic does not exist, default values are returned
     assert bms.name == "MockBLEDevice"  # name is gathered from BLEDevice
     assert not bms._client.is_connected
+
+
+async def test_device_info_raw_drops_defaults_only(patch_bleak_client: Callable[..., None]) -> None:
+    """Verify that raw=True drops the static INFO defaults but still merges BLE/plugin data."""
+    patch_bleak_client()
+    bms: RawInfoTestBMS = RawInfoTestBMS(generate_ble_device())
+
+    raw: BMSInfo = await bms.device_info(raw=True)
+    # BLE service 0x180A is still queried and overwrites the absent INFO defaults
+    assert raw == {
+        "model": "mock_model",
+        "serial_number": "mock_serial_number",
+        "fw_version": "mock_FW_version",
+        "hw_version": "mock_HW_version",
+        "sw_version": "mock_SW_version",
+        "manufacturer": "mock_manufacturer",
+        "model_id": "override_model_id",
+        "name": "override_name",
+    }
+    # static INFO defaults (e.g. "Test Manufacturer") are not present
+    assert "Test Manufacturer" not in raw.values()
+    assert "minimal BMS for test" not in raw.values()
+
+    # without raw=True the same device reports static defaults merged with the same device data
+    merged: BMSInfo = await bms.device_info()
+    assert merged.get("model_id") == "override_model_id"
+    assert merged.get("name") == "override_name"
+
+    await bms.disconnect()
+
+
+async def test_device_info_raw_skips_info_chars(patch_bleak_client: Callable[..., None]) -> None:
+    """Verify that raw=True still honors _SKIP_INFO_CHARS: only plugin data is returned."""
+
+    class SkipInfoTestBMS(RawInfoTestBMS):
+        _SKIP_INFO_CHARS: ClassVar[bool] = True
+
+    patch_bleak_client()
+    bms: SkipInfoTestBMS = SkipInfoTestBMS(generate_ble_device())
+
+    merged: BMSInfo = await bms.device_info()
+    assert merged == {
+        "manufacturer": "Test Manufacturer",
+        "model": "minimal BMS for test",
+        "model_id": "override_model_id",
+        "name": "override_name",
+    }
+
+    raw: BMSInfo = await bms.device_info(raw=True)
+    assert raw == {"model_id": "override_model_id", "name": "override_name"}
+
+    await bms.disconnect()
 
 
 @pytest.mark.parametrize("connected", [False, True], ids=["disconnected", "connected"])
