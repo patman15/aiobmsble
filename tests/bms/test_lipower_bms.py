@@ -152,6 +152,29 @@ async def test_update(
     await bms.disconnect()
 
 
+async def test_update_charging(
+    monkeypatch: pytest.MonkeyPatch, patch_bleak_client, patch_bms_timeout
+) -> None:
+    """Test that a cleared sign byte is reported as positive (charging) current."""
+
+    patch_bms_timeout()
+    monkeypatch.setattr(
+        MockLiPwrBleakClient,
+        "_RESP",
+        b"\x22\x03\x10\x00\x76\x00\x63\x05\xcf\x00\x16\x00\x00\x00\x08\x00\x89\x00\x01\x8e\x0f",
+    )  # same as 0x22 frame, but sign byte 0x00: +0.08A
+    patch_bleak_client(MockLiPwrBleakClient)
+
+    bms = BMS(generate_ble_device(), BMSConfig())
+    result: BMSSample = await bms.update()
+
+    assert result["current"] == 0.08
+    assert result.get("battery_charging") is True
+    assert result["power"] > 0
+
+    await bms.disconnect()
+
+
 @pytest.mark.parametrize(
     ("wrong_response"),
     [
