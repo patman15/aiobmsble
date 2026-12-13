@@ -56,6 +56,7 @@ type BMSValue = Literal[
     "problem",
     "runtime",
     "balancer",
+    "balancing_cells",
     "balance_current",
     "heater_current",
     "pack_count",

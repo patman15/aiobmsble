@@ -30,7 +30,8 @@ _RESULT_DEFS: Final[BMSSample] = {
     "problem": False,
     "problem_code": 0,
     "problems": [],
-    "balancer": 0,
+    "balancing_cells": 0,
+    "balancer": False,
     "heater": False,
     "runtime": 63592,
 }

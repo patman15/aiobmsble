@@ -95,6 +95,11 @@ def _c_battery_charging(data: BMSSample) -> bool:
     return True
 
 
+def _c_balancer(data: BMSSample) -> bool:
+    data["balancer"] = data.get("balancing_cells", 0) != 0
+    return True
+
+
 def _c_runtime(data: BMSSample) -> bool:
     current: Final[float] = data.get("current", 0)
     if current >= 0:
@@ -125,6 +130,7 @@ _COMMON_CALCS: Final[tuple[_C, ...]] = (
 _BMS_ONLY_CALCS: Final[tuple[_C, ...]] = (
     _C("cycles", _fs("design_capacity", "total_charge"), _c_cycles),
     _C("battery_charging", _fs("current"), _c_battery_charging),
+    _C("balancer", _fs("balancing_cells"), _c_balancer),
     _C("runtime", _fs("current", "cycle_charge"), _c_runtime),
 )
 

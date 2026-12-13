@@ -196,7 +196,7 @@ class BMS(BaseBMS):
             types=(TSKind.CELL_MAX, TSKind.CELL_MIN),
         )
         await self._await_msg(BMS._cmd(BMS._Cmd.BALANCE, b"\x01\x01"))
-        result["balancer"] = int.from_bytes(
+        result["balancing_cells"] = int.from_bytes(
             self._msg[BMS._BAL_POS : BMS._BAL_POS + 2], byteorder="little"
         )
         if not result.get("pack_count"):  # zero on all packs except the master

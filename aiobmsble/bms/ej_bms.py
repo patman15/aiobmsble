@@ -49,7 +49,7 @@ class BMS(BaseBMS):
         BMSDp("problem_code", 52, 2, False, lambda x: x & BMS._PRB_MASK, Cmd.RT),
         BMSDp("dischrg_mosfet", 52, 1, False, lambda x: bool(x & 0x10), Cmd.RT),
         BMSDp("chrg_mosfet", 52, 1, False, lambda x: bool(x & 0x20), Cmd.RT),
-        BMSDp("balancer", 55, 2, False, int, idx=Cmd.RT),
+        BMSDp("balancing_cells", 55, 2, False, int, idx=Cmd.RT),
         BMSDp("heater", 54, 1, False, bool, Cmd.RT),
         BMSDp("design_capacity", 66, 2, False, lambda x: x // 10, Cmd.RT),
     )

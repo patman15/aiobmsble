@@ -29,6 +29,7 @@ _RESULT_DEFS: Final[BMSSample] = {
     "temperature": [TS(v) for v in (18.0, 20.0, 19.0, 20.0, 20.0)] + [TS(20.0, TSKind.MOSFET)],
     "battery_charging": False,
     "power": -261.243,
+    "balancing_cells": 0,
     "balancer": False,
     "chrg_mosfet": True,
     "dischrg_mosfet": True,

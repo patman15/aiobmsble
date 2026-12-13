@@ -37,7 +37,7 @@ class BMS(BaseBMS):
         BMSDp("problem", 17, 15, False, lambda x: x != 0, 0x24),
         BMSDp("chrg_mosfet", 32, 1, False, lambda x: bool(x & 0x10), 0x24),
         BMSDp("dischrg_mosfet", 32, 1, False, lambda x: bool(x & 0x20), 0x24),
-        BMSDp("balancer", 35, 4, False, idx=0x24),
+        BMSDp("balancing_cells", 35, 4, False, idx=0x24),
     )
     _RESPS = frozenset(field.idx for field in _FIELDS)
     _CMDS: frozenset[tuple[int, int]] = frozenset({(0x0, 0x14), (0x34, 0x12), (0x15, 0x1F)})

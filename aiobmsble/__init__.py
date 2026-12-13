@@ -343,7 +343,8 @@ class BMSSample(BatterySample, total=False):
     runtime: int  # [s]
 
     # detailed information
-    balancer: bool | int  # False: off, True: active or bit mask, 1: enabled/active
+    balancer: bool  # True: balancing active
+    balancing_cells: int  # bit mask of cells being balanced, bit 0 = cell 1
     balance_current: float  # [A]
     heater_current: float  # [A]
     total_charge: int  # [Ah], charge discharged over lifetime

@@ -90,7 +90,8 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
         "problem": False,
         "problem_code": 0,
         "problems": [],
-        "balancer": 0,
+        "balancing_cells": 0,
+        "balancer": False,
         "heater": False,
         "runtime": 63592,
     }

@@ -24,7 +24,8 @@ _RESULT_DEFS: BMSSample = {
     "battery_health": 100,
     "pack_count": 1,
     "cycles": 239,
-    "balancer": 0x1FB7,
+    "balancing_cells": 0x1FB7,
+    "balancer": True,
     "temperature": [TS(22.7, TSKind.CELL_MAX), TS(22.2, TSKind.CELL_MIN)],
     "packs": [
         {
@@ -325,7 +326,8 @@ async def test_pack_update(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) 
     result: BMSSample = await bms.update()
     assert result == _RESULT_DEFS.get("packs", [])[0] | {
         "pack_count": 0,
-        "balancer": 0x1FB7,
+        "balancing_cells": 0x1FB7,
+        "balancer": True,
         "battery_charging": False,
         "cycle_energy": 3935.675,
         "power": -203.597,

@@ -40,7 +40,7 @@ class BMS(BaseBMS):
         BMSDp("design_capacity", 5, 2, False, lambda x: x // 100, 0x84),
         BMSDp("cycle_charge", 7, 2, False, lambda x: x / 100, 0x84),
         BMSDp("cycles", 9, 2, False, idx=0x84),
-        BMSDp("balancer", 13, 2, False, idx=0x85),
+        BMSDp("balancing_cells", 13, 2, False, idx=0x85),
         BMSDp("chrg_mosfet", 4, 1, False, lambda x: bool(x & 0x2), 0x85),
         BMSDp("dischrg_mosfet", 4, 1, False, lambda x: bool(x & 0x1), 0x85),
     )

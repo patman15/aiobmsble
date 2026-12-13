@@ -39,6 +39,7 @@ _RESULT_DEFS: Final[BMSSample] = {
     "power": 0.0,
     "battery_charging": False,
     "problem": False,
+    "balancing_cells": 0,
     "balancer": False,
     "chrg_mosfet": True,
     "dischrg_mosfet": True,

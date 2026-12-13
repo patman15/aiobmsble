@@ -27,7 +27,8 @@ CMD_STATUS: Final[bytes] = b"\x01\x03\x00\x00\x00\x27\x05\xd0"
 CMD_INFO: Final[bytes] = b"\x01\x03\x00\x69\x00\x2e\x15\xca"
 
 _RESULT_DEFS: Final[BMSSample] = {
-    "balancer": 0,
+    "balancing_cells": 0,
+    "balancer": False,
     "voltage": 13.24,
     "current": -6.2,
     "cycles": 1,  # not in recording

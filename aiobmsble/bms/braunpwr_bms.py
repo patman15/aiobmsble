@@ -36,7 +36,7 @@ class BMS(BaseBMS):
         BMSDp("design_capacity", 17, 2, False, lambda x: x // 100, 0x1),
         BMSDp("cycles", 23, 2, False, idx=0x1),
         BMSDp("problem_code", 31, 2, False, idx=0x1),
-        BMSDp("balancer", 25, 2, False, idx=0x1),
+        BMSDp("balancing_cells", 25, 2, False, idx=0x1),
     )
     _CMDS: Final = frozenset(field.idx for field in _FIELDS)
     _INIT_CMDS: Final = frozenset(

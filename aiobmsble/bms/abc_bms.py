@@ -53,7 +53,7 @@ class BMS(BaseBMS):
         BMSDp("chrg_mosfet", 2, 1, False, bool, 0xF2),
         BMSDp("dischrg_mosfet", 3, 1, False, bool, 0xF2),
         BMSDp("heater", 8, 1, False, bool, 0xF3),
-        BMSDp("balancer", 10, 1, False, idx=0xF3),
+        BMSDp("balancing_cells", 10, 1, False, idx=0xF3),
     )
     _RESPS: Final[set[int]] = {field.idx for field in _FIELDS} | {0xF4}  # cell voltages
     _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = (  # problem_code bit i = status flag i (0xF9 byte 2 + i)

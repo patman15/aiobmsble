@@ -27,7 +27,7 @@ class BMS(JBDBMS):
         BMSDp("cycle_charge", 8, 2, False, lambda x: x / 100),
         BMSDp("design_capacity", 10, 2, False, lambda x: x // 100),
         BMSDp("cycles", 12, 2, False),
-        BMSDp("balancer", 16, 4, False, swap32),
+        BMSDp("balancing_cells", 16, 4, False, swap32),
         BMSDp("problem_code", 20, 2, False),
         BMSDp("battery_level", 23, 1, False),
         BMSDp("chrg_mosfet", 24, 1, False, lambda x: bool(x & 0x1)),

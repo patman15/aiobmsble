@@ -48,7 +48,7 @@ class BMS(BaseBMS):
         BMSDp("chrg_mosfet", 7, 1, False, lambda x: bool(x & 0x80), 0x20),
         BMSDp("heater", 8, 1, False, lambda x: bool(x & 0x80), 0x20),
         BMSDp("dischrg_mosfet", 9, 1, False, lambda x: bool(x & 0x80), 0x20),
-        BMSDp("balancer", 11, 3, False, idx=0x20),  # bit 0 = cell 1
+        BMSDp("balancing_cells", 11, 3, False, idx=0x20),  # bit 0 = cell 1
         BMSDp("problem_code", 7, 4, False, lambda x: x & BMS._PRB_MASK, 0x20),
     )
     _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = (

@@ -52,7 +52,8 @@ _RESULT_DEFS: Final[BMSSample] = {
     "runtime": 78684,
     "problem_code": 0,
     "problem": False,
-    "balancer": 32385,
+    "balancing_cells": 0x7E81,
+    "balancer": True,
 }
 
 _LIMIT_DEFS: Final[dict[Limit, Threshold]] = {

@@ -35,7 +35,7 @@ class BMS(BaseBMS):
         BMSDp("problem_code", 31, 2, False, lambda x: ~x & 0xFFFF),
         BMSDp("chrg_mosfet", 37, 2, False, lambda x: bool(x & 0x0200)),
         BMSDp("dischrg_mosfet", 37, 2, False, lambda x: bool(x & 0x0400)),
-        BMSDp("balancer", 41, 2, False),
+        BMSDp("balancing_cells", 41, 2, False),
         BMSDp("cell_count", 43, 2, False, lambda x: min(x, BMS._MAX_CELLS)),
         BMSDp("temp_count", 85, 2, False, lambda x: min(x, BMS._MAX_TEMP)),
     )

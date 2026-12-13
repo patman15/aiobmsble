@@ -327,7 +327,7 @@ class BMS(BaseBMS):
 
         balance_pos: Final[int] = cst_alarm_pos + 1 + self._msg[0x61][cst_alarm_pos]
         balance_len: Final[int] = min((result["cell_count"] + 7) // 8, 8)  # round up
-        result["balancer"] = int.from_bytes(
+        result["balancing_cells"] = int.from_bytes(
             self._msg[0x61][balance_pos : balance_pos + balance_len]
         )
 

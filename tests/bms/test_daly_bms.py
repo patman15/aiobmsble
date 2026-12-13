@@ -92,6 +92,7 @@ _RESULT_DEFS: Final[dict[int, BMSSample]] = {
         "problem_code": 0,
         "chrg_mosfet": False,
         "dischrg_mosfet": True,
+        "balancing_cells": 1,
         "balancer": True,
         "temperature": [
             TS(38.0, TSKind.MOSFET),
@@ -118,7 +119,8 @@ _RESULT_DEFS: Final[dict[int, BMSSample]] = {
         "delta_cell_voltage": 0.068,
         "power": -10.4,
         "problem": False,
-        "balancer": 0,
+        "balancing_cells": 0,
+        "balancer": False,
         "chrg_mosfet": True,
         "cycle_energy": 261.3,
         "cycle_charge": 20.1,

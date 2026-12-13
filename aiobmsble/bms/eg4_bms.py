@@ -34,7 +34,7 @@ class BMS(BaseBMS):
         BMSDp("cell_count", 75, 2, False),
         BMSDp("design_capacity", 77, 2, False, lambda x: x // 10),
         BMSDp("problem_code", 55, 6, False),
-        BMSDp("balancer", 79, 2, False),
+        BMSDp("balancing_cells", 79, 2, False),
     )
     # problem_code contains registers 26 (warning), 27 (protection), and 28 (error code).
     _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = (
