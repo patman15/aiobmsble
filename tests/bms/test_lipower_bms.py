@@ -168,9 +168,9 @@ async def test_update_charging(
     bms = BMS(generate_ble_device(), BMSConfig())
     result: BMSSample = await bms.update()
 
-    assert result["current"] == 0.08
+    assert result.get("current") == 0.08
     assert result.get("battery_charging") is True
-    assert result["power"] > 0
+    assert result.get("power", 0) > 0
 
     await bms.disconnect()
 
