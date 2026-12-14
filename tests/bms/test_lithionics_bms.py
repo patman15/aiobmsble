@@ -301,7 +301,7 @@ async def test_invalid_frame_length(
 def test_uuid_tx_not_implemented() -> None:
     """Test that TX UUID is intentionally not implemented for stream-only protocol."""
     with pytest.raises(NotImplementedError):
-        BMS.uuid_tx()
+        BMS._uuid_tx()
 
 
 @pytest.mark.parametrize("first_field", [b"1x", b"1" * 400], ids=["non_numeric", "too_long"])

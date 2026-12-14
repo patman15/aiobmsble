@@ -34,12 +34,12 @@ class BMS(VatrerBMS):
 
     @staticmethod
     @override
-    def device_matchers() -> tuple[MatcherPattern, ...]:
+    def _device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return (
             {
                 "local_name": "C4S100IE?????",
-                "service_uuid": BMS.uuid_services()[0],
+                "service_uuid": BMS._uuid_services()[0],
                 "connectable": True,
             },
         )

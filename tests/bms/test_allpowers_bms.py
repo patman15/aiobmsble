@@ -194,7 +194,7 @@ async def test_settings_frame_ignored(
 def test_uuid_tx_not_implemented() -> None:
     """Test that TX UUID is intentionally not implemented for stream-only protocol."""
     with pytest.raises(NotImplementedError):
-        BMS.uuid_tx()
+        BMS._uuid_tx()
 
 
 @pytest.mark.parametrize(

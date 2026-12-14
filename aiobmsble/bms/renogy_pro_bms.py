@@ -46,7 +46,7 @@ class BMS(RenogyBMS):
 
     @staticmethod
     @override
-    def device_matchers() -> tuple[MatcherPattern, ...]:
+    def _device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return tuple(
             {
@@ -81,14 +81,14 @@ class BMS(RenogyBMS):
                     char.properties,
                 )
                 if (
-                    service.uuid == BMS.uuid_services()[0]
-                    and char.uuid == normalize_uuid_str(BMS.uuid_tx())
+                    service.uuid == BMS._uuid_services()[0]
+                    and char.uuid == normalize_uuid_str(BMS._uuid_tx())
                     and any(prop in char.properties for prop in ("write", "write-without-response"))
                 ):
                     self._char_write_handle = char.handle
                 if (
-                    service.uuid == BMS.uuid_services()[1]
-                    and char.uuid == normalize_uuid_str(BMS.uuid_rx())
+                    service.uuid == BMS._uuid_services()[1]
+                    and char.uuid == normalize_uuid_str(BMS._uuid_rx())
                     and "notify" in char.properties
                 ):
                     char_notify_handle = char.handle

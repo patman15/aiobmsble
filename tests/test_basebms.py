@@ -131,25 +131,25 @@ class MinTestBMS(BaseBMS):
 
     @staticmethod
     @override
-    def device_matchers() -> tuple[MatcherPattern, ...]:
+    def _device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the advertisement patterns used to identify the BMS."""
         return ({"local_name": "Test", "connectable": True},)
 
     @staticmethod
     @override
-    def uuid_services() -> tuple[str, ...]:
+    def _uuid_services() -> tuple[str, ...]:
         """Return list of 128-bit UUIDs of services required by BMS."""
         return (normalize_uuid_str("afe0"),)
 
     @staticmethod
     @override
-    def uuid_rx() -> str:
+    def _uuid_rx() -> str:
         """Return 16-bit UUID of characteristic that provides notification/read property."""
         return "afe1"
 
     @staticmethod
     @override
-    def uuid_tx() -> str:
+    def _uuid_tx() -> str:
         """Return 16-bit UUID of characteristic that provides write property."""
         return "afe2"
 
@@ -325,7 +325,7 @@ class BMSBasicTests:
     async def test_device_matchers(self) -> None:
         """Test that the BMS returns immutable BT matchers."""
 
-        matchers = self.bms_class.device_matchers()
+        matchers = self.bms_class._device_matchers()
         assert isinstance(matchers, tuple)
         assert len(matchers)
         for matcher in matchers:

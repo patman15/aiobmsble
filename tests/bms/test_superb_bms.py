@@ -110,14 +110,14 @@ async def test_update_chrg(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) 
 
 
 async def test_tx_notimplemented(patch_bleak_client) -> None:
-    """Test Super-B BMS uuid_tx not implemented for coverage."""
+    """Test Super-B BMS _uuid_tx not implemented for coverage."""
 
     patch_bleak_client(MockSuperBBleakClient)
 
     bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=False))
 
     with pytest.raises(NotImplementedError):
-        _ret = bms.uuid_tx()
+        _ret = bms._uuid_tx()
 
 
 @pytest.mark.parametrize(

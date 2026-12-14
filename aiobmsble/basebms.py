@@ -94,10 +94,10 @@ class BaseBMS(ABC):
     the caller. `gatt_profile()` returns the GATT services of the connected device
     for diagnostics.
 
-    Naming convention for plugin authors: public static methods (`device_matchers()`,
-    `uuid_services()`, `uuid_rx()`, `uuid_tx()`) and the class attributes `INFO` and
-    `ACCEPT_SECRET` describe the device type and are usable without an instance. Underscore
-    methods (`_update()`, `_notification_handler()`, `_fetch_device_info()`, ...) are hooks
+    Naming convention for plugin authors: the class attributes `INFO` and `ACCEPT_SECRET` and
+    the private static methods (`_device_matchers()`, `_uuid_services()`, `_uuid_rx()`,
+    `_uuid_tx()`) describe the device type and are usable without an instance. The underscore
+    hook methods (`_update()`, `_notification_handler()`, `_fetch_device_info()`, ...) are
     called by the base class; implement or override them, but do not call them from outside.
     When overriding a hook, decorate the method with `@override` (from `typing`) so that a
     typo or a stale hook name is reported by the type checker.
@@ -180,7 +180,7 @@ class BaseBMS(ABC):
         self._client: BleakClient = BleakClient(
             self._ble_device,
             disconnected_callback=self._on_disconnect,
-            services=[*self.uuid_services(), "180a"],
+            services=[*self._uuid_services(), "180a"],
         )
         self._frame: BoundedByteArray = BoundedByteArray(
             max(BaseBMS._MAX_MSG_LEN, BaseBMS._BLE_MAX_ATTR_SIZE) * 2
@@ -250,7 +250,7 @@ class BaseBMS(ABC):
 
     @staticmethod
     @abstractmethod
-    def device_matchers() -> tuple[MatcherPattern, ...]:
+    def _device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
 
     @final
@@ -258,7 +258,7 @@ class BaseBMS(ABC):
     def matches(cls, adv: AdvertisementData, address: str) -> bool:
         """Return whether this BMS matches BLE advertisement data."""
         return any(
-            advertisement_matches(matcher, adv, address) for matcher in cls.device_matchers()
+            advertisement_matches(matcher, adv, address) for matcher in cls._device_matchers()
         )
 
     @final
@@ -275,17 +275,17 @@ class BaseBMS(ABC):
 
     @staticmethod
     @abstractmethod
-    def uuid_services() -> tuple[str, ...]:
+    def _uuid_services() -> tuple[str, ...]:
         """Return the UUIDs of the services required by the BMS."""
 
     @staticmethod
     @abstractmethod
-    def uuid_rx() -> str:
+    def _uuid_rx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
 
     @staticmethod
     @abstractmethod
-    def uuid_tx() -> str:
+    def _uuid_tx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic used to send commands.
 
         Raises:
@@ -565,15 +565,15 @@ class BaseBMS(ABC):
         Override to add protocol specific setup, e.g. authentication, and call `super()` first.
 
         Args:
-            char_notify: characteristic to subscribe to, defaults to `uuid_rx()`
+            char_notify: characteristic to subscribe to, defaults to `_uuid_rx()`
 
         """
         # reset any stale data from BMS
         self._frame.clear()
         self._msg_event.clear()
 
-        self._log.debug("start notify on RX characteristic %s", str(char_notify or self.uuid_rx()))
-        await self._client.start_notify(char_notify or self.uuid_rx(), self._notification_handler)
+        self._log.debug("start notify on RX characteristic %s", str(char_notify or self._uuid_rx()))
+        await self._client.start_notify(char_notify or self._uuid_rx(), self._notification_handler)
 
     @abstractmethod
     def _notification_handler(
@@ -656,14 +656,14 @@ class BaseBMS(ABC):
                         device=self._ble_device,
                         name=self._ble_device.address,
                         disconnected_callback=self._on_disconnect,
-                        services=[*self.uuid_services(), "180a"],
+                        services=[*self._uuid_services(), "180a"],
                     )
 
                     if self._log.isEnabledFor(logging.DEBUG):
                         gatt: str = await self.gatt_profile()
                         self._log.debug(
                             "GATT profile for request %s:\n %s",
-                            self.uuid_services(),
+                            self._uuid_services(),
                             gatt,
                         )
 
@@ -731,7 +731,7 @@ class BaseBMS(ABC):
 
         Args:
             data: command frame to send
-            char: characteristic to write to, defaults to `uuid_tx()`
+            char: characteristic to write to, defaults to `_uuid_tx()`
             await_notify: if `False`, return after writing without waiting for a reply
             max_size: maximum number of bytes per write, 0 sends the data in one chunk
 
@@ -745,7 +745,7 @@ class BaseBMS(ABC):
                 self._msg_event.clear()  # clear event before requesting new data
                 for attempt in range(BaseBMS._MAX_RETRY):
                     await self._send_msg(
-                        data, max_size, char or self.uuid_tx(), attempt, inv_wr_mode
+                        data, max_size, char or self._uuid_tx(), attempt, inv_wr_mode
                     )
                     if not await_notify:
                         return  # write without wait for response selected

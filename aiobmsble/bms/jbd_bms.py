@@ -87,12 +87,12 @@ class BMS(BaseBMS):
 
     @staticmethod
     @override
-    def device_matchers() -> tuple[MatcherPattern, ...]:
+    def _device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return tuple(
             MatcherPattern(
                 local_name=pattern,
-                service_uuid=BMS.uuid_services()[0],
+                service_uuid=BMS._uuid_services()[0],
                 connectable=True,
             )
             for pattern in (
@@ -112,7 +112,7 @@ class BMS(BaseBMS):
                 "TZ-H*",  # CERRNSS battery
             )
         ) + tuple(
-            MatcherPattern(oui=oui, service_uuid=BMS.uuid_services()[0], connectable=True)
+            MatcherPattern(oui=oui, service_uuid=BMS._uuid_services()[0], connectable=True)
             for oui in (
                 "10:A5:62",  # CHINS
                 "70:3E:97",
@@ -128,19 +128,19 @@ class BMS(BaseBMS):
 
     @staticmethod
     @override
-    def uuid_services() -> tuple[str, ...]:
+    def _uuid_services() -> tuple[str, ...]:
         """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("ff00"),)
 
     @staticmethod
     @override
-    def uuid_rx() -> str:
+    def _uuid_rx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "ff01"
 
     @staticmethod
     @override
-    def uuid_tx() -> str:
+    def _uuid_tx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "ff02"
 
@@ -186,7 +186,7 @@ class BMS(BaseBMS):
         self, char_notify: BleakGATTCharacteristic | int | str | None = None
     ) -> None:
         if self._cfg.secret:
-            await self._client.start_notify(BMS.uuid_rx(), self._notify_init_handler)
+            await self._client.start_notify(BMS._uuid_rx(), self._notify_init_handler)
             data: Final[bytes] = self._cfg.secret.encode(encoding="ASCII")
             try:
                 await self._await_msg(
@@ -203,7 +203,7 @@ class BMS(BaseBMS):
                 self._log.warning("incorrect secret")
                 raise BMSAuthError("Incorrect secret.")
 
-            await self._client.stop_notify(BMS.uuid_rx())
+            await self._client.stop_notify(BMS._uuid_rx())
 
         await super()._init_connection(char_notify)
 

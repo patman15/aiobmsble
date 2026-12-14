@@ -18,7 +18,7 @@ class BMS(EJBMS):
 
     @staticmethod
     @override
-    def device_matchers() -> tuple[MatcherPattern, ...]:
+    def _device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return (
             MatcherPattern(
@@ -30,18 +30,18 @@ class BMS(EJBMS):
 
     @staticmethod
     @override
-    def uuid_services() -> tuple[str, ...]:
+    def _uuid_services() -> tuple[str, ...]:
         """Return the UUIDs of the services required by the BMS."""
         return ("00008000-0000-1000-8000-57616c6b697a",)
 
     @staticmethod
     @override
-    def uuid_rx() -> str:
+    def _uuid_rx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "00008002-0000-1000-8000-57616c6b697a"
 
     @staticmethod
     @override
-    def uuid_tx() -> str:
+    def _uuid_tx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "00008001-0000-1000-8000-57616c6b697a"

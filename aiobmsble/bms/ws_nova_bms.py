@@ -69,28 +69,28 @@ class BMS(BaseBMS):
 
     @staticmethod
     @override
-    def device_matchers() -> tuple[MatcherPattern, ...]:
+    def _device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return tuple(
-            MatcherPattern(oui=pattern, service_uuid=BMS.uuid_services()[0], connectable=True)
+            MatcherPattern(oui=pattern, service_uuid=BMS._uuid_services()[0], connectable=True)
             for pattern in ("60:6E:41", "10:23:81")
         )
 
     @staticmethod
     @override
-    def uuid_services() -> tuple[str, ...]:
+    def _uuid_services() -> tuple[str, ...]:
         """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("FFF0"),)
 
     @staticmethod
     @override
-    def uuid_rx() -> str:
+    def _uuid_rx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "FFF1"
 
     @staticmethod
     @override
-    def uuid_tx() -> str:
+    def _uuid_tx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "FFF1"
 

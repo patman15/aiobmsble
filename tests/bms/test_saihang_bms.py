@@ -106,7 +106,7 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
 def test_uuid_tx_not_used() -> None:
     """Test that TX UUID is intentionally not used."""
-    assert BMS.uuid_tx() == "fffb"
+    assert BMS._uuid_tx() == "fffb"
 
 
 @pytest.mark.parametrize(

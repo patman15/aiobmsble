@@ -54,9 +54,9 @@ class MockEJProBleakClient(MockAGBleakClient):
 
 def test_gatt_uuids() -> None:
     """Test the custom GATT UUIDs."""
-    assert BMS.uuid_services() == ("00008000-0000-1000-8000-57616c6b697a",)
-    assert BMS.uuid_rx() == "00008002-0000-1000-8000-57616c6b697a"
-    assert BMS.uuid_tx() == "00008001-0000-1000-8000-57616c6b697a"
+    assert BMS._uuid_services() == ("00008000-0000-1000-8000-57616c6b697a",)
+    assert BMS._uuid_rx() == "00008002-0000-1000-8000-57616c6b697a"
+    assert BMS._uuid_tx() == "00008001-0000-1000-8000-57616c6b697a"
 
 
 async def test_update(patch_bleak_client) -> None:

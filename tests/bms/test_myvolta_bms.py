@@ -144,14 +144,14 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
 
 async def test_tx_notimplemented(patch_bleak_client) -> None:
-    """Test MyVolta BMS uuid_tx not implemented for coverage."""
+    """Test MyVolta BMS _uuid_tx not implemented for coverage."""
 
     patch_bleak_client(MockMyVoltaBleakClient)
 
     bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=False))
 
     with pytest.raises(NotImplementedError):
-        _ret: str = bms.uuid_tx()
+        _ret: str = bms._uuid_tx()
 
 
 @pytest.mark.parametrize(
