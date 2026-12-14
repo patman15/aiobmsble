@@ -49,8 +49,8 @@ class BMS(BaseBMS):
         BMSDp("runtime", 30, 2, False, lambda x: x * 60, 0x4),
         BMSDp("temp_count", 13, 1, False, idx=0x3),
         BMSDp("cycles", 9, 2, False, idx=0x4),
-        BMSDp("chrg_mosfet", 24, 1, False, lambda x: bool(x & 0x4), 0x3),
-        BMSDp("dischrg_mosfet", 24, 1, False, lambda x: bool(x & 0x2), 0x3),
+        BMSDp("charge_mosfet", 24, 1, False, lambda x: bool(x & 0x4), 0x3),
+        BMSDp("discharge_mosfet", 24, 1, False, lambda x: bool(x & 0x2), 0x3),
     )
     _CMDS: Final = frozenset(field.idx for field in _FIELDS) | {0x2}
 

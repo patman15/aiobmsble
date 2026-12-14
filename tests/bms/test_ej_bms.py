@@ -100,8 +100,8 @@ class MockEJsfBleakClient(MockEJBleakClient):
             "problems": [],
             "balancing_cells": 0,
             "balancer": False,
-            "chrg_mosfet": True,
-            "dischrg_mosfet": True,
+            "charge_mosfet": True,
+            "discharge_mosfet": True,
             "heater": False,
             "design_capacity": 150,
         }
@@ -182,8 +182,8 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
         "problems": [],
         "balancing_cells": 0,
         "balancer": False,
-        "chrg_mosfet": True,
-        "dischrg_mosfet": True,
+        "charge_mosfet": True,
+        "discharge_mosfet": True,
         "heater": False,
     }
 

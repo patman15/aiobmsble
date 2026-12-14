@@ -62,8 +62,8 @@ type BMSValue = Literal[
     "pack_count",
     "problem_code",
     "problems",
-    "chrg_mosfet",
-    "dischrg_mosfet",
+    "charge_mosfet",
+    "discharge_mosfet",
     "heater",
 ]
 

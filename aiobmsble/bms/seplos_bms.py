@@ -115,8 +115,8 @@ class BMS(BaseBMS):
         BMSDp("battery_level", 48, 2, False, lambda x: x / 10, _EIA_LEN),
         BMSDp("battery_health", 50, 2, False, lambda x: x / 10, _EIA_LEN),
         BMSDp("problem_code", 1, 9, False, lambda x: x & BMS._PRB_MASK, _EIC_LEN),
-        BMSDp("dischrg_mosfet", 7, 1, False, lambda x: bool(x & 1), _EIC_LEN),
-        BMSDp("chrg_mosfet", 7, 1, False, lambda x: bool(x & 2), _EIC_LEN),
+        BMSDp("discharge_mosfet", 7, 1, False, lambda x: bool(x & 1), _EIC_LEN),
+        BMSDp("charge_mosfet", 7, 1, False, lambda x: bool(x & 2), _EIC_LEN),
         BMSDp("heater", 7, 1, False, lambda x: bool(x & 8), _EIC_LEN),
         BMSDp("balancer", 7, 1, False, lambda x: bool(x & 4), _EIC_LEN),  # limit FET
     )

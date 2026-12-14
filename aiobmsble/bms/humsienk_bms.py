@@ -36,7 +36,7 @@ class BMS(BaseBMS):
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Humsienk", "model": "BMC"}
     _HEAD: Final[bytes] = b"\xaa"  # beginning of frame
     _MIN_LEN: Final[int] = 5  # minimal frame len
-    _PRB_MASK: Final[int] = 0xFF7F7F7F  # bits 7, 15, 23 are chrg FET, heater, dischrg FET
+    _PRB_MASK: Final[int] = 0xFF7F7F7F  # bits 7, 15, 23 are charge FET, heater, discharge FET
     _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp("voltage", 3, 4, False, lambda x: x / 1000, 0x21),
         BMSDp("current", 7, 4, True, lambda x: x / 1000, 0x21),
@@ -45,9 +45,9 @@ class BMS(BaseBMS):
         BMSDp("cycle_charge", 13, 4, False, lambda x: x / 1000, 0x21),
         BMSDp("design_capacity", 17, 4, False, lambda x: round(x / 1000), 0x21),
         BMSDp("cycles", 21, 2, False, idx=0x21),
-        BMSDp("chrg_mosfet", 7, 1, False, lambda x: bool(x & 0x80), 0x20),
+        BMSDp("charge_mosfet", 7, 1, False, lambda x: bool(x & 0x80), 0x20),
         BMSDp("heater", 8, 1, False, lambda x: bool(x & 0x80), 0x20),
-        BMSDp("dischrg_mosfet", 9, 1, False, lambda x: bool(x & 0x80), 0x20),
+        BMSDp("discharge_mosfet", 9, 1, False, lambda x: bool(x & 0x80), 0x20),
         BMSDp("balancing_cells", 11, 3, False, idx=0x20),  # bit 0 = cell 1
         BMSDp("problem_code", 7, 4, False, lambda x: x & BMS._PRB_MASK, 0x20),
     )

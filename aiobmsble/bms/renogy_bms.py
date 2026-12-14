@@ -168,8 +168,8 @@ class BMS(BaseBMS):
         if len(self._msg) < BMS._MIN_LEN + 0x8 * 2:
             raise BMSDataError
         result["problem_code"] = int.from_bytes(self._msg[3:19], byteorder="big") & BMS._PRB_MASK
-        result["chrg_mosfet"] = bool(self._msg[16] & 0x2)
-        result["dischrg_mosfet"] = bool(self._msg[16] & 0x4)
+        result["charge_mosfet"] = bool(self._msg[16] & 0x2)
+        result["discharge_mosfet"] = bool(self._msg[16] & 0x4)
         result["heater"] = bool(self._msg[17] & 0x20)
 
         return result

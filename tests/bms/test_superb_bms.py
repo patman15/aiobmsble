@@ -88,7 +88,7 @@ async def test_update(
     await bms.disconnect()
 
 
-async def test_update_chrg(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) -> None:
+async def test_update_charge(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) -> None:
     """Test Super-B BMS data update with positive current (charging)."""
 
     monkeypatch.setattr(
@@ -156,7 +156,7 @@ async def test_invalid_response(
         b"\x00\x74\x5e\x64\x00\x00\x01\xa4\xbe\xcc\xcc\xcd\x41\x62\x89\xc5\x00\x00\x00\x00",
         b"\x00\x72\x5e\x64\x00\x00\x01\xa4\xbe\xcc\xcc\xcd\x41\x62\x89\xc5\x00\x00\x00\x00",
     ],
-    ids=["chrg_warning", "dischrg_warning"],
+    ids=["charge_warning", "discharge_warning"],
 )
 async def test_problem_response(
     monkeypatch: pytest.MonkeyPatch, patch_bleak_client, problem_response

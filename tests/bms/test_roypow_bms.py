@@ -35,8 +35,8 @@ _RESULT_DEFS: Final[BMSSample] = {
     "delta_cell_voltage": 0.006,
     "problem": False,
     "problem_code": 0,
-    "chrg_mosfet": True,
-    "dischrg_mosfet": True,
+    "charge_mosfet": True,
+    "discharge_mosfet": True,
 }
 
 
@@ -119,7 +119,7 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
     await bms.disconnect()
 
 
-async def test_update_dischrg(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) -> None:
+async def test_update_discharge(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) -> None:
     """Test RoyPow BMS data update."""
 
     patch_bleak_client(MockRoyPowBleakClient)

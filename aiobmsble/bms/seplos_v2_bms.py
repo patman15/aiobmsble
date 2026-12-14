@@ -321,8 +321,8 @@ class BMS(BaseBMS):
         # get switches from parallel data (main pack)
         states: Final[int] = self._msg[0x61][states_pos]
         result |= {
-            "dischrg_mosfet": bool(states & 0x1),
-            "chrg_mosfet": bool(states & 0x2),
+            "discharge_mosfet": bool(states & 0x1),
+            "charge_mosfet": bool(states & 0x2),
             "heater": bool(states & 0x8),
         }
 

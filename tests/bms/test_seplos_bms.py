@@ -37,8 +37,8 @@ _RESULT_DEFS: BMSSample = {
     "battery_health": 99.9,
     "problem_code": 0,
     "problems": [],
-    "dischrg_mosfet": True,
-    "chrg_mosfet": True,
+    "discharge_mosfet": True,
+    "charge_mosfet": True,
     "heater": False,
     "balancer": False,
     "packs": [

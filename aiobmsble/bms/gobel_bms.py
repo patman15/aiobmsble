@@ -48,8 +48,8 @@ class BMS(BaseBMS):
         BMSDp("design_capacity", 10, 2, False, lambda x: x // 100),
         BMSDp("cycles", 14, 2, False),
         BMSDp("problem_code", 16, 6, False),
-        BMSDp("chrg_mosfet", 28, 2, False, lambda x: bool(x & 0x4000)),
-        BMSDp("dischrg_mosfet", 28, 2, False, lambda x: bool(x & 0x8000)),
+        BMSDp("charge_mosfet", 28, 2, False, lambda x: bool(x & 0x4000)),
+        BMSDp("discharge_mosfet", 28, 2, False, lambda x: bool(x & 0x8000)),
         BMSDp("cell_count", 30, 2, False, lambda x: x & 0xFF),
         BMSDp("temp_count", 92, 2, False, lambda x: x & 0xFF),
     )

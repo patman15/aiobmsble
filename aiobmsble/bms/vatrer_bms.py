@@ -35,8 +35,8 @@ class BMS(BaseBMS):
         BMSDp("cycles", 15, 2, False, idx=0x28),
         BMSDp("delta_cell_voltage", 29, 2, False, lambda x: x / 1000, 0x28),
         BMSDp("problem", 17, 15, False, lambda x: x != 0, 0x24),
-        BMSDp("chrg_mosfet", 32, 1, False, lambda x: bool(x & 0x10), 0x24),
-        BMSDp("dischrg_mosfet", 32, 1, False, lambda x: bool(x & 0x20), 0x24),
+        BMSDp("charge_mosfet", 32, 1, False, lambda x: bool(x & 0x10), 0x24),
+        BMSDp("discharge_mosfet", 32, 1, False, lambda x: bool(x & 0x20), 0x24),
         BMSDp("balancing_cells", 35, 4, False, idx=0x24),
     )
     _RESPS = frozenset(field.idx for field in _FIELDS)

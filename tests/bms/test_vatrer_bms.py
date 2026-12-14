@@ -31,8 +31,8 @@ _RESULT_DEFS: Final[BMSSample] = {
     "power": -261.243,
     "balancing_cells": 0,
     "balancer": False,
-    "chrg_mosfet": True,
-    "dischrg_mosfet": True,
+    "charge_mosfet": True,
+    "discharge_mosfet": True,
     "problem": False,
     "cell_voltages": [
         3.295,

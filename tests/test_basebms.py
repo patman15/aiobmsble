@@ -605,7 +605,7 @@ async def test_limits_default(patch_bleak_client: Callable[..., None], connected
     await bms.disconnect()
 
 
-def test_calc_pwr_chrg_temp(bms_data_fixture: BMSSample) -> None:
+def test_calc_pwr_charge_temp(bms_data_fixture: BMSSample) -> None:
     """Check if missing data is correctly calculated."""
     bms_data: BMSSample = bms_data_fixture
     ref: BMSSample = bms_data_fixture.copy()

@@ -110,8 +110,8 @@ _RESULT_DEFS: Final[dict[str, BMSSample]] = {
         "delta_cell_voltage": 0.011,
         "temperature": [TS(v, TSKind.CELL) for v in (35.0, 26.0, 26.0, 26.0)]
         + [TS(44.0, TSKind.MOSFET), TS(26.0, TSKind.AMBIENT)],
-        "chrg_mosfet": True,
-        "dischrg_mosfet": True,
+        "charge_mosfet": True,
+        "discharge_mosfet": True,
         "heater": False,
         "balancing_cells": 0,
         "balancer": False,
@@ -135,8 +135,8 @@ _RESULT_DEFS: Final[dict[str, BMSSample]] = {
         "delta_cell_voltage": 0.018,
         "temperature": [TS(v, TSKind.CELL) for v in (17.0, 26.0, 26.0, 26.0)]
         + [TS(18.0, TSKind.MOSFET), TS(26.0, TSKind.AMBIENT)],
-        "chrg_mosfet": True,
-        "dischrg_mosfet": True,
+        "charge_mosfet": True,
+        "discharge_mosfet": True,
         "heater": False,
         "balancing_cells": 0,
         "balancer": False,
@@ -317,8 +317,8 @@ async def test_switch_states(
     bms = BMS(generate_ble_device())
 
     assert await bms.update() == _RESULT_DEFS[protocol_type] | {
-        "chrg_mosfet": True,
-        "dischrg_mosfet": True,
+        "charge_mosfet": True,
+        "discharge_mosfet": True,
         "heater": True,
         "balancing_cells": 0x5,  # cells 1 and 3
         "balancer": True,

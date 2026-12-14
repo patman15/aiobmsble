@@ -41,8 +41,8 @@ class BMS(BaseBMS):
         BMSDp("cycle_charge", 7, 2, False, lambda x: x / 100, 0x84),
         BMSDp("cycles", 9, 2, False, idx=0x84),
         BMSDp("balancing_cells", 13, 2, False, idx=0x85),
-        BMSDp("chrg_mosfet", 4, 1, False, lambda x: bool(x & 0x2), 0x85),
-        BMSDp("dischrg_mosfet", 4, 1, False, lambda x: bool(x & 0x1), 0x85),
+        BMSDp("charge_mosfet", 4, 1, False, lambda x: bool(x & 0x2), 0x85),
+        BMSDp("discharge_mosfet", 4, 1, False, lambda x: bool(x & 0x1), 0x85),
     )
     # problem_code bit layout (64 bit, MSB first): voltage status 63-48, current status 47-32,
     # temperature status 31-16 (warnings 31-24, protections 23-16), alarms 15-0

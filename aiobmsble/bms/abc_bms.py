@@ -50,8 +50,8 @@ class BMS(BaseBMS):
             lambda x: sum(((x >> (i * 8)) & 1) << i for i in range(16)),
             0xF9,
         ),
-        BMSDp("chrg_mosfet", 2, 1, False, bool, 0xF2),
-        BMSDp("dischrg_mosfet", 3, 1, False, bool, 0xF2),
+        BMSDp("charge_mosfet", 2, 1, False, bool, 0xF2),
+        BMSDp("discharge_mosfet", 3, 1, False, bool, 0xF2),
         BMSDp("heater", 8, 1, False, bool, 0xF3),
         BMSDp("balancing_cells", 10, 1, False, idx=0xF3),
     )

@@ -59,8 +59,8 @@ class BMS(BaseBMS):
                 | ((x & 0xF) if (x & 0xF) not in (0x1, 0x4, 0xB) else 0)
             ),
         ),
-        BMSDp("chrg_mosfet", 103, 1, False, lambda x: x == 0x1),
-        BMSDp("dischrg_mosfet", 104, 1, False, lambda x: x == 0x1),
+        BMSDp("charge_mosfet", 103, 1, False, lambda x: x == 0x1),
+        BMSDp("discharge_mosfet", 104, 1, False, lambda x: x == 0x1),
         BMSDp("balancer", 105, 1, False, lambda x: bool(x & 0x4)),
     )
     # problem_code: charge MOSFET status (bits 8-15) | discharge MOSFET status.

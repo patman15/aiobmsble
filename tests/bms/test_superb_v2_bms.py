@@ -123,7 +123,7 @@ async def test_update(
     await bms.disconnect()
 
 
-async def test_update_chrg(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) -> None:
+async def test_update_charge(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) -> None:
     """Test Super-B v2 BMS data update while charging."""
 
     monkeypatch.setattr(

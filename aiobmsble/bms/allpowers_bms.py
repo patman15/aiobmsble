@@ -33,8 +33,8 @@ class BMS(BaseBMS):
     _RUNTIME_NONE: Final[int] = 0xFFFF
 
     _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
-        BMSDp("chrg_mosfet", 7, 1, False, lambda x: bool(x & BMS._FLAG_AC)),
-        BMSDp("dischrg_mosfet", 7, 1, False, lambda x: bool(x & BMS._FLAG_DC)),
+        BMSDp("charge_mosfet", 7, 1, False, lambda x: bool(x & BMS._FLAG_AC)),
+        BMSDp("discharge_mosfet", 7, 1, False, lambda x: bool(x & BMS._FLAG_DC)),
         BMSDp("battery_level", 8, 1, False),
         BMSDp("power", 9, 4, False, lambda x: float((x >> 16) - (x & 0xFFFF))),
         BMSDp("runtime", 13, 2, False, lambda x: x * 60),

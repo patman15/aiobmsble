@@ -45,8 +45,8 @@ _MISSING_CELL_DEFS: Final[bytes] = _PROTO_DEFS.replace(b"C_02_04_2BC_12C_03_30\r
 _SETTINGS_DEFS: Final[bytes] = b"0244_02E4_0114_014B_14_0A_0100_D9\r"
 
 _RESULT_DEFS: Final[BMSSample] = {
-    "chrg_mosfet": True,
-    "dischrg_mosfet": True,
+    "charge_mosfet": True,
+    "discharge_mosfet": True,
     "problem_code": 0,
     "voltage": 14.0,
     "current": 1.0,

@@ -68,8 +68,8 @@ _RESULT_DEFS: Final[BMSSample] = {
     "problem_code": 0,
     "problems": [],
     "balancer": False,
-    "chrg_mosfet": True,
-    "dischrg_mosfet": True,
+    "charge_mosfet": True,
+    "discharge_mosfet": True,
 }
 
 
@@ -298,15 +298,15 @@ async def test_problem_response(
                 BMSProblem(PT.FET_LOCKED, SV.INFO, "Charge MOSFET manually closed"),
             ]
         ),
-        "chrg_mosfet": False,
-        "dischrg_mosfet": False,
+        "charge_mosfet": False,
+        "discharge_mosfet": False,
     }
 
     await bms.disconnect()
 
 
 @pytest.mark.parametrize(
-    ("dischrg_state", "chrg_state", "expected"),
+    ("discharge_state", "charge_state", "expected"),
     [
         (
             0x0B,
@@ -315,8 +315,8 @@ async def test_problem_response(
                 "problem": False,
                 "problem_code": 0x000B,
                 "problems": [BMSProblem(PT.OTHER, SV.INFO, "Charger connected")],
-                "chrg_mosfet": True,
-                "dischrg_mosfet": False,
+                "charge_mosfet": True,
+                "discharge_mosfet": False,
             },
         ),
         (
@@ -326,8 +326,8 @@ async def test_problem_response(
                 "problem": False,
                 "problem_code": 0x0E00,
                 "problems": [BMSProblem(PT.FET_LOCKED, SV.INFO, "Charge MOSFET manually closed")],
-                "chrg_mosfet": False,
-                "dischrg_mosfet": True,
+                "charge_mosfet": False,
+                "discharge_mosfet": True,
             },
         ),
         (
@@ -337,8 +337,8 @@ async def test_problem_response(
                 "problem": True,
                 "problem_code": 0x1300,
                 "problems": [BMSProblem(PT.UNKNOWN, SV.WARN, "Unknown problem value 0x13")],
-                "chrg_mosfet": False,
-                "dischrg_mosfet": True,
+                "charge_mosfet": False,
+                "discharge_mosfet": True,
             },
         ),
     ],
@@ -348,15 +348,15 @@ async def test_fet_states(
     monkeypatch: pytest.MonkeyPatch,
     patch_bms_timeout,
     patch_bleak_client,
-    dischrg_state: int,
-    chrg_state: int,
+    discharge_state: int,
+    charge_state: int,
     expected: BMSSample,
 ) -> None:
     """Test that charge and discharge MOSFET states are decoded independently."""
 
     frame: bytearray = bytearray(MockANTBleakClient.RESP[0x1])
     pos: Final[int] = 46 + (frame[BMS._TEMP_POS] + frame[BMS._CELL_COUNT]) * 2
-    frame[pos : pos + 2] = bytes([dischrg_state, chrg_state])
+    frame[pos : pos + 2] = bytes([discharge_state, charge_state])
     frame[-4:-2] = crc_modbus(frame[1:-4]).to_bytes(2, "little")
 
     patch_bms_timeout()

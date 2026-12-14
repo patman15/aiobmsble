@@ -59,8 +59,8 @@ _RESULT_DEFS: Final[BMSSample] = {
     "problem_code": 512,
     "problems": [BMSProblem(PT.CELL_OV, SV.PROTECT, "Cell overvoltage")],
     "balancer": False,
-    "chrg_mosfet": False,
-    "dischrg_mosfet": True,
+    "charge_mosfet": False,
+    "discharge_mosfet": True,
     "runtime": 169081843,
 }
 
@@ -99,8 +99,8 @@ _RESULT_DEFS_CAP: Final[BMSSample] = {
     "problem_code": 0,
     "problems": [],
     "balancer": False,
-    "chrg_mosfet": True,
-    "dischrg_mosfet": True,
+    "charge_mosfet": True,
+    "discharge_mosfet": True,
 }
 
 

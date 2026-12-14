@@ -38,8 +38,8 @@ _RESULT_DEFS: Final[BMSSample] = {
     "temperature": [TS(27.3), TS(26.8), TS(27.5)],
     "temp_count": 3,
     "voltage": 13.3,
-    "chrg_mosfet": True,
-    "dischrg_mosfet": True,
+    "charge_mosfet": True,
+    "discharge_mosfet": True,
     "heater": False,
 }
 

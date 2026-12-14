@@ -52,8 +52,8 @@ class BMS(BaseBMS):
         BMSDp("total_charge", 58, 4, False, lambda x: x // 1000),
         BMSDp("delta_cell_voltage", 82, 2, False, lambda x: x / 1000),
         BMSDp("power", 62, 4, True, float),
-        BMSDp("chrg_mosfet", 47, 1, False, lambda x: x == 0x1),
-        BMSDp("dischrg_mosfet", 46, 1, False, lambda x: x == 0x1),
+        BMSDp("charge_mosfet", 47, 1, False, lambda x: x == 0x1),
+        BMSDp("discharge_mosfet", 46, 1, False, lambda x: x == 0x1),
         BMSDp("balancer", 48, 1, False, lambda x: bool(x & 0x4)),
     )
     # problem_code: chMosState (bits 8-15) | disMosState (bits 0-7), states 0/1 are no problem,

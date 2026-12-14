@@ -49,8 +49,8 @@ _RESULT_DEFS: Final[BMSSample] = {
     "problems": [],
     "balancing_cells": 0,
     "balancer": False,
-    "chrg_mosfet": True,
-    "dischrg_mosfet": True,
+    "charge_mosfet": True,
+    "discharge_mosfet": True,
 }
 
 
@@ -75,8 +75,8 @@ _RESULT_UNIT_BASE: Final[BMSSample] = {
     "problems": [],
     "balancing_cells": 0,
     "balancer": False,
-    "chrg_mosfet": True,
-    "dischrg_mosfet": True,
+    "charge_mosfet": True,
+    "discharge_mosfet": True,
 }
 # Fogstar Drift 628 Ah capture (control byte 0x88 after NTC temps): 100 mA/100 mAh
 _RESULT_10D: Final[BMSSample] = _RESULT_UNIT_BASE | {

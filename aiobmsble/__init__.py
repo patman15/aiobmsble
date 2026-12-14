@@ -371,8 +371,8 @@ class BMSSample(BatterySample, total=False):
     problems: list[BMSProblem]  # decoded problem_code and failed value sanity checks
 
     # BMS switches
-    chrg_mosfet: bool  # True: enabled
-    dischrg_mosfet: bool  # True: enabled
+    charge_mosfet: bool  # True: enabled
+    discharge_mosfet: bool  # True: enabled
     heater: bool  # True: enabled/heating
 
     # battery pack data

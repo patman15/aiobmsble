@@ -32,8 +32,8 @@ class BMS(BaseBMS):
         BMSDp("cycle_charge", 11, 2, False, lambda x: x / 100),
         BMSDp("design_capacity", 15, 2, False, lambda x: x // 100),
         BMSDp("cycles", 17, 2, False),
-        BMSDp("chrg_mosfet", 25, 1, False, lambda x: bool(x & 0x4)),
-        BMSDp("dischrg_mosfet", 25, 1, False, lambda x: bool(x & 0x8)),
+        BMSDp("charge_mosfet", 25, 1, False, lambda x: bool(x & 0x4)),
+        BMSDp("discharge_mosfet", 25, 1, False, lambda x: bool(x & 0x8)),
         BMSDp("problem_code", 21, 6, False, lambda x: x & BMS._PRB_MASK),
     )
 
