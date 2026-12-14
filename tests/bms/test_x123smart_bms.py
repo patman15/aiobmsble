@@ -38,6 +38,7 @@ _PROTO_DEFS: Final[bytes] = (
     b"E_000000_000000_000000_64\r"  # SoC 100 %
     b"H_5F_08E8_08FC_63_0005E9_0005DE\r"  # health 95 % (not recorded)
 )
+_MISSING_CELL_DEFS: Final[bytes] = _PROTO_DEFS.replace(b"C_02_04_2BC_12C_03_30\r", b"")
 
 # settings reply: V-min 2.90 V, V-max 3.70 V, T-min charge 0 C, T-max 55 C,
 # balance 3.50 V (unused), T-min discharge -20 C
@@ -283,7 +284,7 @@ async def test_invalid_cell_line(line: bytes) -> None:
         (b"X" + _PROTO_DEFS[1:], ValueError),
         (b"U." + _PROTO_DEFS[2:], ValueError),
         (_PROTO_DEFS[:18] + _PROTO_DEFS[24:], ValueError),
-        (_PROTO_DEFS.replace(b"C_02_04_2BC_12C_03_30\r", b""), ValueError),
+        (_MISSING_CELL_DEFS, ValueError),
     ],
     ids=[
         "empty",
