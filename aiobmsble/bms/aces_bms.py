@@ -40,4 +40,4 @@ class BMS(JBDBMS):
     @staticmethod
     def uuid_tx() -> str:
         """Return 16-bit UUID of characteristic used to send commands."""
-        return "ffe2"
+        return "ffe1"
