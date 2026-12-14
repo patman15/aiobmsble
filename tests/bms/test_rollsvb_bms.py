@@ -44,7 +44,7 @@ _RESULT: Final[BMSSample] = {
     "cycle_charge": 117.1,
     "cycle_energy": 3114.86,
     "cycles": 2,
-    "temperature": [TS(17.0, TSKind.GENERIC), TS(17.0, TSKind.GENERIC)],
+    "temperatures": [TS(17.0, TSKind.GENERIC), TS(17.0, TSKind.GENERIC)],
     "cell_count": 8,
     "delta_cell_voltage": 0.003,
     "power": 0.0,

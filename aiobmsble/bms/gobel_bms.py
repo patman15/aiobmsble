@@ -194,7 +194,7 @@ class BMS(BaseBMS):
             start=BMS._CELLV_START,
         )
 
-        result["temperature"] = BMS._decode_temp(
+        result["temperatures"] = BMS._decode_temp(
             self._msg,
             values=min(result.get("temp_count", 0), BMS._MAX_TEMP),
             start=BMS._TEMP_START,
@@ -211,6 +211,6 @@ class BMS(BaseBMS):
             types=(TSKind.MOSFET,),
         )
         if fet_temp[0] != -0.1:
-            result["temperature"].append(fet_temp[0])
+            result["temperatures"].append(fet_temp[0])
 
         return result

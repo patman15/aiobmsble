@@ -108,7 +108,7 @@ _RESULT_DEFS: Final[dict[str, BMSSample]] = {
         "cycle_energy": 833.23,
         "runtime": 198657,
         "delta_cell_voltage": 0.011,
-        "temperature": [TS(v, TSKind.CELL) for v in (35.0, 26.0, 26.0, 26.0)]
+        "temperatures": [TS(v, TSKind.CELL) for v in (35.0, 26.0, 26.0, 26.0)]
         + [TS(44.0, TSKind.MOSFET), TS(26.0, TSKind.AMBIENT)],
         "charge_mosfet": True,
         "discharge_mosfet": True,
@@ -133,7 +133,7 @@ _RESULT_DEFS: Final[dict[str, BMSSample]] = {
         "power": 23.29,
         "cycle_energy": 8487.712,
         "delta_cell_voltage": 0.018,
-        "temperature": [TS(v, TSKind.CELL) for v in (17.0, 26.0, 26.0, 26.0)]
+        "temperatures": [TS(v, TSKind.CELL) for v in (17.0, 26.0, 26.0, 26.0)]
         + [TS(18.0, TSKind.MOSFET), TS(26.0, TSKind.AMBIENT)],
         "charge_mosfet": True,
         "discharge_mosfet": True,

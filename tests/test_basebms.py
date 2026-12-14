@@ -944,7 +944,7 @@ def test_problems(problem_sample: tuple[BMSSample, str]) -> None:
             [BMSProblem(PrbType.SENSOR_FAILURE, Severity.FAULT, "Non-finite value")],
         ),
         (
-            {"temperature": [TempSensor(float("nan"))]},
+            {"temperatures": [TempSensor(float("nan"))]},
             [BMSProblem(PrbType.SENSOR_FAILURE, Severity.FAULT, "Non-finite value")],
         ),
         (
@@ -989,7 +989,7 @@ def test_problems(problem_sample: tuple[BMSSample, str]) -> None:
         "info_kept",
         "nan_current",
         "nan_cell_voltage",
-        "nan_temperature",
+        "nan_temperatures",
         "missing_cell",
         "surplus_cell",
         "negative_delta_voltage",

@@ -68,7 +68,7 @@ _RESULT_DEFS: BMSSample = {
                 3.272,
                 3.272,
             ],
-            temperature=(
+            temperatures=(
                 [TS(v, TSKind.CELL) for v in (25.0, 23.8, 23.9, 24.9)]
                 + [TS(28.1, TSKind.AMBIENT), TS(26.6, TSKind.MOSFET)]
             ),
@@ -103,7 +103,7 @@ _RESULT_DEFS: BMSSample = {
                 3.528,
                 3.529,
             ],
-            temperature=(
+            temperatures=(
                 [TS(v, TSKind.CELL) for v in (25.0, 23.8, 23.9, 24.9)]
                 + [TS(28.1, TSKind.AMBIENT), TS(26.6, TSKind.MOSFET)]
             ),

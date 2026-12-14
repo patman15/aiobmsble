@@ -124,7 +124,7 @@ _RESULT_DEFS: dict[str, BMSSample] = {
         "power": 0.0,
         "battery_charging": False,
         "cell_voltages": [3.297, 3.295, 3.297, 3.292],
-        "temperature": [
+        "temperatures": [
             TS(23.3, TSKind.AMBIENT),
             TS(24.1, TSKind.MOSFET),
             TS(22.7, TSKind.CELL),
@@ -166,7 +166,7 @@ _RESULT_DEFS: dict[str, BMSSample] = {
             3.295,
             3.294,
         ],
-        "temperature": [TS(18.0, TSKind.AMBIENT), TS(19.7, TSKind.MOSFET)]
+        "temperatures": [TS(18.0, TSKind.AMBIENT), TS(19.7, TSKind.MOSFET)]
         + [TS(v, TSKind.CELL) for v in (18.0, 18.0, 18.0, 18.8)],
         "delta_cell_voltage": 0.012,
         "runtime": 62589,
@@ -196,7 +196,7 @@ _RESULT_DEFS: dict[str, BMSSample] = {
             3.255,
             3.256,
         ],
-        "temperature": [TS(25.5, TSKind.AMBIENT), TS(25.2, TSKind.MOSFET)]
+        "temperatures": [TS(25.5, TSKind.AMBIENT), TS(25.2, TSKind.MOSFET)]
         + [TS(v, TSKind.CELL) for v in (27.0, 26.0, 28.0, 27.3)],
         "voltage": 52.16,
         "current": -16.2,
@@ -235,7 +235,7 @@ _RESULT_DEFS: dict[str, BMSSample] = {
             3.314,
             3.311,
         ],
-        "temperature": [
+        "temperatures": [
             TS(27.0, TSKind.AMBIENT),
             TS(29.0, TSKind.MOSFET),
             TS(26.0, TSKind.CELL),
@@ -279,7 +279,7 @@ _RESULT_DEFS: dict[str, BMSSample] = {
             3.315,
             3.317,
         ],
-        "temperature": [
+        "temperatures": [
             TS(32.0, TSKind.AMBIENT),
             TS(34.0, TSKind.MOSFET),
             TS(29.0, TSKind.CELL),

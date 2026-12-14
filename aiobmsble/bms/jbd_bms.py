@@ -286,7 +286,7 @@ class BMS(BaseBMS):
         if int.from_bytes(self._msg[ctrl : ctrl + 1]) & 0x80:
             result |= BMS._decode_data(self._FIELDS_D10, self._msg)
 
-        result["temperature"] = BMS._decode_temp(
+        result["temperatures"] = BMS._decode_temp(
             self._msg,
             values=result.get("temp_count", 0),
             start=27,

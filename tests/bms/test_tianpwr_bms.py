@@ -53,7 +53,7 @@ _RESULT_DEFS: Final[BMSSample] = {
         3.422,
         3.429,
     ],
-    "temperature": [TS(23.0)] * 4 + [TS(23.0, TSKind.AMBIENT), TS(25.0, TSKind.MOSFET)],
+    "temperatures": [TS(23.0)] * 4 + [TS(23.0, TSKind.AMBIENT), TS(25.0, TSKind.MOSFET)],
     "delta_cell_voltage": 0.014,
     "balancing_cells": 0,
     "balancer": False,

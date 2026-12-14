@@ -227,7 +227,7 @@ class BMS(BaseBMS):
                     self._log.debug("MOS temperature invalid, deactivating")
                     self._fet_avail = False
                 else:
-                    result["temperature"] = [
+                    result["temperatures"] = [
                         TempSensor(
                             int.from_bytes(
                                 self._msg[BMS._MOSTEMP_POS : BMS._MOSTEMP_POS + 2],
@@ -257,7 +257,7 @@ class BMS(BaseBMS):
 
         rt1_msg: Final[bytes] = next(iter(rt_msgs.values()))
         # add temperature sensors
-        result.setdefault("temperature", []).extend(
+        result.setdefault("temperatures", []).extend(
             BMS._decode_temp(
                 rt1_msg,
                 values=result.get("temp_count", 0),

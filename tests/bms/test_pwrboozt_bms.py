@@ -28,7 +28,7 @@ _RESULT_DEFS: Final[BMSSample] = {
     "problems": [],
     "heater": False,
     "cell_voltages": [3.406, 3.404, 3.409, 3.399],
-    "temperature": [TS(14.0)] * 4,
+    "temperatures": [TS(14.0)] * 4,
     "cell_count": 4,
     "delta_cell_voltage": 0.01,
     "cycle_charge": 103.95,

@@ -59,7 +59,7 @@ _RESULT_DEFS: Final[BMSSample] = {
         3.4,
         3.399,
     ],
-    "temperature": [TS(v, TSKind.CELL) for v in (23.2, 23.1, 22.9, 23.4)]
+    "temperatures": [TS(v, TSKind.CELL) for v in (23.2, 23.1, 22.9, 23.4)]
     + [TS(29.3, TSKind.AMBIENT), TS(24.5, TSKind.MOSFET)],
     "delta_cell_voltage": 0.022,
     "pack_count": 1,

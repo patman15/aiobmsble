@@ -113,7 +113,7 @@ class BMS(BaseBMS):
         result["cell_voltages"] = BMS._decode_cells(
             msgs[0x00], cells=BMS._MAX_CELLS, start=BMS._HEAD_LEN
         )
-        result["temperature"] = BMS._decode_temp(
+        result["temperatures"] = BMS._decode_temp(
             msgs[0x20], values=BMS._MAX_TEMPS, start=BMS._HEAD_LEN, offset=40
         )
 

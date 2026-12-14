@@ -123,7 +123,7 @@ class BMS(BaseBMS):
         result["cell_voltages"] = BMS._decode_cells(
             self._msg[0x3E], cells=result.get("cell_count", 0), start=5
         )
-        result["temperature"] = BMS._decode_temp(
+        result["temperatures"] = BMS._decode_temp(
             self._msg[0x24],
             values=result.get("temp_count", 0) + 2,
             start=5,

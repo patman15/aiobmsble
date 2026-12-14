@@ -119,7 +119,7 @@ _RESULT_DEFS: Final[dict[str, BMSSample]] = {
             3.272,
         ],
         "balancer": True,
-        "temperature": [TS(50.24), TS(50.24)],
+        "temperatures": [TS(50.24), TS(50.24)],
         "problem": False,
         "problem_code": 0,
         "problems": [],
@@ -157,7 +157,7 @@ _RESULT_DEFS: Final[dict[str, BMSSample]] = {
         "problem": False,
         "problem_code": 0,
         "problems": [],
-        "temperature": [TS(v) for v in (28.2, 28.09, 31.4, 61.9)],
+        "temperatures": [TS(v) for v in (28.2, 28.09, 31.4, 61.9)],
         "voltage": 52.404,
     },
 }

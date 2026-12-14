@@ -22,7 +22,7 @@ _RESULT_DEFS: Final[BMSSample] = {
     "current": 0.0,
     "cycles": 2,
     "temp_count": 4,
-    "temperature": [
+    "temperatures": [
         TS(15.3, TSKind.CELL),
         TS(15.6, TSKind.CELL),
         TS(17.2, TSKind.MOSFET),

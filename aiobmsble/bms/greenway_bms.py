@@ -230,7 +230,7 @@ class BMS(BaseBMS):
                 )
             )
 
-        result.setdefault("temperature", []).extend(
+        result.setdefault("temperatures", []).extend(
             self._decode_temp(
                 self._msg[_MsgT.TEMP],
                 values=7,

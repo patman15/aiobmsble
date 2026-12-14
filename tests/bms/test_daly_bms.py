@@ -29,7 +29,7 @@ _PROTO_DEFS: Final[dict[int, dict[bytes, bytes]]] = {
             b"\x80\x00\x04\x00\x04\x00\x39\x00\x01\x00\x00\x00\x01\x10\x2e\x01\x41\x00\x2a\x00"
             b"\x00\x00\x00\x00\x00\x00\x00\xa0\xdf"
         ),  # 'voltage': 14.0, 'current': 3.0, 'battery_level': 90.0, 'cycles': 57,
-        # 'cycle_charge': 345.6, 'numTemp': 4, 'temperature': 21.5, 'cycle_energy': 4838.400000000001,
+        # 'cycle_charge': 345.6, 'numTemp': 4, 'temperatures': 21.5, 'cycle_energy': 4838.400000000001,
         # 'power': 42.0, 'battery_charging': True, 'runtime': none!, 'delta_cell_voltage': 0.321
         FET_INFO: (
             b"\xd2\x03\x12\x00\x00\x00\x00\x75\x30\x00\x00\x00\x4e\xff\xff\xff\xff\xff\xff\xff"
@@ -94,7 +94,7 @@ _RESULT_DEFS: Final[dict[int, BMSSample]] = {
         "discharge_mosfet": True,
         "balancing_cells": 1,
         "balancer": True,
-        "temperature": [
+        "temperatures": [
             TS(38.0, TSKind.MOSFET),
             TS(20.0, TSKind.GENERIC),
             TS(21.0, TSKind.GENERIC),
@@ -114,7 +114,7 @@ _RESULT_DEFS: Final[dict[int, BMSSample]] = {
             3.235,
             3.284,
         ],
-        "temperature": [TS(215.0, TSKind.GENERIC), TS(215.0, TSKind.GENERIC)],
+        "temperatures": [TS(215.0, TSKind.GENERIC), TS(215.0, TSKind.GENERIC)],
         "battery_charging": False,
         "delta_cell_voltage": 0.068,
         "power": -10.4,
@@ -252,7 +252,7 @@ async def test_update_nomos(
     bms = BMS(generate_ble_device(), config=BMSConfig())
 
     assert await bms.update() == _RESULT_DEFS[0xD2] | {
-        "temperature": [20.0, 21.0, 22.0, 23.0],
+        "temperatures": [20.0, 21.0, 22.0, 23.0],
     }
 
     await bms.disconnect()
@@ -303,7 +303,7 @@ async def test_fet_excl(
             _PROTO_DEFS[0xD2] | {FET_INFO: fet_info},
         )
         assert await bms.update() == _RESULT_DEFS[0xD2] | {
-            "temperature": [TS(v, TSKind.MOSFET) for v in expected]
+            "temperatures": [TS(v, TSKind.MOSFET) for v in expected]
             + [TS(v) for v in (20.0, 21.0, 22.0, 23.0)],
         }
 

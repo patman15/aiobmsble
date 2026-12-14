@@ -88,7 +88,7 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
         "cycle_charge": 82.78,
         "design_capacity": 90,
         "temp_count": 1,
-        "temperature": [TS(18.7, TSKind.MOSFET), TS(19.5, TSKind.CELL)],
+        "temperatures": [TS(18.7, TSKind.MOSFET), TS(19.5, TSKind.CELL)],
         "power": 53.117,
         "problem": True,
         "problem_code": 0x480000000,

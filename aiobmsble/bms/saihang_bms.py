@@ -117,7 +117,7 @@ class BMS(BaseBMS):
         result["cell_voltages"] = BMS._decode_cells(
             self._msg, cells=result.get("cell_count", 0), start=45
         )
-        result["temperature"] = BMS._decode_temp(
+        result["temperatures"] = BMS._decode_temp(
             self._msg,
             values=result.get("temp_count", 0),
             start=87,
@@ -132,6 +132,6 @@ class BMS(BaseBMS):
             divider=10,
             types=(TSKind.MOSFET, TSKind.AMBIENT),
         )
-        result["temp_count"] = len(result["temperature"])
+        result["temp_count"] = len(result["temperatures"])
 
         return result

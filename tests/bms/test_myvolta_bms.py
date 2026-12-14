@@ -63,7 +63,7 @@ _RESULT_DEFS: Final[BMSSample] = {
     "power": -32.113,
     "battery_charging": False,
     "problem": False,
-    "temperature": [
+    "temperatures": [
         TS(t) for t in (17.1, 17.2, 17.2, 17.3, 17.2, 17.2, 16.6, 16.8, 16.7, 16.6, 16.9, 16.6)
     ],
 }

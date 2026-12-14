@@ -67,7 +67,7 @@ _RESULT_DEFS: Final[BMSSample] = {
     "balancer": False,
     "heater": False,
     "problem_code": 0,
-    "temperature": [TS(6.89, TSKind.CELL), TS(7.66, TSKind.PCB)],
+    "temperatures": [TS(6.89, TSKind.CELL), TS(7.66, TSKind.PCB)],
 }
 
 

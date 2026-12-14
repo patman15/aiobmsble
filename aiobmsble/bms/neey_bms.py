@@ -249,7 +249,7 @@ class BMS(BaseBMS):
             data: BMSSample = self._conv_data(
                 (BMS._FIELDS if self._proto == "v2" else BMS._FIELDS_v1), self._msg
             )
-            data["temperature"] = (
+            data["temperatures"] = (
                 BMS._decode_temp(self._msg, values=4, start=226)
                 if self._proto == "v2"
                 else BMS._decode_temp(self._msg, values=2, start=221)

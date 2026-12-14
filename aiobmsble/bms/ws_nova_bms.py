@@ -156,7 +156,7 @@ class BMS(BaseBMS):
 
         result: BMSSample = BMS._decode_data(BMS._FIELDS, self._msg, start=44)
         result["cell_voltages"] = BMS._decode_cells(self._msg, cells=16, start=12)
-        result["temperature"] = BMS._decode_temp(
+        result["temperatures"] = BMS._decode_temp(
             self._msg, values=4, start=48, size=1, signed=False, offset=40
         )
         self._msg_event.clear()

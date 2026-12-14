@@ -41,7 +41,7 @@ _RESULT_DEFS: Final[BMSSample] = {
     "problem_code": 0,
     "problems": [],
     "runtime": 406883,
-    "temperature": [TS(17.0)] * 2,
+    "temperatures": [TS(17.0)] * 2,
     "temp_count": 2,
     "voltage": 13.6,
     "charge_mosfet": False,

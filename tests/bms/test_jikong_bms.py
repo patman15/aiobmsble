@@ -267,7 +267,7 @@ _RESULT_DEFS: Final[dict[str, BMSSample]] = {
         "heater_current": 0.0,
         "power": 123.369,
         "battery_charging": True,
-        "temperature": [TS(18.1), TS(18.6), TS(22.8, TSKind.MOSFET)],
+        "temperatures": [TS(18.1), TS(18.6), TS(22.8, TSKind.MOSFET)],
         "temp_count": 7,
         "problem": False,
         "problem_code": 0,
@@ -292,7 +292,7 @@ _RESULT_DEFS: Final[dict[str, BMSSample]] = {
         "temp_count": 255,
         "problem_code": 0,
         "problems": [],
-        "temperature": [
+        "temperatures": [
             TS(31.0, TSKind.MOSFET),
             TS(28.4),
             TS(29.2),
@@ -324,7 +324,7 @@ _RESULT_DEFS: Final[dict[str, BMSSample]] = {
         "balance_current": 0.0,
         "temp_count": 255,
         "problem_code": 0,
-        "temperature": [
+        "temperatures": [
             TS(12.9, TSKind.MOSFET),
             TS(13.4),
             TS(12.8),
@@ -375,7 +375,7 @@ _RESULT_DEFS: Final[dict[str, BMSSample]] = {
         "balance_current": 0.0,
         "temp_count": 255,
         "problem_code": 0,
-        "temperature": [
+        "temperatures": [
             TS(12.9, TSKind.MOSFET),
             TS(13.4),
             TS(12.8),
@@ -429,7 +429,7 @@ _RESULT_DEFS: Final[dict[str, BMSSample]] = {
         "cell_count": 8,
         "delta_cell_voltage": 0.005,
         "battery_mode": BMSMode.BULK,
-        "temperature": [
+        "temperatures": [
             TS(26.2, TSKind.MOSFET),
             TS(23.3),
             TS(23.6),
@@ -742,10 +742,10 @@ async def test_hide_temp_count(
     else:
         ref_result |= {"temp_count": 251}
 
-    temperature: list[TS] = ref_result.get("temperature", [])
+    temperature: list[TS] = ref_result.get("temperatures", [])
     temperature.pop(1)  # remove sensor 1
     temperature.pop(1)  # remove sensor 2
-    ref_result["temperature"] = temperature.copy()
+    ref_result["temperatures"] = temperature.copy()
 
     assert await bms.update() == ref_result
 

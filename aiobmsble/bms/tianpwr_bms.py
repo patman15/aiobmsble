@@ -194,7 +194,7 @@ class BMS(BaseBMS):
                 self._msg.get(cmd, b""), cells=8, start=3
             )
 
-        result["temperature"] = BMS._decode_temp(
+        result["temperatures"] = BMS._decode_temp(
             self._msg[0x87],
             values=min(BMS._MAX_TEMP, result.get("temp_count", 0)),
             start=3,
@@ -202,7 +202,7 @@ class BMS(BaseBMS):
         )
 
         for idx, sensor_t in ((9, TSKind.AMBIENT), (11, TSKind.MOSFET)):
-            result["temperature"] += BMS._decode_temp(
+            result["temperatures"] += BMS._decode_temp(
                 self._msg[0x83], start=idx, divider=10, types=(sensor_t,)
             )
 

@@ -143,7 +143,7 @@ class BMS(EJBMS):
             "cell_voltages": BMS._decode_cells(
                 self._msg, cells=BMS._MAX_CELLS, start=BMS._CELL_POS
             ),
-            "temperature": BMS._decode_temp(
+            "temperatures": BMS._decode_temp(
                 self._msg, start=48, values=4, size=1, signed=False, offset=40
             ),
         }

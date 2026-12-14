@@ -39,7 +39,7 @@ class BMS(BaseBMS):
         BMSDp("battery_health", 10, 2, False),
         BMSDp("voltage", 14, 2, False, lambda x: x / 100),
         BMSDp("current", 16, 2, True),
-        BMSDp("temperature", 18, 2, True, lambda x: [TS(x / 10)]),
+        BMSDp("temperatures", 18, 2, True, lambda x: [TS(x / 10)]),
         BMSDp("pack_count", 42, 2, False),
         BMSDp("design_capacity", 108, 2, False),
         # BMSDp("problem_code", 100, 8, False), # not verified
@@ -167,7 +167,7 @@ class BMS(BaseBMS):
             pack_sample["cell_voltages"] = BMS._decode_cells(
                 pack_response, cells=pack_response[BMS._CELLNUM_POS], start=BMS._CELL_POS
             )
-            pack_sample["temperature"] = BMS._decode_temp(  # 4x cell temperature + 4 reserved
+            pack_sample["temperatures"] = BMS._decode_temp(  # 4x cell temperature + 4 reserved
                 pack_response, values=pack_response[BMS._TEMPNUM_POS], start=BMS._TEMP_POS
             )
             result.setdefault("packs", []).append(pack_sample)

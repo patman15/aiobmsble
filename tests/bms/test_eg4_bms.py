@@ -42,7 +42,7 @@ _RESULT_DEFS: Final[BMSSample] = {
     "problem_code": 0,
     "problem": False,
     "problems": [],
-    "temperature": [TS(17.0, TSKind.PCB)]
+    "temperatures": [TS(17.0, TSKind.PCB)]
     + [TS(v, TSKind.CELL) for v in (17.0, -56.0, 0.0, 0.0, 0.0, 0.0)],
 }
 

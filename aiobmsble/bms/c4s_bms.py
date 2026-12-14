@@ -57,7 +57,7 @@ class BMS(VatrerBMS):
         result["cell_voltages"] = BMS._decode_cells(
             self._msg[BMS._REG_COUNT * 2], cells=result.get("cell_count", 0), start=47
         )
-        result["temperature"] = BMS._decode_temp(
+        result["temperatures"] = BMS._decode_temp(
             self._msg[BMS._REG_COUNT * 2],
             start=35,
             values=BMS._TEMPS,

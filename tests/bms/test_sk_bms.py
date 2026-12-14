@@ -44,7 +44,7 @@ _RESULT_DEFS: Final[BMSSample] = {
     "balancer": False,
     "cell_count": 4,
     "temp_count": 2,
-    "temperature": [
+    "temperatures": [
         TS(21.1, TSKind.CELL),
         TS(22.0, TSKind.CELL),
         TS(20.8, TSKind.MOSFET),

@@ -42,7 +42,7 @@ _RESULT_DEFS: Final[BMSSample] = {
     "runtime": 6246,
     "cell_count": 4,
     "cell_voltages": [3.43, 3.425, 3.432, 3.417],
-    "temperature": [TS(t, TSKind.CELL) for t in (22.4, 22.3, 21.7)],
+    "temperatures": [TS(t, TSKind.CELL) for t in (22.4, 22.3, 21.7)],
     "delta_cell_voltage": 0.015,
     "problem": False,
     "problem_code": 0,
@@ -68,7 +68,7 @@ _RESULT_UNIT_BASE: Final[BMSSample] = {
     "runtime": 292903,
     "cell_count": 4,
     "cell_voltages": [3.43, 3.425, 3.432, 3.417],
-    "temperature": [TS(t, TSKind.CELL) for t in (19.9, 18.1, 18.2)],
+    "temperatures": [TS(t, TSKind.CELL) for t in (19.9, 18.1, 18.2)],
     "delta_cell_voltage": 0.015,
     "problem": False,
     "problem_code": 0,
@@ -109,7 +109,7 @@ class MockJBDBleakClient(MockBleakClient):
         CMD_INFO: (
             b"\xdd\x03\x00\x1d\x06\x18\xfe\xe1\x01\xf2\x01\xf4\x00\x2a\x2c\x7c\x00\x00\x00"
             b"\x00\x00\x00\x80\x64\x03\x04\x03\x0b\x8b\x0b\x8a\x0b\x84\xf8\x84\x77"
-        ),  # {'voltage': 15.6, 'current': -2.87, 'battery_level': 100, 'cycle_charge': 4.98, 'cycles': 42, 'temperature': 22.133333333333347}
+        ),  # {'voltage': 15.6, 'current': -2.87, 'battery_level': 100, 'cycle_charge': 4.98, 'cycles': 42, 'temperatures': 22.133333333333347}
         CMD_CELL: (
             b"\xdd\x04\x00\x08\x0d\x66\x0d\x61\x0d\x68\x0d\x59\xfe\x3c\x77"
         ),  # {'cell#0': 3.43, 'cell#1': 3.425, 'cell#2': 3.432, 'cell#3': 3.417}
@@ -200,7 +200,7 @@ class MockOversizedBleakClient(MockJBDBleakClient):
             b"\xdd\x03\x00\x1d\x06\x18\xfe\xe1\x01\xf2\x01\xf4\x00\x2a\x2c\x7c\x00\x00\x00"
             b"\x00\x00\x00\x80\x64\x03\x04\x03\x0b\x8b\x0b\x8a\x0b\x84\xf8\x84\x77"
             b"\00\00\00\00\00\00"  # oversized response
-        ),  # {'voltage': 15.6, 'current': -2.87, 'battery_level': 100, 'cycle_charge': 4.98, 'cycles': 42, 'temperature': 22.133333333333347}
+        ),  # {'voltage': 15.6, 'current': -2.87, 'battery_level': 100, 'cycle_charge': 4.98, 'cycles': 42, 'temperatures': 22.133333333333347}
         MockJBDBleakClient.CMD_CELL: (
             b"\xdd\x04\x00\x08\x0d\x66\x0d\x61\x0d\x68\x0d\x59\xfe\x3c\x77"
             b"\00\00\00\00\00\00\00\00\00\00\00\00"  # oversized response

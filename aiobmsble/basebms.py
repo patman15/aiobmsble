@@ -436,7 +436,7 @@ class BaseBMS(ABC):
         cell_count: Final[int] = data.get("cell_count", 0)
         cell_voltages: Final[list[float]] = data.get("cell_voltages", [])
         delta: Final[float] = data.get("delta_cell_voltage", 0)
-        temps: Final[list[float]] = [float(t) for t in data.get("temperature", [])]
+        temps: Final[list[float]] = [float(t) for t in data.get("temperatures", [])]
         voltage: Final[float | None] = data.get("voltage")
 
         checks: Final[list[tuple[bool, PrbType, Severity | None, str]]] = [

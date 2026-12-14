@@ -26,7 +26,7 @@ _RESULT_DEFS: BMSSample = {
     "cycles": 239,
     "balancing_cells": 0x1FB7,
     "balancer": True,
-    "temperature": [TS(22.7, TSKind.CELL_MAX), TS(22.2, TSKind.CELL_MIN)],
+    "temperatures": [TS(22.7, TSKind.CELL_MAX), TS(22.2, TSKind.CELL_MIN)],
     "packs": [
         {
             "current": -3.84,
@@ -55,7 +55,7 @@ _RESULT_DEFS: BMSSample = {
                 3.31,
                 3.308,
             ],
-            "temperature": [TS(t, TSKind.CELL) for t in (22.2, 22.4, 22.7, 22.4)],
+            "temperatures": [TS(t, TSKind.CELL) for t in (22.2, 22.4, 22.7, 22.4)],
             "delta_cell_voltage": 0.004,
             "cycle_energy": 3935.675,
             "power": -203.597,

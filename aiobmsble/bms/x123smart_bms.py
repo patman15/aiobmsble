@@ -297,7 +297,7 @@ class BMS(BaseBMS):
 
         return {
             "cell_voltages": cell_v,
-            "temperature": cell_t,
+            "temperatures": cell_t,
             "charge_mosfet": bool(cell_s & 0x1),
             "discharge_mosfet": bool(cell_s & 0x1),
             "problem_code": cell_s & 0x0EFC,

@@ -169,7 +169,7 @@ class BMS(BaseBMS):
             _MsgT.TEMPS5,
             # MsgT.TEMPS6, MsgT.TEMPS7, MsgT.TEMPS8,
         ):
-            result.setdefault("temperature", []).extend(
+            result.setdefault("temperatures", []).extend(
                 self._decode_temp(
                     self._msg[msg_type],
                     values=4,

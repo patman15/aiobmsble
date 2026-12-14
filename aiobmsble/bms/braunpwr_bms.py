@@ -252,7 +252,7 @@ class BMS(BaseBMS):
         data["cell_voltages"] = BMS._decode_cells(
             self._msg[0x2], cells=data.get("cell_count", 0), start=4
         )
-        data["temperature"] = BMS._decode_temp(
+        data["temperatures"] = BMS._decode_temp(
             self._msg[0x3],
             values=data.get("temp_count", 0),
             start=4,

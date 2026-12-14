@@ -323,7 +323,7 @@ class BatterySample(TypedDict, total=False):
     design_capacity: int  # [Ah]
     power: float  # [W] (positive: charging)
     temp_count: int  # [#]
-    temperature: list[TempSensor]  # [°C]
+    temperatures: list[TempSensor]  # [°C]
     voltage: float  # [V]
 
 

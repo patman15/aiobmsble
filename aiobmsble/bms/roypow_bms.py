@@ -182,7 +182,7 @@ class BMS(BaseBMS):
             cells=max(0, (len(self._msg.get(0x2, b"")) - 11) // 2),
             start=9,
         )
-        result["temperature"] = BMS._decode_temp(
+        result["temperatures"] = BMS._decode_temp(
             self._msg.get(0x3, b""),
             values=result.get("temp_count", 0),
             start=14,

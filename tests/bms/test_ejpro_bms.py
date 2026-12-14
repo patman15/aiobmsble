@@ -26,7 +26,7 @@ _RESULT_DEFS: Final[BMSSample] = {
     "delta_cell_voltage": 0.002,
     "discharge_mosfet": True,
     "power": -44.038,
-    "temperature": [TS(6.0)],
+    "temperatures": [TS(6.0)],
     "problem": False,
     "problem_code": 0,
     "problems": [],

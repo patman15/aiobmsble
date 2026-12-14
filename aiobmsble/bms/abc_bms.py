@@ -190,7 +190,7 @@ class BMS(BaseBMS):
                 byteorder="little",
                 size=2,
             )[::2],
-            "temperature": BMS._decode_temp(
+            "temperatures": BMS._decode_temp(
                 self._msg[0xF2],
                 start=5,
                 values=result.get("temp_count", 0),

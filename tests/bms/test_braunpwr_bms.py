@@ -45,7 +45,7 @@ _RESULT_DEFS: Final[BMSSample] = {
     "design_capacity": 300,
     "power": -610.399,
     "temp_count": 4,
-    "temperature": [TS(23.0, TSKind.CELL)] * 4,
+    "temperatures": [TS(23.0, TSKind.CELL)] * 4,
     "delta_cell_voltage": 0.011,
     "cycle_energy": 13341.361,
     "battery_charging": False,

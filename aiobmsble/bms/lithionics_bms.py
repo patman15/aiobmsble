@@ -42,7 +42,7 @@ class BMS(BaseBMS):
         BMSDp("voltage", 0, 1, False, lambda x: x / 100, _Msg.prim),
         BMSDp("cell_voltages", 1, 4, False, lambda x: x / 100, _Msg.prim),
         BMSDp(
-            "temperature",
+            "temperatures",
             5,
             2,
             False,
@@ -62,12 +62,12 @@ class BMS(BaseBMS):
         BMSDp("current", 6, 1, False, lambda x: x / 10, _Msg.prim),
         BMSDp("power", 7, 1, False, lambda x: x, _Msg.prim),
         BMSDp("battery_charging", 5, 1, False, lambda x: x == 1, _Msg.prim),
-        BMSDp("temperature", 8, 1, False, lambda x: round((x - 32) * 5 / 9, 3), _Msg.prim),
+        BMSDp("temperatures", 8, 1, False, lambda x: round((x - 32) * 5 / 9, 3), _Msg.prim),
         BMSDp("problem_code", 9, 1, False, lambda x: int(str(x), 16) & BMS._PRB_MASK, _Msg.prim),
     )
     _PFIELDS: Final[tuple[BMSDp[BMSPackValue], ...]] = (
         BMSDp("cell_count", 5, 1, False, int),
-        BMSDp("temperature", 6, 2, False),
+        BMSDp("temperatures", 6, 2, False),
         BMSDp("delta_cell_voltage", 8, 2, False),
     )
 
@@ -176,7 +176,7 @@ class BMS(BaseBMS):
         result: PackSample = {}
         for field in BMS._PFIELDS:
             values: list[str] = fields[field.pos : field.pos + field.size]
-            if field.key == "temperature":
+            if field.key == "temperatures":
                 result[field.key] = [TS(float(value)) for value in values]
             elif field.key == "delta_cell_voltage":
                 result[field.key] = (BMS._int(values[1]) - BMS._int(values[0])) / 100
@@ -238,7 +238,7 @@ class BMS(BaseBMS):
                 result[field.key] = [
                     field.fct(BMS._int(msg[i])) for i in range(start + field.pos, end)
                 ]
-            elif field.key == "temperature":
+            elif field.key == "temperatures":
                 result[field.key] = [
                     TS(field.fct(BMS._int(msg[i]))) for i in range(start + field.pos, end)
                 ]

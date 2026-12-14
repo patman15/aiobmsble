@@ -44,7 +44,7 @@ type CommonValue = Literal[
     "design_capacity",
     "power",
     "temp_count",
-    "temperature",
+    "temperatures",
     "voltage",
 ]
 

@@ -47,7 +47,7 @@ class BMS(BaseBMS):
         BMSDp("battery_level", 14, 1, False, idx=_Cmd.LEGINFO1),
         BMSDp("cycle_charge", 12, 2, False, lambda x: x / 1000, _Cmd.LEGINFO1),
         BMSDp(
-            "temperature",
+            "temperatures",
             12,
             2,
             False,

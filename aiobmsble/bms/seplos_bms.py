@@ -323,7 +323,7 @@ class BMS(BaseBMS):
             )
 
             # add temperature sensors (4x cell temperature + 4 reserved)
-            pack_sample["temperature"] = BMS._decode_temp(
+            pack_sample["temperatures"] = BMS._decode_temp(
                 self._msg[pack << 8 | BMS._PIB_LEN],
                 values=4,
                 start=BMS._TEMP_START,

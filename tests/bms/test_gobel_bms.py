@@ -60,7 +60,7 @@ _RESULT_MAIN_DATA: Final[BMSSample] = {
     "problem": False,
     "problem_code": 0,
     "temp_count": 1,
-    "temperature": [TS(20.9), TS(21.1, TSKind.MOSFET)],
+    "temperatures": [TS(20.9), TS(21.1, TSKind.MOSFET)],
     "voltage": 13.31,
 }
 
@@ -281,7 +281,7 @@ def _build_test_frame(reg_values: dict[int, int]) -> bytearray:
         # Zero cells - empty cell_voltages list
         ({15: 0}, "cell_voltages", []),
         # Zero temp sensors with invalid MOSFET temp - empty temperature list
-        ({46: 0, 57: 0xFFFF}, "temperature", []),
+        ({46: 0, 57: 0xFFFF}, "temperatures", []),
         # Alarm flags set (6-byte big-endian: 0x000100020003)
         ({8: 0x0001, 9: 0x0002, 10: 0x0003}, "problem_code", 0x000100020003),
         # Zero capacity values are included as 0 (framework pattern)
@@ -328,7 +328,7 @@ async def test_fet_temp_ffff_invalid(monkeypatch: pytest.MonkeyPatch, patch_blea
     result: BMSSample = await bms.update()
 
     # Should only have one temperature (not the invalid MOSFET temp)
-    assert result.get("temperature", []) == [25.0]
+    assert result.get("temperatures", []) == [25.0]
 
     await bms.disconnect()
 
