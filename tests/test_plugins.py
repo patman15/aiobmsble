@@ -7,7 +7,7 @@ from pathlib import Path
 import pkgutil
 import random
 from types import ModuleType
-from typing import Final, TypeAliasType, get_args, get_type_hints
+from typing import Any, Final, TypeAliasType, get_args, get_type_hints
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.service import BleakGATTService
@@ -16,11 +16,12 @@ import pytest
 import aiobmsble
 from aiobmsble import PROBLEM_DEFAULTS, BatterySample, BMSProblem, BMSSample, PrbType
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import BMSPackValue, BMSValue, CommonValue
+from aiobmsble.plugin import BMSDp, BMSPackValue, BMSValue, CommonValue
 from aiobmsble.test_data import bms_advertisements, ignore_advertisements
 from aiobmsble.utils import _load_bms_plugins
 from tests.bluetooth import generate_ble_device
 from tests.conftest import MockBleakClient
+from tests.test_basebms import is_instance_of_type
 
 _SEVERITY_WORDS: Final[frozenset[str]] = frozenset(
     {
@@ -273,3 +274,45 @@ def test_value_literals_match_sample_types() -> None:
     assert _flatten_literal(CommonValue) == common_keys
     assert _flatten_literal(BMSPackValue) == common_keys
     assert _flatten_literal(BMSValue) == bms_keys
+
+
+def _iter_data_points(obj: object) -> list[BMSDp[Any]]:
+    """Collect all BMSDp entries from (nested) tuples, lists and dicts."""
+    if isinstance(obj, BMSDp):
+        return [obj]
+    if isinstance(obj, dict):
+        obj = list(obj.values())
+    if isinstance(obj, (tuple, list)):
+        return [dp for item in obj for dp in _iter_data_points(item)]
+    return []
+
+
+def test_data_point_result_types() -> None:
+    """Check that the conversion function of every BMSDp returns the type declared in BMSSample.
+
+    The result type of `BMSDp.fct` is not visible to type checkers, so probe each one with
+    boundary raw values. Inputs a conversion rejects (e.g. an unknown enum value) are skipped.
+    """
+    hints: Final[dict[str, Any]] = get_type_hints(BMSSample)
+    probes: Final[tuple[int, ...]] = (0, 1, 2, 10, 100, 255, 1000, 0x7FFF, 0xFFFF, 0x7FFFFFFF)
+    checked: int = 0
+
+    for subclass, file_path in _get_bms_subclasses():
+        for name, attr in vars(subclass).items():
+            for dp in _iter_data_points(attr):
+                # list fields (cells, temperatures) may be converted per element or as a list
+                expected: Any = hints[dp.key]
+                # if get_origin(expected) is list:
+                #     expected = expected | get_args(expected)[0]
+                for raw in probes:
+                    try:
+                        value: Any = dp.fct(raw)
+                    except (ValueError, KeyError, IndexError, ZeroDivisionError, TypeError):
+                        continue
+                    checked += 1
+                    assert is_instance_of_type(value, expected), (
+                        f"{subclass.__name__}.{name}: {dp.key}({raw}) returns "
+                        f"{type(value).__name__}, expected {expected}\n{file_path}"
+                    )
+
+    assert checked, "No BMSDp conversion was checked."

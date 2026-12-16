@@ -11,6 +11,7 @@ import pytest
 
 from aiobmsble import BMSConfig, BMSSample, TempSensor as TS
 from aiobmsble.bms.lithionics_bms import BMS
+from aiobmsble.exceptions import BMSDataError
 from tests.bluetooth import generate_ble_device
 from tests.conftest import MockBleakClient
 from tests.test_basebms import BMSBasicTests
@@ -141,19 +142,19 @@ async def test_update(
 
 
 @pytest.mark.parametrize("cell_count", [True, False], ids=["correct", "wrong_cell"])
-async def test_module_info_sorted(
+async def test_pack_info_sorted(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
     cell_count: bool,
 ) -> None:
-    """Test that module information is returned in module ID order."""
-    module_2: bytes = b"#,1,2,0000,0000,4,30.0,31.0,329,337,333,0005,0102,330,331,332" + (
+    """Test that pack information is returned in pack ID order."""
+    pack_2: bytes = b"#,1,2,0000,0000,4,30.0,31.0,329,337,333,0005,0102,330,331,332" + (
         b",333\r\n" if cell_count else b"\r\n"
     )
     monkeypatch.setattr(
         MockLithionicsBleakClient,
         "_RESP",
-        module_2 + _PROTO_DEFS["fixed_stream"],
+        pack_2 + _PROTO_DEFS["fixed_stream"],
     )
     patch_bleak_client(MockLithionicsBleakClient)
 
@@ -186,19 +187,19 @@ async def test_module_info_sorted(
     await bms.disconnect()
 
 
-@pytest.mark.parametrize("module_id", [b"ZZ", b"256"], ids=["non_numeric", "too_large"])
-async def test_invalid_module_id_ignored(
+@pytest.mark.parametrize("pack_id", [b"ZZ", b"256"], ids=["non_numeric", "too_large"])
+async def test_invalid_pack_id_ignored(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
     caplog: pytest.LogCaptureFixture,
-    module_id: bytes,
+    pack_id: bytes,
 ) -> None:
-    """Test that a module line with an invalid module ID is discarded."""
+    """Test that a pack line with an invalid pack ID is discarded."""
     monkeypatch.setattr(
         MockLithionicsBleakClient,
         "_RESP",
         b"#,1,"
-        + module_id
+        + pack_id
         + b",0000,0000,4,30.0,31.0,329,337,333,0005,0102,330,331,332,333\r\n"
         + _PROTO_DEFS["fixed_stream"],
     )
@@ -207,16 +208,16 @@ async def test_invalid_module_id_ignored(
     bms = BMS(generate_ble_device(name="Li3-022724009"))
 
     assert await bms.update() == _RESULT_DEFS["fixed_stream"]
-    assert "invalid module ID" in caplog.text
+    assert "invalid pack ID" in caplog.text
 
     await bms.disconnect()
 
 
-async def test_malformed_module_not_persistent(
+async def test_malformed_pack_not_persistent(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
 ) -> None:
-    """Test that a malformed module line is ignored and does not persist."""
+    """Test that a malformed pack line is ignored and does not persist."""
     monkeypatch.setattr(
         MockLithionicsBleakClient,
         "_RESP",
@@ -381,3 +382,46 @@ async def test_fixed_length_status_code_masked(
     assert result.get("problem") is True
 
     await bms.disconnect()
+
+
+async def test_status_code_hex_letters(
+    monkeypatch: pytest.MonkeyPatch,
+    patch_bleak_client,
+) -> None:
+    """Test that a status code containing hex letters is decoded and masked."""
+    monkeypatch.setattr(
+        MockLithionicsBleakClient,
+        "_RESP",
+        _PROTO_DEFS["stream"].replace(b",000000\r\n", b",ABCDEF\r\n"),
+    )
+    patch_bleak_client(MockLithionicsBleakClient)
+
+    bms = BMS(generate_ble_device(name="Lithionics"))
+    result: BMSSample = await bms.update()
+
+    assert result.get("problem_code") == 0x28CCED
+    assert result.get("problem") is True
+
+    await bms.disconnect()
+
+
+def test_decode_data_skips_missing_message() -> None:
+    """Test that data points of a message which was not received are skipped."""
+    prim: bytes = b"1399,350,350,350,349,55,48,-3,99,000000"
+
+    assert BMS._decode_data(BMS._FIELDS, {BMS._Msg.prim: prim}) == {
+        "voltage": 13.99,
+        "current": -3.0,
+        "battery_level": 99,
+    }
+
+
+def test_decode_pack_skips_missing_fields() -> None:
+    """Test that data points beyond the end of a pack line are skipped."""
+    assert BMS._decode_pack(BMS._PFIELDS, b"#,1,1") == {}
+
+
+def test_decode_temp_too_long() -> None:
+    """Test that an overlong temperature field is rejected."""
+    with pytest.raises(BMSDataError):
+        BMS._decode_temp(b"x," + b"1" * 40, start=1)

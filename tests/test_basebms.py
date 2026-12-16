@@ -382,58 +382,6 @@ class BMSBasicTests:
                 f"{self.bms_class.__name__} does not define _update(), skipping result type check."
             )
 
-        def _is_typed_dict(tp: Any) -> bool:
-            return (
-                isinstance(tp, type) and issubclass(tp, dict) and hasattr(tp, "__required_keys__")
-            )
-
-        def _is_instance_of_type(value: Any, expected_type: Any) -> bool:
-            if expected_type is Any:
-                return True
-
-            result: bool
-
-            if _is_typed_dict(expected_type):
-                if not isinstance(value, dict):
-                    result = False
-                else:
-                    sub_hints: dict[str, Any] = get_type_hints(expected_type)
-                    required_keys: frozenset[str] = getattr(
-                        expected_type, "__required_keys__", frozenset()
-                    )
-
-                    if (not required_keys.issubset(value.keys())) or (
-                        not set(value.keys()).issubset(sub_hints.keys())
-                    ):
-                        result = False
-                    else:
-                        result = all(
-                            sub_key in sub_hints
-                            and _is_instance_of_type(sub_value, sub_hints[sub_key])
-                            for sub_key, sub_value in value.items()
-                        )
-            else:
-                origin: Any = get_origin(expected_type)
-                args: tuple[Any, ...] = get_args(expected_type)
-
-                if origin is None:
-                    # int is valid for float (PEP 484 numeric tower), bool is not
-                    result = type(value) is expected_type or (
-                        expected_type is float and type(value) is int
-                    )
-                elif origin is UnionType:
-                    result = any(_is_instance_of_type(value, arg) for arg in args)
-                elif type(value) is not origin:
-                    result = False
-                elif origin is list:
-                    result = (not args) or all(
-                        _is_instance_of_type(item, args[0]) for item in value
-                    )
-                else:
-                    result = False
-
-            return result
-
         module = request.module
         mock_client: type[BleakClient] = MockBleakClient
 
@@ -459,9 +407,55 @@ class BMSBasicTests:
         for key, value in result.items():
             assert key in hints, f"Unexpected result key '{key}' not defined in BMSSample"
             expected_type = hints[key]
-            assert _is_instance_of_type(value, expected_type), (
+            assert is_instance_of_type(value, expected_type), (
                 f"{key} has wrong type {type(value).__name__}; expected {expected_type}"
             )
+
+
+def _is_typed_dict(tp: Any) -> bool:
+    return isinstance(tp, type) and issubclass(tp, dict) and hasattr(tp, "__required_keys__")
+
+
+def is_instance_of_type(value: Any, expected_type: Any) -> bool:
+    """Check a value against a (TypedDict, union, list or plain) type annotation."""
+    if expected_type is Any:
+        return True
+
+    result: bool
+
+    if _is_typed_dict(expected_type):
+        if not isinstance(value, dict):
+            result = False
+        else:
+            sub_hints: dict[str, Any] = get_type_hints(expected_type)
+            required_keys: frozenset[str] = getattr(expected_type, "__required_keys__", frozenset())
+
+            if (not required_keys.issubset(value.keys())) or (
+                not set(value.keys()).issubset(sub_hints.keys())
+            ):
+                result = False
+            else:
+                result = all(
+                    sub_key in sub_hints and is_instance_of_type(sub_value, sub_hints[sub_key])
+                    for sub_key, sub_value in value.items()
+                )
+    else:
+        origin: Any = get_origin(expected_type)
+        args: tuple[Any, ...] = get_args(expected_type)
+
+        if origin is None:
+            # int is valid for float (PEP 484 numeric tower), bool is not
+            result = type(value) is expected_type or (expected_type is float and type(value) is int)
+        elif origin is UnionType:
+            result = any(is_instance_of_type(value, arg) for arg in args)
+        elif type(value) is not origin:
+            result = False
+        elif origin is list:
+            result = (not args) or all(is_instance_of_type(item, args[0]) for item in value)
+        else:
+            result = False
+
+    return result
 
 
 async def verify_device_info(
