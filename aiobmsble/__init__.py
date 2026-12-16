@@ -32,7 +32,7 @@ from dataclasses import dataclass
 from enum import IntEnum, StrEnum, auto, unique
 from importlib.metadata import PackageNotFoundError, version
 from types import MappingProxyType
-from typing import Final, NamedTuple, Self, TypedDict
+from typing import Final, NamedTuple, Self, TypedDict, overload
 
 from aiobmsble.exceptions import (
     BMSAuthError,
@@ -138,6 +138,12 @@ class TempSensor:
     def __int__(self) -> int:
         """Return the temperature value truncated to an int."""
         return int(self.value)
+
+    @overload
+    def __round__(self) -> int: ...
+
+    @overload
+    def __round__(self, ndigits: int) -> float: ...
 
     def __round__(self, ndigits: int | None = None) -> int | float:
         """Round the temperature value, as `round()` does for numbers."""
