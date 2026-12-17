@@ -86,7 +86,6 @@ class BMS(RenogyBMS):
 
         if char_notify_handle == -1 or self._char_write_handle == -1:
             self._log.debug("failed to detect characteristics")
-            await self._client.disconnect()
             raise BMSUnsupportedError(f"Failed to detect characteristics from {self.name}.")
         self._log.debug(
             "using characteristics handle #%i (notify), #%i (write).",
