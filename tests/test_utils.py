@@ -1,12 +1,23 @@
 """Test the aiobmsble library utility functions."""
 
 from collections.abc import Generator
+import json
 from types import ModuleType
 from typing import Any, Final
 
 import pytest
 
-from aiobmsble import PrbType, Severity
+from aiobmsble import (
+    BMSMode,
+    BMSProblem,
+    BMSSample,
+    Limit,
+    PrbType,
+    Severity,
+    TempSensor,
+    Threshold,
+    TSKind,
+)
 from aiobmsble._discovery import advertisement_matches
 from aiobmsble._streamparser import StreamParser
 from aiobmsble.basebms import BaseBMS
@@ -14,6 +25,7 @@ from aiobmsble.exceptions import BMSConfigError
 from aiobmsble.plugin import BMSPrbDef, MatcherPattern, decode_problems
 from aiobmsble.test_data import BMSAdvSample, bms_advertisements
 from aiobmsble.utils import (
+    BMSJSONEncoder,
     adv_dict_to_advdata,
     available_bms,
     get_bms,
@@ -433,3 +445,46 @@ def test_problem_levels() -> None:
         PrbType.FET_LOCKED: Severity.INFO,
     }
     assert problem_levels([]) == {}
+
+
+def test_json_encoder() -> None:
+    """Check JSON encoding of a sample with all aiobmsble specific types."""
+    sample: BMSSample = {
+        "voltage": 13.2,
+        "cell_voltages": [3.3, float("nan")],
+        "temperature": [TempSensor(25.5, TSKind.MOSFET), TempSensor(float("inf"))],
+        "battery_mode": BMSMode.FLOAT,
+        "battery_charging": True,
+        "problems": [BMSProblem(PrbType.CELL_OV), BMSProblem(PrbType.OTHER, Severity.WARN, "x")],
+        "packs": [{"voltage": 3.3, "temperature": [TempSensor(1)]}],
+    }
+    encoded: str = json.dumps(sample, cls=BMSJSONEncoder, allow_nan=False)
+
+    assert json.loads(encoded) == {
+        "voltage": 13.2,
+        "cell_voltages": [3.3, None],
+        "temperatures": [
+            {"value": 25.5, "kind": "mosfet"},
+            {"value": None, "kind": "generic"},
+        ],
+        "battery_mode": "float",
+        "battery_charging": True,
+        "problems": [
+            {"kind": "cell_ov", "level": "protect", "text": "Cell overvoltage"},
+            {"kind": "other", "level": "warn", "text": "x"},
+        ],
+        "packs": [{"voltage": 3.3, "temperatures": [{"value": 1, "kind": "generic"}]}],
+    }
+    assert sample.get("temperature", [])[0] == TempSensor(25.5, TSKind.MOSFET), "unchanged"
+
+
+def test_json_encoder_limits() -> None:
+    """Check JSON encoding of BMS limits."""
+    limits: Final = {
+        Limit.CELL_OVP: Threshold(trip=4.2, release=4.1),
+        Limit.CHARGE_OTP: Threshold(trip=45, delay=2.5),
+    }
+    assert json.loads(json.dumps(limits, cls=BMSJSONEncoder)) == {
+        "cell_ovp": {"trip": 4.2, "release": 4.1, "delay": None},
+        "charge_otp": {"trip": 45, "release": None, "delay": 2.5},
+    }

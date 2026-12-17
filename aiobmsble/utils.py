@@ -5,22 +5,25 @@ License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 import asyncio
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from functools import cache
 import importlib
+import json
+import math
 import pkgutil
 from string import hexdigits
 from types import ModuleType
-from typing import Any, Final
+from typing import Any, Final, cast, override
 
 from bleak.backends.scanner import AdvertisementData
 
-from aiobmsble import BMSProblem, PrbType, Severity
+from aiobmsble import BMSProblem, PrbType, Severity, TempSensor, Threshold
 from aiobmsble.basebms import BaseBMS
 import aiobmsble.bms
 from aiobmsble.exceptions import BMSConfigError
 
 __all__: list[str] = [
+    "BMSJSONEncoder",
     "adv_dict_to_advdata",
     "available_bms",
     "get_bms",
@@ -200,3 +203,47 @@ def problem_levels(problems: Iterable[BMSProblem]) -> dict[PrbType, Severity]:
     for problem in problems:
         levels[problem.kind] = max(problem.level, levels.get(problem.kind, Severity.OK))
     return levels
+
+
+def _as_mapping(obj: object) -> object:
+    """Convert aiobmsble dataclass-like types to mappings, pass other objects through."""
+    if isinstance(obj, TempSensor):
+        return {"value": obj.value, "kind": obj.kind.value}
+    if isinstance(obj, BMSProblem):
+        return {"kind": obj.kind.value, "level": obj.level.name.lower(), "text": obj.text}
+    if isinstance(obj, Threshold):
+        return {"trip": obj.trip, "release": obj.release, "delay": obj.delay}
+    return obj
+
+
+def _jsonable(obj: object) -> Any:
+    """Convert aiobmsble data types and non-finite floats to JSON compatible values."""
+    obj = _as_mapping(obj)
+    if isinstance(obj, float):
+        return obj if math.isfinite(obj) else None
+    if isinstance(obj, Mapping):
+        mapping: Mapping[Any, Any] = obj  # pyright: ignore[reportUnknownVariableType]
+        return {key: _jsonable(val) for key, val in mapping.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_jsonable(val) for val in cast(Sequence[Any], obj)]
+    return obj
+
+
+class BMSJSONEncoder(json.JSONEncoder):
+    """JSON encoder for `aiobmsble.BMSSample` and `aiobmsble.BMSLimits`.
+
+    Usage: `json.dumps(sample, cls=BMSJSONEncoder)`.
+
+    Representation of the non-trivial types:
+
+    - `aiobmsble.TempSensor`: `{"value": 25.0, "kind": "mosfet"}`
+    - `aiobmsble.BMSProblem`: `{"kind": "cell_ov", "level": "protect", "text": "Cell overvoltage"}`
+    - `aiobmsble.Threshold`: `{"trip": 4.2, "release": null, "delay": null}`
+    - enumerations: their (stable) string value
+    - `NaN` and infinite floats: `null`, so that the output is strict JSON
+    """
+
+    @override
+    def iterencode(self, o: Any, _one_shot: bool = False) -> Iterator[str]:
+        """Encode `o` after converting aiobmsble types, see `json.JSONEncoder`."""
+        return super().iterencode(_jsonable(o), _one_shot)
