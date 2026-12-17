@@ -91,8 +91,9 @@ class BaseBMS(ABC):
 
     Calls to `update()`, `device_info()`, `limits()` and `async with` raise only
     `aiobmsble.exceptions.BMSError` subclasses. Stale connections need to be handled by
-    the caller. `gatt_profile()` returns the GATT services of the connected device
-    for diagnostics.
+    the caller: if a call fails repeatedly, call `disconnect(reset=True)` to close all
+    connections and reset the write mode before retrying. `gatt_profile()` returns the GATT
+    services of the connected device for diagnostics.
 
     Naming convention for plugin authors: the class attributes `INFO` and `ACCEPT_SECRET` and
     the private static methods (`_device_matchers()`, `_uuid_services()`, `_uuid_rx()`,

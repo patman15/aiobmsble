@@ -133,7 +133,7 @@ class MatcherPattern(TypedDict, total=False):
     local_name: str  # name pattern that supports Unix shell-style wildcards
     manufacturer_data_start: list[int]  # start bytes of manufacturer data
     manufacturer_id: int  # required manufacturer ID
-    oui: str  # required OUI used in the MAC address (first 3 bytes)
+    oui: str  # required OUI "AA:BB:CC" (case-insensitive), the first 3 MAC bytes
     service_data_uuid: str  # service data for the service UUID
     service_uuid: str  # 128-bit UUID that the device must advertise
     connectable: bool  # True if active connections to the device are required
