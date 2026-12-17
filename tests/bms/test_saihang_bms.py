@@ -22,7 +22,7 @@ _RESULT_DEFS: Final[BMSSample] = {
     "current": 0.0,
     "cycles": 2,
     "temp_count": 4,
-    "temperature": [
+    "temperatures": [
         TS(15.3, TSKind.CELL),
         TS(15.6, TSKind.CELL),
         TS(17.2, TSKind.MOSFET),
@@ -42,9 +42,10 @@ _RESULT_DEFS: Final[BMSSample] = {
     "cycle_charge": 96.38,
     "delta_cell_voltage": 0.129,
     "design_capacity": 100,
-    "balancer": 0,
-    "chrg_mosfet": True,
-    "dischrg_mosfet": True,
+    "balancing_cells": 0,
+    "balancer": False,
+    "charge_mosfet": True,
+    "discharge_mosfet": True,
     "problem": False,
     "problem_code": 0,
     "power": 0.0,
@@ -93,7 +94,7 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
     patch_bleak_client(MockSaihangBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS
     # query again to check already connected state
@@ -105,7 +106,7 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
 def test_uuid_tx_not_used() -> None:
     """Test that TX UUID is intentionally not used."""
-    assert BMS.uuid_tx() == "fffb"
+    assert BMS._uuid_tx() == "fffb"
 
 
 @pytest.mark.parametrize(

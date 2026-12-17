@@ -12,5 +12,5 @@ class TestBasicBMS(BMSBasicTests):
 
 def test_characteristic_uuid() -> None:
     """Test that the characteristic UUIDs are correct and get coverage."""
-    assert BMS.uuid_rx() == "ff07"
-    assert BMS.uuid_tx() == "ff08"
+    assert BMS._uuid_rx() == "ff07"
+    assert BMS._uuid_tx() == "ff08"

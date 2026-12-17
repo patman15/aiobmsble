@@ -4,14 +4,12 @@ Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
 
-import logging
-from typing import Final
+from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.backends.device import BLEDevice
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSConfig, BMSInfo, BMSSample, PrbType as PT, Severity as SV, TSKind
+from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as SV, TSKind
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
 from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, b2str
@@ -20,7 +18,7 @@ from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, b2str
 class BMS(BaseBMS):
     """TianPwr BMS implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "TianPwr", "model": "smart BMS"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "TianPwr", "model": "smart BMS"}
     _HEAD: Final[bytes] = b"\x55"
     _TAIL: Final[bytes] = b"\xaa"
     _RDCMD: Final[bytes] = b"\x04"
@@ -40,13 +38,13 @@ class BMS(BaseBMS):
         BMSDp("design_capacity", 5, 2, False, lambda x: x // 100, 0x84),
         BMSDp("cycle_charge", 7, 2, False, lambda x: x / 100, 0x84),
         BMSDp("cycles", 9, 2, False, idx=0x84),
-        BMSDp("balancer", 13, 2, False, idx=0x85),
-        BMSDp("chrg_mosfet", 4, 1, False, lambda x: bool(x & 0x2), 0x85),
-        BMSDp("dischrg_mosfet", 4, 1, False, lambda x: bool(x & 0x1), 0x85),
+        BMSDp("balancing_cells", 13, 2, False, idx=0x85),
+        BMSDp("charge_mosfet", 4, 1, False, lambda x: bool(x & 0x2), 0x85),
+        BMSDp("discharge_mosfet", 4, 1, False, lambda x: bool(x & 0x1), 0x85),
     )
     # problem_code bit layout (64 bit, MSB first): voltage status 63-48, current status 47-32,
     # temperature status 31-16 (warnings 31-24, protections 23-16), alarms 15-0
-    _PROBLEMS: tuple[BMSPrbDef, ...] = (
+    _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = (
         # alarms (bits 0-15)
         BMSPrbDef(1 << 0, PT.CELL_IMBALANCE, SV.WARN),
         BMSPrbDef(1 << 1, PT.FET_FAILURE),
@@ -102,36 +100,36 @@ class BMS(BaseBMS):
     )
     _CMDS: Final = frozenset(field.idx for field in _FIELDS) | set({0x87})
 
-    def __init__(
-        self,
-        ble_device: BLEDevice,
-        config: BMSConfig | None = None,
-        logger: logging.Logger | None = None,
-    ) -> None:
+    @override
+    def _init_state(self) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config, logger)
         self._msg: dict[int, bytes] = {}
 
     @staticmethod
-    def matcher_dict_list() -> list[MatcherPattern]:
+    @override
+    def _device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
-        return [{"local_name": "TP_*", "connectable": True}]
+        return ({"local_name": "TP_*", "connectable": True},)
 
     @staticmethod
-    def uuid_services() -> tuple[str, ...]:
+    @override
+    def _uuid_services() -> tuple[str, ...]:
         """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("ff00"),)
 
     @staticmethod
-    def uuid_rx() -> str:
+    @override
+    def _uuid_rx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "ff01"
 
     @staticmethod
-    def uuid_tx() -> str:
+    @override
+    def _uuid_tx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "ff02"
 
+    @override
     async def _fetch_device_info(self) -> BMSInfo:
         """Fetch the device information via BLE."""
         for cmd in (0x81, 0x82):
@@ -141,6 +139,7 @@ class BMS(BaseBMS):
             "hw_version": b2str(self._msg[0x82][3:-1]),
         }
 
+    @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
         self._log.debug("RX BLE data: %s", data)
@@ -166,6 +165,7 @@ class BMS(BaseBMS):
         """Assemble a TianPwr BMS command."""
         return BMS._HEAD + BMS._RDCMD + addr.to_bytes(1) + BMS._TAIL
 
+    @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
 
@@ -185,7 +185,7 @@ class BMS(BaseBMS):
                 self._msg.get(cmd, b""), cells=8, start=3
             )
 
-        result["temperature"] = BMS._decode_temp(
+        result["temperatures"] = BMS._decode_temp(
             self._msg[0x87],
             values=min(BMS._MAX_TEMP, result.get("temp_count", 0)),
             start=3,
@@ -193,7 +193,7 @@ class BMS(BaseBMS):
         )
 
         for idx, sensor_t in ((9, TSKind.AMBIENT), (11, TSKind.MOSFET)):
-            result["temperature"] += BMS._decode_temp(
+            result["temperatures"] += BMS._decode_temp(
                 self._msg[0x83], start=idx, divider=10, types=(sensor_t,)
             )
 

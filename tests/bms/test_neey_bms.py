@@ -119,7 +119,7 @@ _RESULT_DEFS: Final[dict[str, BMSSample]] = {
             3.272,
         ],
         "balancer": True,
-        "temperature": [TS(50.24), TS(50.24)],
+        "temperatures": [TS(50.24), TS(50.24)],
         "problem": False,
         "problem_code": 0,
         "problems": [],
@@ -157,7 +157,7 @@ _RESULT_DEFS: Final[dict[str, BMSSample]] = {
         "problem": False,
         "problem_code": 0,
         "problems": [],
-        "temperature": [TS(v) for v in (28.2, 28.09, 31.4, 61.9)],
+        "temperatures": [TS(v) for v in (28.2, 28.09, 31.4, 61.9)],
         "voltage": 52.404,
     },
 }
@@ -277,7 +277,7 @@ async def test_update(
 
     monkeypatch.setattr(MockNeeyBleakClient, "_FRAME", _PROTO_DEFS[protocol_type])
     patch_bleak_client(MockNeeyBleakClient)
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS[protocol_type]
 
@@ -521,7 +521,7 @@ async def test_problem_response(
 
     patch_bleak_client(MockNeeyBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(False))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=False))
 
     assert await bms.update() == _RESULT_DEFS["v1"] | {
         "problem": expected_problem is not None and expected_problem.level >= SV.WARN,

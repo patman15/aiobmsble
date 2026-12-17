@@ -4,13 +4,11 @@ Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
 
-import logging
-from typing import Final
+from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.backends.device import BLEDevice
 
-from aiobmsble import BMSConfig, BMSInfo, BMSSample, TSKind
+from aiobmsble import BMSInfo, BMSSample, TSKind
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
 from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, crc_modbus
@@ -19,7 +17,7 @@ from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, crc_modbus
 class BMS(BaseBMS):
     """Vatrer BMS implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "Vatrer", "model": "smart BMS"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Vatrer", "model": "smart BMS"}
     _HEAD: Final[bytes] = b"\x02\x03"  # beginning of frame
     _FRAME_LEN: Final[int] = 5  # head + len + CRC
     _MAX_CELLS: Final[int] = 0x1F
@@ -35,49 +33,49 @@ class BMS(BaseBMS):
         BMSDp("cycles", 15, 2, False, idx=0x28),
         BMSDp("delta_cell_voltage", 29, 2, False, lambda x: x / 1000, 0x28),
         BMSDp("problem", 17, 15, False, lambda x: x != 0, 0x24),
-        BMSDp("chrg_mosfet", 32, 1, False, lambda x: bool(x & 0x10), 0x24),
-        BMSDp("dischrg_mosfet", 32, 1, False, lambda x: bool(x & 0x20), 0x24),
-        BMSDp("balancer", 35, 4, False, idx=0x24),
+        BMSDp("charge_mosfet", 32, 1, False, lambda x: bool(x & 0x10), 0x24),
+        BMSDp("discharge_mosfet", 32, 1, False, lambda x: bool(x & 0x20), 0x24),
+        BMSDp("balancing_cells", 35, 4, False, idx=0x24),
     )
     _RESPS = frozenset(field.idx for field in _FIELDS)
     _CMDS: frozenset[tuple[int, int]] = frozenset({(0x0, 0x14), (0x34, 0x12), (0x15, 0x1F)})
 
-    def __init__(
-        self,
-        ble_device: BLEDevice,
-        config: BMSConfig | None = None,
-        logger: logging.Logger | None = None,
-    ) -> None:
+    @override
+    def _init_state(self) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config, logger)
         self._msg: dict[int, bytes] = {}
 
     @staticmethod
-    def matcher_dict_list() -> list[MatcherPattern]:
+    @override
+    def _device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
-        return [
+        return (
             {  # name is likely YYMMDDVVVAAAAxx (date, V, Ah)
                 "local_name": "[2-9]???[0-3]?512??00??",
-                "service_uuid": BMS.uuid_services()[0],
+                "service_uuid": BMS._uuid_services()[0],
                 "connectable": True,
-            }
-        ]
+            },
+        )
 
     @staticmethod
-    def uuid_services() -> tuple[str, ...]:
+    @override
+    def _uuid_services() -> tuple[str, ...]:
         """Return the UUIDs of the services required by the BMS."""
         return ("6e400001-b5a3-f393-e0a9-e50e24dcca9e",)
 
     @staticmethod
-    def uuid_rx() -> str:
+    @override
+    def _uuid_rx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "6e400003-b5a3-f393-e0a9-e50e24dcca9e"
 
     @staticmethod
-    def uuid_tx() -> str:
+    @override
+    def _uuid_tx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "6e400002-b5a3-f393-e0a9-e50e24dcca9e"
 
+    @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
         self._log.debug("RX BLE data: %s", data)
@@ -102,6 +100,7 @@ class BMS(BaseBMS):
         self._msg[data[2]] = bytes(data)
         self._msg_event.set()
 
+    @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
         self._msg.clear()
@@ -115,7 +114,7 @@ class BMS(BaseBMS):
         result["cell_voltages"] = BMS._decode_cells(
             self._msg[0x3E], cells=result.get("cell_count", 0), start=5
         )
-        result["temperature"] = BMS._decode_temp(
+        result["temperatures"] = BMS._decode_temp(
             self._msg[0x24],
             values=result.get("temp_count", 0) + 2,
             start=5,

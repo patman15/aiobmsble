@@ -54,13 +54,13 @@ _RESULT_DEFS: Final[BMSSample] = {
         3.339,
     ],
     "delta_cell_voltage": 0.168,
-    "temperature": [TS(26), TS(29), TS(-5), TS(21)],
+    "temperatures": [TS(26), TS(29), TS(-5), TS(21)],
     "problem": True,
     "problem_code": 512,
     "problems": [BMSProblem(PT.CELL_OV, SV.PROTECT, "Cell overvoltage")],
     "balancer": False,
-    "chrg_mosfet": False,
-    "dischrg_mosfet": True,
+    "charge_mosfet": False,
+    "discharge_mosfet": True,
     "runtime": 169081843,
 }
 
@@ -89,7 +89,7 @@ _RESULT_DEFS_CAP: Final[BMSSample] = {
         3.486,
         3.468,
     ],
-    "temperature": [TS(22.0), TS(21.0), TS(21.0), TS(21.0)],
+    "temperatures": [TS(22.0), TS(21.0), TS(21.0), TS(21.0)],
     "delta_cell_voltage": 0.041,
     "cycle_energy": 3355.973,
     "cycles": 65,
@@ -99,8 +99,8 @@ _RESULT_DEFS_CAP: Final[BMSSample] = {
     "problem_code": 0,
     "problems": [],
     "balancer": False,
-    "chrg_mosfet": True,
-    "dischrg_mosfet": True,
+    "charge_mosfet": True,
+    "discharge_mosfet": True,
 }
 
 
@@ -152,8 +152,7 @@ async def test_update(patch_bms_timeout, patch_bleak_client, keep_alive_fixture)
     patch_bleak_client(MockANTLEGACYBleakClient)
 
     bms = BMS(
-        generate_ble_device(BT_ADDRESS, "MockBLEdevice"),
-        BMSConfig(keep_alive_fixture),
+        generate_ble_device(BT_ADDRESS, "MockBLEdevice"), config=BMSConfig(keep_alive=keep_alive_fixture)
     )
 
     assert await bms.update() == _RESULT_DEFS
