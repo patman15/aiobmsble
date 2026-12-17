@@ -41,9 +41,9 @@ _SEVERITY_WORDS: Final[frozenset[str]] = frozenset(
 
 def test_advertisements_unique() -> None:
     """Check that each advertisement only matches one, the right BMS."""
-    for adv, mac_addr, bms_real, _comments in bms_advertisements():
+    for adv, address, bms_real, _comments in bms_advertisements():
         for bms_under_test in _load_bms_plugins():
-            supported: bool = bms_under_test.BMS.matches(adv, mac_addr)
+            supported: bool = bms_under_test.BMS.matches(adv, address)
             assert supported == (f"aiobmsble.bms.{bms_real}" == bms_under_test.__name__), (
                 f"{adv} {'incorrectly matches' if supported else 'does not match'} {bms_under_test.__name__}!"
             )
@@ -51,9 +51,9 @@ def test_advertisements_unique() -> None:
 
 def test_advertisements_ignore() -> None:
     """Check that each advertisement to be ignored is actually ignored."""
-    for adv, mac_addr, reason, _comments in ignore_advertisements():
+    for adv, address, reason, _comments in ignore_advertisements():
         for bms_under_test in _load_bms_plugins():
-            supported: bool = bms_under_test.BMS.matches(adv, mac_addr)
+            supported: bool = bms_under_test.BMS.matches(adv, address)
             assert not supported, f"{adv} incorrectly matches {bms_under_test.__name__}! {reason=}"
 
 

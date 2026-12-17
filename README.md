@@ -94,7 +94,7 @@ from aiobmsble.test_data import bms_advertisements
 
 def test_advertisements() -> None:
     """Run some tests with the advertisements"""
-    for advertisement, mac_address, bms_type, _comments in bms_advertisements():
+    for advertisement, address, bms_type, _comments in bms_advertisements():
         ...
 ```
 

@@ -26,7 +26,7 @@ class BMSAdvSample(NamedTuple):
     """Recorded advertisement of a supported BMS."""
 
     advertisement: AdvertisementData
-    mac_addr: str
+    address: str
     bms_type: str
     """BMS type (plugin module name) that shall identify the advertisement."""
     comments: tuple[str, ...]
@@ -36,7 +36,7 @@ class IgnoredAdvSample(NamedTuple):
     """Recorded advertisement that shall not be identified as a BMS."""
 
     advertisement: AdvertisementData
-    mac_addr: str
+    address: str
     reason: str
     """Why the advertisement shall not be detected."""
     comments: tuple[str, ...]
@@ -49,7 +49,7 @@ def _parse_adv_from_json(
     assert isinstance(entry, dict)
     assert {"advertisement", text_key, "_comments"}.issubset(entry.keys())
     adv: AdvertisementData = adv_dict_to_advdata(entry["advertisement"])
-    mac_addr: str = adv.platform_data[0] if isinstance(adv.platform_data[0], str) else ""
+    address: str = adv.platform_data[0] if isinstance(adv.platform_data[0], str) else ""
     bms_type: str = entry[text_key]
     comments: tuple[str, ...] = tuple(entry["_comments"])
 
@@ -58,7 +58,7 @@ def _parse_adv_from_json(
     assert isinstance(entry["_comments"], list)
     assert all(isinstance(c, str) for c in comments)
 
-    return (adv, mac_addr, bms_type, comments)
+    return (adv, address, bms_type, comments)
 
 
 @lru_cache(maxsize=32)
@@ -73,7 +73,7 @@ def bms_advertisements(bms_filter: str | None = None) -> tuple[BMSAdvSample, ...
             for `jbd_bms.json`.
 
     Returns:
-        tuple[BMSAdvSample, ...]: Named tuples with advertisement, mac_addr, bms_type,
+        tuple[BMSAdvSample, ...]: Named tuples with advertisement, address, bms_type,
         and a tuple of comments.
 
     """
@@ -89,9 +89,9 @@ def bms_advertisements(bms_filter: str | None = None) -> tuple[BMSAdvSample, ...
                 assert isinstance(raw_data, list)
 
                 for entry in raw_data:
-                    adv, mac_addr, bms_type, comments = _parse_adv_from_json(entry, "type")
+                    adv, address, bms_type, comments = _parse_adv_from_json(entry, "type")
                     assert resource.name == f"{bms_type}.json"
-                    yield BMSAdvSample(adv, mac_addr, bms_type, comments)
+                    yield BMSAdvSample(adv, address, bms_type, comments)
 
     return tuple(generate_entries())
 
@@ -113,7 +113,7 @@ def ignore_advertisements() -> tuple[IgnoredAdvSample, ...]:
             assert isinstance(raw_data, list)
 
             for entry in raw_data:
-                adv, mac_addr, reason, comments = _parse_adv_from_json(entry, "reason")
-                yield IgnoredAdvSample(adv, mac_addr, reason, comments)
+                adv, address, reason, comments = _parse_adv_from_json(entry, "reason")
+                yield IgnoredAdvSample(adv, address, reason, comments)
 
     return tuple(generate_entries())

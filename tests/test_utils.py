@@ -42,16 +42,16 @@ async def test_identify(plugin: ModuleType) -> None:
     bms_type: str = getattr(plugin, "__name__", "").rsplit(".", 1)[-1]
 
     if bms_type == "dummy_bms":
-        adv, mac_addr = (
+        adv, address = (
             adv_dict_to_advdata({"local_name": "dummy"}),
             "cc:cc:cc:cc:cc:cc",
         )
     else:
         advertisements: tuple[BMSAdvSample, ...] = bms_advertisements(bms_type)
         assert advertisements, f"No advertisement provided for {bms_type} in test_data"
-        adv, mac_addr, _type, _comments = advertisements[-1]
+        adv, address, _type, _comments = advertisements[-1]
 
-    bms_classes: list[type[BaseBMS]] = await identify(adv, mac_addr)
+    bms_classes: list[type[BaseBMS]] = await identify(adv, address)
     assert bms_classes == [plugin.BMS]
 
 
@@ -178,7 +178,7 @@ async def test_identify_fail() -> None:
 
 
 @pytest.mark.parametrize(
-    ("matcher", "adv_dict", "mac_addr", "expected"),
+    ("matcher", "adv_dict", "address", "expected"),
     [
         (  # Match service_uuid
             {"service_uuid": "1234"},
@@ -295,21 +295,21 @@ async def test_identify_fail() -> None:
     ],
 )
 def test_advertisement_matches(
-    matcher: MatcherPattern, adv_dict: dict[str, Any], mac_addr: str, expected: bool
+    matcher: MatcherPattern, adv_dict: dict[str, Any], address: str, expected: bool
 ) -> None:
     """Test _advertisement_matches() returns the expected result for a given matcher/advertisement.
 
     Args:
         matcher: The matcher object or criteria used to evaluate the advertisement data.
         adv_dict: The advertisement data dictionary to be checked against the matcher.
-        mac_addr: Bluetooth device address
+        address: Bluetooth device address
         expected: The expected boolean result indicating if the advertisement matches the criteria.
 
     Asserts:
         That advertisement_matches(matcher, adv_data) returns the value specified by expected.
 
     """
-    assert advertisement_matches(matcher, adv_dict_to_advdata(adv_dict), mac_addr) is expected
+    assert advertisement_matches(matcher, adv_dict_to_advdata(adv_dict), address) is expected
 
 
 def test_single_complete_frame() -> None:
