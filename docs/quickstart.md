@@ -69,6 +69,17 @@ asyncio.run(poll())
 
 Retries are already done inside `update()`, so do not retry immediately after an error.
 
+### JSON serialization
+
+`BMSSample` contains types the standard `json` module cannot encode (`TempSensor`, `BMSProblem`).
+Use `BMSJSONEncoder` from `aiobmsble.utils` (non-finite floats become `null`):
+
+```python
+from aiobmsble.utils import BMSJSONEncoder
+
+json.dumps(data, cls=BMSJSONEncoder)
+```
+
 ### Problems
 
 `data["problems"]` holds the decoded problem code and any values that failed sanity checks
