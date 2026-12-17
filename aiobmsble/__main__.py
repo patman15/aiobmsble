@@ -1,7 +1,5 @@
 """Reference script for 'aiobmsble' to detect and query BMSs in range.
 
-The OUI vendor check requires the `cli` extra: `pip install aiobmsble[cli]`.
-
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
