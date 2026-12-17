@@ -63,7 +63,7 @@ _RESULT_DEFS: Final[BMSSample] = {
     "power": -32.113,
     "battery_charging": False,
     "problem": False,
-    "temperature": [
+    "temperatures": [
         TS(t) for t in (17.1, 17.2, 17.2, 17.3, 17.2, 17.2, 16.6, 16.8, 16.7, 16.6, 16.9, 16.6)
     ],
 }
@@ -133,7 +133,7 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
     patch_bleak_client(MockMyVoltaBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS
     # query again to check already connected state
@@ -144,14 +144,14 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
 
 async def test_tx_notimplemented(patch_bleak_client) -> None:
-    """Test MyVolta BMS uuid_tx not implemented for coverage."""
+    """Test MyVolta BMS _uuid_tx not implemented for coverage."""
 
     patch_bleak_client(MockMyVoltaBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(False))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=False))
 
     with pytest.raises(NotImplementedError):
-        _ret: str = bms.uuid_tx()
+        _ret: str = bms._uuid_tx()
 
 
 @pytest.mark.parametrize(

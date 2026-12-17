@@ -72,7 +72,7 @@ _RESULT_DEFS: Final[BMSSample] = {
         3.379,
         3.38,
     ],
-    "temperature": [TS(34.0)] * 4,
+    "temperatures": [TS(34.0)] * 4,
     "delta_cell_voltage": 0.011,
     "problem": False,
     "problem_code": 0,
@@ -140,7 +140,7 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
     patch_bleak_client(MockFelicityBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS
 
@@ -170,7 +170,7 @@ async def test_problem_response(monkeypatch: pytest.MonkeyPatch, patch_bleak_cli
 
     monkeypatch.setattr(MockFelicityBleakClient, "RESP", prb_resp)
 
-    bms = BMS(generate_ble_device(), BMSConfig(False))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=False))
 
     assert await bms.update() == _RESULT_DEFS | {
         "problem": True,
@@ -247,8 +247,24 @@ async def test_stale_data_clearance(
             b'"BtemList":[[340,340,340,340,32767,32767,32767,32767]]',
             b'"BtemList":{"0":340}',
         ),
+        (
+            b'"BtemList":[[340,340,340,340,32767,32767,32767,32767]]',
+            b'"BtemList":[{"0":340}]',
+        ),
+        (
+            b'"BtemList":[[340,340,340,340,32767,32767,32767,32767]]',
+            b'"BtemList":[[null]]',
+        ),
     ],
-    ids=["empty list", "dict", "infinite", "out of range", "temp dict"],
+    ids=[
+        "empty list",
+        "dict",
+        "infinite",
+        "out of range",
+        "temp dict",
+        "temp list dict",
+        "temp value null",
+    ],
 )
 async def test_malformed_json_raises_value_error(
     monkeypatch: pytest.MonkeyPatch,

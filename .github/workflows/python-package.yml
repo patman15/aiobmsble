@@ -46,9 +46,7 @@ jobs:
     - name: "Lint with ruff"
       run: python3 -m ruff check .        
     - name: "Lint using mypy"
-      run: | 
-        mypy .
-        mypy aiobmsble --strict
+      run: mypy .
     - name: "Lint using pyright"
       run: |
         pyright

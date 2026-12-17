@@ -41,7 +41,7 @@ _RESULT_DEFS: Final[BMSSample] = {
     "cycle_charge": 110.849,
     "cycles": 5,
     "design_capacity": 200,
-    "temperature": [TS(9.0)] * 4,
+    "temperatures": [TS(9.0)] * 4,
     "cell_voltages": [
         3.253,
         3.253,
@@ -107,7 +107,7 @@ async def test_update(
     monkeypatch.setattr(MockWSNovaBleakClient, "_RESP", _PROTO_DEFS)
     patch_bleak_client(MockWSNovaBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS
 

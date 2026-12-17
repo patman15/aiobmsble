@@ -6,16 +6,14 @@ License: Apache-2.0, http://www.apache.org/licenses/
 
 import asyncio
 from enum import StrEnum
-import logging
-from typing import Final
+from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.backends.device import BLEDevice
 from bleak.exc import BleakError
 from bleak.uuids import normalize_uuid_str
 from bleak_retry_connector import BLEAK_TIMEOUT
 
-from aiobmsble import BMSConfig, BMSInfo, BMSSample, TempSensor as TS
+from aiobmsble import BMSInfo, BMSSample, TempSensor as TS
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSAuthError, BMSDataError, BMSError
 from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern
@@ -24,7 +22,7 @@ from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern
 class BMS(BaseBMS):
     """Dometic BMS implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "Dometic", "model": "Büttner BMS"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Dometic", "model": "Büttner BMS"}
 
     class _NotifyChars(StrEnum):
         ch_a_tx = "00000001-0000-1000-8000-008025000000"
@@ -36,7 +34,7 @@ class BMS(BaseBMS):
 
     _HEAD: Final[bytes] = b"\x23\x85"
     _FRAME_LEN: Final[int] = 8
-    _ALIVE_INTERVAL: float | None = 24.0  # seconds
+    _ALIVE_INTERVAL: ClassVar[float | None] = 24.0  # seconds
     _GATHER_TIMEOUT: Final[float] = BLEAK_TIMEOUT
     _UUID_SLC: Final[slice] = slice(4, 8)
     _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
@@ -51,7 +49,7 @@ class BMS(BaseBMS):
         ),
         BMSDp("design_capacity", 4, 4, False, idx=0x7),
         BMSDp("battery_level", 4, 1, False, idx=0xB),
-        BMSDp("temperature", 4, 2, False, lambda x: [TS((x - 500) / 10)], 0x0C),
+        BMSDp("temperatures", 4, 2, False, lambda x: [TS((x - 500) / 10)], 0x0C),
         BMSDp("cycle_energy", 4, 2, False, idx=0x36),
         BMSDp("battery_health", 4, 1, False, idx=0xE),
     )
@@ -60,16 +58,11 @@ class BMS(BaseBMS):
         0x57,
     }  # do not wait for design capacity (won't change anyway)
 
-    ACCEPT_SECRET: bool = True
+    ACCEPT_SECRET: ClassVar[bool] = True
 
-    def __init__(
-        self,
-        ble_device: BLEDevice,
-        config: BMSConfig | None = None,
-        logger: logging.Logger | None = None,
-    ) -> None:
+    @override
+    def _init_state(self) -> None:
         """Initialize BMS."""
-        super().__init__(ble_device, config, logger)
         self._data_final: dict[int, dict[int, bytes]] = {}
         self._exp_reply: bytes = b""
         self._disconnect_event: asyncio.Event = asyncio.Event()
@@ -80,31 +73,36 @@ class BMS(BaseBMS):
         self._known_packs: set[int] = set()  # packs that were once reported completely
 
     @staticmethod
-    def matcher_dict_list() -> list[MatcherPattern]:
+    @override
+    def _device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
-        return [
+        return (
             {
                 "manufacturer_id": 2117,
                 "manufacturer_data_start": [0x14, 0x85],
                 "connectable": True,
-            }
-        ]
+            },
+        )
 
     @staticmethod
-    def uuid_services() -> tuple[str, ...]:
+    @override
+    def _uuid_services() -> tuple[str, ...]:
         """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("fefb"), normalize_uuid_str("2345"))
 
     @staticmethod
-    def uuid_rx() -> str:
+    @override
+    def _uuid_rx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return BMS._NotifyChars.ch_a_rx
 
     @staticmethod
-    def uuid_tx() -> str:
+    @override
+    def _uuid_tx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return BMS._NotifyChars.ch_a_tx
 
+    @override
     async def _alive(self) -> None:
         """Continuously poll the module so it keeps streaming."""
         await self._await_msg(b"APP+NET", await_notify=False)
@@ -122,6 +120,7 @@ class BMS(BaseBMS):
         event.clear()
         await asyncio.wait_for(event.wait(), timeout=BMS._TIMEOUT)
 
+    @override
     async def _init_connection(
         self, char_notify: BleakGATTCharacteristic | int | str | None = None
     ) -> None:
@@ -172,11 +171,12 @@ class BMS(BaseBMS):
             self._log.debug("keep-alive write failed (%s)", type(exc).__name__)
         return
 
+    @override
     async def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
         self._log.debug("RX BLE data (UUID=%s): %s", sender.uuid[BMS._UUID_SLC], data)
 
-        if data == b"+++":
+        if bytes(data) == b"+++":
             self._log.debug("received disconnect from BMS")
             self._disconnect_event.set()
             return
@@ -220,6 +220,7 @@ class BMS(BaseBMS):
             voltages.extend(BMS._decode_cells(data[0x56 + i], cells=2, start=4))
         return voltages
 
+    @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
 

@@ -73,14 +73,14 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
     patch_bleak_client(MockBuknuwoBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == {
         "battery_level": 99,
         "battery_health": 100,
         "cycles": 1,
-        "chrg_mosfet": True,
-        "dischrg_mosfet": True,
+        "charge_mosfet": True,
+        "discharge_mosfet": True,
         "voltage": 13.69,
         "current": 3.88,
         "battery_charging": True,
@@ -88,7 +88,7 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
         "cycle_charge": 82.78,
         "design_capacity": 90,
         "temp_count": 1,
-        "temperature": [TS(18.7, TSKind.MOSFET), TS(19.5, TSKind.CELL)],
+        "temperatures": [TS(18.7, TSKind.MOSFET), TS(19.5, TSKind.CELL)],
         "power": 53.117,
         "problem": True,
         "problem_code": 0x480000000,

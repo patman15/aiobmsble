@@ -35,7 +35,7 @@ _RESULT_DEFS: Final[dict[int, BMSSample]] = {
         "battery_level": 99,
         "cycle_charge": 212.0,
         "cycles": 2,
-        "temperature": [TS(20.45, TSKind.GENERIC)],
+        "temperatures": [TS(20.45, TSKind.GENERIC)],
         "problem_code": 0,
         "cell_voltages": [3.34, 3.339, 3.34, 3.337],
         "battery_charging": False,
@@ -183,7 +183,7 @@ async def test_update(
     monkeypatch.setattr(MockPwrXtremeBleakClient, "_RESP", _PROTO_DEFS[protocol_type])
     patch_bleak_client(MockPwrXtremeBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS[protocol_type]
 

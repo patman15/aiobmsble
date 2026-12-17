@@ -5,23 +5,12 @@ License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 from functools import lru_cache
-import logging
-from typing import Final
+from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.backends.device import BLEDevice
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import (
-    BMSConfig,
-    BMSInfo,
-    BMSLimits,
-    BMSSample,
-    Limit,
-    PrbType as PT,
-    Severity as SV,
-    TSKind,
-)
+from aiobmsble import BMSInfo, BMSLimits, BMSSample, Limit, PrbType as PT, Severity as SV, TSKind
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
 from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, LimitDp, MatcherPattern, b2str, crc_xmodem
@@ -30,7 +19,7 @@ from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, LimitDp, MatcherPattern
 class BMS(BaseBMS):
     """Seplos v2 BMS implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "Seplos", "model": "smart BMS V2"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Seplos", "model": "smart BMS V2"}
     _HEAD: Final[bytes] = b"\x7e"
     _TAIL: Final[bytes] = b"\x0d"
     _CMD_VER: Final[int] = 0x10  # TX protocol version
@@ -43,7 +32,7 @@ class BMS(BaseBMS):
     _PRB_MAX: Final[int] = 8  # max number of alarm event bytes
     _PRB_MASK: Final[int] = ~0x80CFC0  # clear internal bits of alarm events 6-8
     # alarm event bytes 1..8 are big-endian: event n occupies bits (8-n)*8 .. (8-n)*8+7
-    _PROBLEMS: tuple[BMSPrbDef, ...] = (
+    _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = (
         # alarm event 1: sensing and switch failures
         BMSPrbDef(1 << 56, PT.SENSOR_FAILURE, text="Voltage sensing"),
         BMSPrbDef(1 << 57, PT.SENSOR_FAILURE, text="Temperature sensing"),
@@ -150,44 +139,44 @@ class BMS(BaseBMS):
     _GSMD_LEN: Final[int] = _CELL_POS + max((dp.pos + dp.size) for dp in _PFIELDS) + 3
     _CMDS: Final[frozenset[tuple[int, bytes]]] = frozenset({(0x51, b""), (0x61, b"\x00")})
 
-    def __init__(
-        self,
-        ble_device: BLEDevice,
-        config: BMSConfig | None = None,
-        logger: logging.Logger | None = None,
-    ) -> None:
+    @override
+    def _init_state(self) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config, logger)
         self._msg: dict[int, bytes] = {}
         self._exp_len: int = BMS._MIN_LEN
         self._exp_reply: set[int] = set()
 
     @staticmethod
-    def matcher_dict_list() -> list[MatcherPattern]:
+    @override
+    def _device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
-        return [
+        return (
             {
                 "local_name": "BP[0-2][0-9]*",
-                "service_uuid": BMS.uuid_services()[0],
+                "service_uuid": BMS._uuid_services()[0],
                 "connectable": True,
-            }
-        ]
+            },
+        )
 
     @staticmethod
-    def uuid_services() -> tuple[str, ...]:
+    @override
+    def _uuid_services() -> tuple[str, ...]:
         """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("ff00"),)
 
     @staticmethod
-    def uuid_rx() -> str:
+    @override
+    def _uuid_rx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "ff01"
 
     @staticmethod
-    def uuid_tx() -> str:
+    @override
+    def _uuid_tx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "ff02"
 
+    @override
     async def _fetch_device_info(self) -> BMSInfo:
         """Fetch the device information via BLE."""
         self._exp_reply = {0x51}
@@ -200,12 +189,14 @@ class BMS(BaseBMS):
             "sw_version": f"{int(_dat[BMS._SWV_POS - 1])}.{int(_dat[BMS._SWV_POS])}",
         }
 
+    @override
     async def _fetch_limits(self) -> BMSLimits:
         """Fetch the protection thresholds (0x47 parameter frame, group 0)."""
         self._exp_reply = {0x47}
         await self._await_msg(BMS._cmd(0x47, data=b"\x00"))
         return BMS._decode_limits(BMS._LIMIT_FIELDS, self._msg.pop(0x47))
 
+    @override
     async def _init_connection(
         self, char_notify: BleakGATTCharacteristic | int | str | None = None
     ) -> None:
@@ -213,6 +204,7 @@ class BMS(BaseBMS):
         await super()._init_connection()
         self._exp_len = BMS._MIN_LEN
 
+    @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
         if (
@@ -277,6 +269,7 @@ class BMS(BaseBMS):
         frame.extend(int.to_bytes(crc_xmodem(frame[1:]), 2, byteorder="big") + BMS._TAIL)
         return bytes(frame)
 
+    @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
 
@@ -310,14 +303,14 @@ class BMS(BaseBMS):
         # get switches from parallel data (main pack)
         states: Final[int] = self._msg[0x61][states_pos]
         result |= {
-            "dischrg_mosfet": bool(states & 0x1),
-            "chrg_mosfet": bool(states & 0x2),
+            "discharge_mosfet": bool(states & 0x1),
+            "charge_mosfet": bool(states & 0x2),
             "heater": bool(states & 0x8),
         }
 
         balance_pos: Final[int] = cst_alarm_pos + 1 + self._msg[0x61][cst_alarm_pos]
         balance_len: Final[int] = min((result["cell_count"] + 7) // 8, 8)  # round up
-        result["balancer"] = int.from_bytes(
+        result["balancing_cells"] = int.from_bytes(
             self._msg[0x61][balance_pos : balance_pos + balance_len]
         )
 
@@ -338,7 +331,7 @@ class BMS(BaseBMS):
             cells=self._msg[0x61][BMS._CELL_POS],
             start=10,
         )
-        result["temperature"] = BMS._decode_temp(
+        result["temperatures"] = BMS._decode_temp(
             self._msg[0x61],
             values=result.get("temp_count", 0),
             start=BMS._CELL_POS + result.get("cell_count", 0) * 2 + 2,

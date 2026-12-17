@@ -69,6 +69,16 @@ asyncio.run(poll())
 
 Retries are already done inside `update()`, so do not retry immediately after an error.
 
+### Problems
+
+`data["problems"]` holds the decoded problem code and any values that failed sanity checks
+(e.g. an implausible cell voltage). The key is only present when the BMS can report
+problems: it is absent when the BMS has no problem decoder and no sanity check failed,
+an empty list means the BMS reported no problem and no sanity check failed, and a non-empty
+list holds one `BMSProblem` per reported issue. Use `data.get("problems")` and distinguish absent (`None`) from empty
+(`[]`) rather than treating both as "no problems". See the `BMSSample` documentation for
+details.
+
 The quick start uses `async with`, which connects when the block is entered and raises
 if the device is not reachable at that moment. That suits a one-off query. The polling
 example deliberately uses `try`/`finally` instead: the first connection is only made by

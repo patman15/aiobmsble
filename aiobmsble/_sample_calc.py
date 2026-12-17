@@ -13,7 +13,7 @@ from typing import Any, Final, cast, get_type_hints
 from aiobmsble import BMSSample, PackSample
 from aiobmsble.plugin import BMSPackValue, BMSValue, CommonValue
 
-_HRS_TO_SECS: Final[int] = 60 * 60
+HRS_TO_SECS: Final[int] = 60 * 60
 
 # Shared helpers only touch keys that exist in both TypedDicts.
 _Sample = BMSSample | PackSample
@@ -95,11 +95,16 @@ def _c_battery_charging(data: BMSSample) -> bool:
     return True
 
 
+def _c_balancer(data: BMSSample) -> bool:
+    data["balancer"] = data.get("balancing_cells", 0) != 0
+    return True
+
+
 def _c_runtime(data: BMSSample) -> bool:
     current: Final[float] = data.get("current", 0)
     if current >= 0:
         return False
-    data["runtime"] = int(data.get("cycle_charge", 0) / abs(current) * _HRS_TO_SECS)
+    data["runtime"] = int(data.get("cycle_charge", 0) / abs(current) * HRS_TO_SECS)
     return True
 
 
@@ -125,6 +130,7 @@ _COMMON_CALCS: Final[tuple[_C, ...]] = (
 _BMS_ONLY_CALCS: Final[tuple[_C, ...]] = (
     _C("cycles", _fs("design_capacity", "total_charge"), _c_cycles),
     _C("battery_charging", _fs("current"), _c_battery_charging),
+    _C("balancer", _fs("balancing_cells"), _c_balancer),
     _C("runtime", _fs("current", "cycle_charge"), _c_runtime),
 )
 
