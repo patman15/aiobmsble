@@ -167,8 +167,12 @@ async def test_alive_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
     async def await_msg(_data: bytes) -> None:
         raise TimeoutError
 
+    bms._msg_event.set()
     monkeypatch.setattr(bms, "_await_msg", await_msg)
     await bms._alive()
+
+    assert bms._ctrl_proto == b""
+    assert not bms._msg_event.is_set()
 
 
 @pytest.mark.parametrize("protocol_type", _PROTO_DEFS.keys())

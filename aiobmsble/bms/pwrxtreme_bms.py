@@ -85,9 +85,11 @@ class BMS(TopbandBMS):
     @override
     async def _alive(self) -> None:
         """Continuously poll the module so it keeps streaming."""
-        with suppress(TimeoutError):
-            self._ctrl_proto = b"I"
-            await self._await_msg(b"<I:WA>")
+        self._ctrl_proto = b"I"
+        try:
+            with suppress(TimeoutError):
+                await self._await_msg(b"<I:WA>")
+        finally:
             self._ctrl_proto = b""
             self._msg_event.clear()
 
