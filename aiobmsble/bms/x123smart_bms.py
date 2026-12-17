@@ -211,7 +211,7 @@ class BMS(BaseBMS):
                 if not (line[2:4].isdigit() and line[5:7].isdigit()):
                     self._log.debug("invalid cell message: %s", line)
                     continue
-                self._msg[line[0] << 8 + int(line[2:4])] = bytes(line)
+                self._msg[(line[0] << 8) + int(line[2:4])] = bytes(line)
                 self._cell_count = int(line[5:7])
             else:
                 self._msg[line[0] << 8] = bytes(line)
@@ -277,7 +277,7 @@ class BMS(BaseBMS):
         cell_s: int = 0
 
         for cell in range(cells):
-            if (line := data.get(ord("C") << 8 + cell + 1)) is None:
+            if (line := data.get((ord("C") << 8) + cell + 1)) is None:
                 raise BMSDataError
             elements: list[str] = line.decode("ascii", errors="ignore").split("_")
             cell_v.append(BMS._parse_int(elements[3]) * BMS._V_SCALE)
@@ -290,6 +290,6 @@ class BMS(BaseBMS):
             "cell_voltages": cell_v,
             "temperatures": cell_t,
             "charge_mosfet": bool(cell_s & 0x1),
-            "discharge_mosfet": bool(cell_s & 0x1),
+            "discharge_mosfet": bool(cell_s & 0x2),
             "problem_code": cell_s & 0x0EFC,
         }
