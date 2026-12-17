@@ -6,16 +6,14 @@ License: Apache-2.0, http://www.apache.org/licenses/
 
 import asyncio
 from enum import StrEnum
-import logging
 from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.backends.device import BLEDevice
 from bleak.exc import BleakError
 from bleak.uuids import normalize_uuid_str
 from bleak_retry_connector import BLEAK_TIMEOUT
 
-from aiobmsble import BMSConfig, BMSInfo, BMSSample, TempSensor as TS
+from aiobmsble import BMSInfo, BMSSample, TempSensor as TS
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSAuthError, BMSDataError, BMSError
 from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern
@@ -63,15 +61,8 @@ class BMS(BaseBMS):
     ACCEPT_SECRET: ClassVar[bool] = True
 
     @override
-    def __init__(
-        self,
-        ble_device: BLEDevice,
-        *,
-        config: BMSConfig | None = None,
-        logger: logging.Logger | None = None,
-    ) -> None:
+    def _init_state(self) -> None:
         """Initialize BMS."""
-        super().__init__(ble_device, config=config, logger=logger)
         self._data_final: dict[int, dict[int, bytes]] = {}
         self._exp_reply: bytes = b""
         self._disconnect_event: asyncio.Event = asyncio.Event()

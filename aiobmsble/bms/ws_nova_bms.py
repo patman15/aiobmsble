@@ -5,15 +5,13 @@ License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 from functools import lru_cache
-import logging
 from string import hexdigits
 from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.backends.device import BLEDevice
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSConfig, BMSInfo, BMSSample, PrbType as PT
+from aiobmsble import BMSInfo, BMSSample, PrbType as PT
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, b2str
 
@@ -56,15 +54,8 @@ class BMS(BaseBMS):
     )
 
     @override
-    def __init__(
-        self,
-        ble_device: BLEDevice,
-        *,
-        config: BMSConfig | None = None,
-        logger: logging.Logger | None = None,
-    ) -> None:
+    def _init_state(self) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config=config, logger=logger)
         self._msg: bytes = b""
 
     @staticmethod

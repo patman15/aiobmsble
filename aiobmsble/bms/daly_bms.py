@@ -8,14 +8,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import IntEnum
-import logging
 from typing import ClassVar, Final, NamedTuple, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.backends.device import BLEDevice
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSConfig, BMSInfo, BMSSample, TempSensor, TSKind
+from aiobmsble import BMSInfo, BMSSample, TempSensor, TSKind
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError, BMSTimeoutError
 from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, b2str, crc_modbus
@@ -100,15 +98,8 @@ class BMS(BaseBMS):
     }
 
     @override
-    def __init__(
-        self,
-        ble_device: BLEDevice,
-        *,
-        config: BMSConfig | None = None,
-        logger: logging.Logger | None = None,
-    ) -> None:
+    def _init_state(self) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config=config, logger=logger)
         self._proto: _Proto = _Proto.D2
         self._msg: bytes = b""
         self._fet_avail: bool | None = None

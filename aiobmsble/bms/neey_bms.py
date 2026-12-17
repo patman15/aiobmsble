@@ -6,24 +6,14 @@ License: Apache-2.0, http://www.apache.org/licenses/
 
 from collections.abc import Callable
 from functools import lru_cache
-import logging
 from math import isfinite
 from struct import error as StructError, unpack_from
 from typing import Any, ClassVar, Final, Literal, NamedTuple, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.backends.device import BLEDevice
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import (
-    BMSConfig,
-    BMSInfo,
-    BMSSample,
-    PrbType as PT,
-    Severity as SV,
-    TempSensor,
-    TSKind,
-)
+from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as SV, TempSensor, TSKind
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
 from aiobmsble.plugin import BMSPrbDef, BMSValue, MatcherPattern, b2str, crc_sum
@@ -102,15 +92,8 @@ class BMS(BaseBMS):
     )
 
     @override
-    def __init__(
-        self,
-        ble_device: BLEDevice,
-        *,
-        config: BMSConfig | None = None,
-        logger: logging.Logger | None = None,
-    ) -> None:
+    def _init_state(self) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config=config, logger=logger)
         self._bms_info: dict[str, str] = {}
         self._exp_len: int = BMS._MIN_FRAME
         self._msg: bytes = b""

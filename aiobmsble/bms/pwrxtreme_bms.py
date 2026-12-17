@@ -6,14 +6,12 @@ License: Apache-2.0, http://www.apache.org/licenses/
 
 import asyncio
 from contextlib import suppress
-import logging
 from typing import ClassVar, Literal, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.backends.device import BLEDevice
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSConfig, BMSInfo, BMSSample
+from aiobmsble import BMSInfo, BMSSample
 from aiobmsble.bms.topband_bms import BMS as TopbandBMS
 from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern
 
@@ -29,18 +27,6 @@ class BMS(TopbandBMS):
 
     _ALIVE_INTERVAL = 3.0  # seconds
     _ctrl_proto: bytes = b""  # parse control protocol
-
-    @override
-    def __init__(
-        self,
-        ble_device: BLEDevice,
-        *,
-        config: BMSConfig | None = None,
-        logger: logging.Logger | None = None,
-    ) -> None:
-        """Initialize private BMS members."""
-        super().__init__(ble_device, config=config, logger=logger)
-        self._alive_task: asyncio.Task[None] | None = None
 
     @staticmethod
     @override

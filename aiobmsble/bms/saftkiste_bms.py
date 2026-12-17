@@ -6,16 +6,14 @@ License: Apache-2.0, http://www.apache.org/licenses/
 
 from datetime import datetime
 from functools import cache
-import logging
 from string import ascii_uppercase, digits
 from typing import ClassVar, Final, override
 from zlib import crc32
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.backends.device import BLEDevice
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSConfig, BMSInfo, BMSSample, TSKind
+from aiobmsble import BMSInfo, BMSSample, TSKind
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSAuthError, BMSConfigError, BMSDataError
 from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern
@@ -42,15 +40,8 @@ class BMS(BaseBMS):
     ACCEPT_SECRET: ClassVar[bool] = True
 
     @override
-    def __init__(
-        self,
-        ble_device: BLEDevice,
-        *,
-        config: BMSConfig | None = None,
-        logger: logging.Logger | None = None,
-    ) -> None:
+    def _init_state(self) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config=config, logger=logger)
         self._msg: dict[int, bytes] = {}
 
     @staticmethod

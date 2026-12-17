@@ -5,14 +5,12 @@ License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 import asyncio
-import logging
 from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.backends.device import BLEDevice
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSConfig, BMSInfo, BMSSample
+from aiobmsble import BMSInfo, BMSSample
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, crc_modbus
 
@@ -46,16 +44,9 @@ class BMS(BaseBMS):
     _CMDS: Final = frozenset(field.idx for field in _FIELDS_V1)
 
     @override
-    def __init__(
-        self,
-        ble_device: BLEDevice,
-        *,
-        config: BMSConfig | None = None,
-        logger: logging.Logger | None = None,
-    ) -> None:
+    def _init_state(self) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config=config, logger=logger)
-        self._mac_head: Final[tuple[bytes, ...]] = tuple(
+        self._mac_head: tuple[bytes, ...] = tuple(
             int(self._ble_device.address.replace(":", ""), 16).to_bytes(6) + head
             for head in BMS._HEAD
         )

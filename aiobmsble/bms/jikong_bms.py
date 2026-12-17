@@ -6,23 +6,12 @@ License: Apache-2.0, http://www.apache.org/licenses/
 
 import asyncio
 from functools import lru_cache
-import logging
 from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.backends.device import BLEDevice
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import (
-    BMSConfig,
-    BMSInfo,
-    BMSMode,
-    BMSSample,
-    PrbType as PT,
-    Severity as SV,
-    TempSensor,
-    TSKind,
-)
+from aiobmsble import BMSInfo, BMSMode, BMSSample, PrbType as PT, Severity as SV, TempSensor, TSKind
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSUnsupportedError
 from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, b2str, crc_sum, lstr2int
@@ -93,15 +82,8 @@ class BMS(BaseBMS):
     )  # JK02 error bit definitions; undocumented bits remain UNKNOWN
 
     @override
-    def __init__(
-        self,
-        ble_device: BLEDevice,
-        *,
-        config: BMSConfig | None = None,
-        logger: logging.Logger | None = None,
-    ) -> None:
+    def _init_state(self) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config=config, logger=logger)
         self._msg: bytes = b""
         self._char_write_handle: int = -1
         self._sw_version: int = 0

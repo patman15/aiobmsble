@@ -6,14 +6,12 @@ License: Apache-2.0, http://www.apache.org/licenses/
 
 import asyncio
 from enum import IntEnum
-import logging
 from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.backends.device import BLEDevice
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSConfig, BMSInfo, BMSSample
+from aiobmsble import BMSInfo, BMSSample
 from aiobmsble._streamparser import StreamParser
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern
@@ -65,17 +63,10 @@ class BMS(BaseBMS):
     )  # set of message types that must be received for a complete update
 
     @override
-    def __init__(
-        self,
-        ble_device: BLEDevice,
-        *,
-        config: BMSConfig | None = None,
-        logger: logging.Logger | None = None,
-    ) -> None:
+    def _init_state(self) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config=config, logger=logger)
         self._msg: dict[int, bytes] = {}
-        self._parser: Final[StreamParser] = StreamParser(DLE=0x05, STX=0x55, ETX=0x04)
+        self._parser: StreamParser = StreamParser(DLE=0x05, STX=0x55, ETX=0x04)
 
     @staticmethod
     @override

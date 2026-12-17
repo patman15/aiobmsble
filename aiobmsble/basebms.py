@@ -99,6 +99,7 @@ class BaseBMS(ABC):
     `_uuid_tx()`) describe the device type and are usable without an instance. The underscore
     hook methods (`_update()`, `_notification_handler()`, `_fetch_device_info()`, ...) are
     called by the base class; implement or override them, but do not call them from outside.
+    Initialize plugin specific members in `_init_state()`; do not override `__init__()`.
     When overriding a hook, decorate the method with `@override` (from `typing`) so that a
     typo or a stale hook name is reported by the type checker.
     """
@@ -145,6 +146,7 @@ class BaseBMS(ABC):
             # prefix must not act as format directive
             return (f"{prefix.replace('%', '%%')} {msg}", kwargs)
 
+    @final
     def __init__(
         self,
         ble_device: BLEDevice,
@@ -189,6 +191,11 @@ class BaseBMS(ABC):
         self._connect_lock: Final[asyncio.Lock] = asyncio.Lock()
         self._op_lock: Final[asyncio.Lock] = asyncio.Lock()
         self._alive_task: asyncio.Task[None] | None = None
+        self._init_state()
+
+    @abstractmethod
+    def _init_state(self) -> None:
+        """Initialize plugin specific members, called at the end of `__init__()`."""
 
     @asynccontextmanager
     async def _translate_errors(self) -> AsyncGenerator[None, None]:

@@ -5,14 +5,12 @@ License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 from contextlib import suppress
-import logging
 from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.backends.device import BLEDevice
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSConfig, BMSInfo, BMSLimits, BMSSample, Limit, TSKind
+from aiobmsble import BMSInfo, BMSLimits, BMSSample, Limit, TSKind
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
 from aiobmsble.plugin import BMSDp, BMSValue, LimitDp, MatcherPattern, b2str
@@ -94,15 +92,8 @@ class BMS(BaseBMS):
     )
 
     @override
-    def __init__(
-        self,
-        ble_device: BLEDevice,
-        *,
-        config: BMSConfig | None = None,
-        logger: logging.Logger | None = None,
-    ) -> None:
+    def _init_state(self) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config=config, logger=logger)
         self._msg: dict[int, bytes] = {}
         self._exp_reply: tuple[int] = (0x01,)
 

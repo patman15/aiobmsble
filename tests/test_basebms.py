@@ -25,7 +25,6 @@ import aiooui
 from bleak import BleakClient
 from bleak.assigned_numbers import CharacteristicPropertyName
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.backends.device import BLEDevice
 from bleak.backends.service import BleakGATTService, BleakGATTServiceCollection
 from bleak.exc import BleakCharacteristicNotFoundError, BleakDeviceNotFoundError, BleakError
 from bleak.uuids import normalize_uuid_str
@@ -129,6 +128,10 @@ class MinTestBMS(BaseBMS):
         "model": "minimal BMS for test",
     }
 
+    @override
+    def _init_state(self) -> None:
+        pass
+
     @staticmethod
     @override
     def _device_matchers() -> tuple[MatcherPattern, ...]:
@@ -200,15 +203,8 @@ class AliveTestBMS(MinTestBMS):
 
     _ALIVE_INTERVAL: ClassVar[float | None] = 0.0
 
-    def __init__(
-        self,
-        ble_device: BLEDevice,
-        *,
-        config: BMSConfig | None = None,
-        logger: logging.Logger | None = None,
-    ) -> None:
-        """Initialize the AliveTestBMS."""
-        super().__init__(ble_device, config=config, logger=logger)
+    @override
+    def _init_state(self) -> None:
         self.alive_calls: int = 0
         self.alive_raise: bool = False
 
@@ -223,15 +219,9 @@ class AliveTestBMS(MinTestBMS):
 class OpGuardTestBMS(MinTestBMS):
     """BMS to verify that public operations do not overlap."""
 
-    def __init__(
-        self,
-        ble_device: BLEDevice,
-        *,
-        config: BMSConfig | None = None,
-        logger: logging.Logger | None = None,
-    ) -> None:
+    @override
+    def _init_state(self) -> None:
         """Initialize the OpGuardTestBMS."""
-        super().__init__(ble_device, config=config, logger=logger)
         self._op_active = False
 
     @override
@@ -277,17 +267,11 @@ class OpGuardTestBMS(MinTestBMS):
 class WMTestBMS(MinTestBMS):
     """Write mode mock BMS implementation."""
 
-    def __init__(
-        self,
-        char_tx_properties: list[str],
-        ble_device: BLEDevice,
-        *,
-        config: BMSConfig | None = None,
-        logger: logging.Logger | None = None,
-    ) -> None:
-        """Initialize BMS."""
-        super().__init__(ble_device, config=config, logger=logger)
-        self._char_tx_properties: list[str] = char_tx_properties
+    _CHAR_TX_PROPERTIES: ClassVar[list[str]] = ["write"]
+
+    @override
+    def _init_state(self) -> None:
+        self._char_tx_properties: list[str] = self._CHAR_TX_PROPERTIES
 
     @override
     def _wr_response(self, char: int | str) -> bool:
@@ -1109,12 +1093,13 @@ async def test_write_mode(
     patch_bms_timeout()
     monkeypatch.setattr(MockWriteModeBleakClient, "PATTERN", replies)
     monkeypatch.setattr(MockWriteModeBleakClient, "EXP_WRITE_RESPONSE", exp_wr_response)
+    monkeypatch.setattr(
+        WMTestBMS, "_CHAR_TX_PROPERTIES", ["write-no-response", "write"], raising=False
+    )
 
     patch_bleak_client(MockWriteModeBleakClient)
 
-    bms = WMTestBMS(
-        ["write-no-response", "write"], generate_ble_device(), config=BMSConfig(keep_alive=False)
-    )
+    bms = WMTestBMS(generate_ble_device(), config=BMSConfig(keep_alive=False))
 
     # NOTE: output must reflect the end result after one call, as init of HA resets the whole BMS!
     for output in exp_output:
@@ -1134,9 +1119,10 @@ async def test_wr_mode_reset(
     """Check that write mode selection is reset on disconnect of the BMS."""
     monkeypatch.setattr(MockWriteModeBleakClient, "PATTERN", [b"\x42"])
     monkeypatch.setattr(MockWriteModeBleakClient, "EXP_WRITE_RESPONSE", [False])
+    monkeypatch.setattr(WMTestBMS, "_CHAR_TX_PROPERTIES", ["write_without"], raising=False)
     patch_bleak_client(MockWriteModeBleakClient)
 
-    bms: WMTestBMS = WMTestBMS(["write_without"], generate_ble_device())
+    bms: WMTestBMS = WMTestBMS(generate_ble_device())
     assert await bms.update() == {"problem": True, "problem_code": 0x42}
     assert bms._inv_wr_mode is False
     await bms.disconnect(reset=True)

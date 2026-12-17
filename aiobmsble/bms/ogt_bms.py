@@ -4,15 +4,13 @@ Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
 
-import logging
 from string import digits, hexdigits
 from typing import ClassVar, Final, NamedTuple, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.backends.device import BLEDevice
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSConfig, BMSInfo, BMSSample, TempSensor as TS
+from aiobmsble import BMSInfo, BMSSample, TempSensor as TS
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSTimeoutError
 from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern
@@ -51,15 +49,8 @@ class BMS(BaseBMS):
         value: int
 
     @override
-    def __init__(
-        self,
-        ble_device: BLEDevice,
-        *,
-        config: BMSConfig | None = None,
-        logger: logging.Logger | None = None,
-    ) -> None:
+    def _init_state(self) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config=config, logger=logger)
         self._type: str = (
             self.name[9] if len(self.name) > 10 and set(self.name[10:]).issubset(digits) else "?"
         )

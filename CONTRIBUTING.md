@@ -29,7 +29,7 @@ Run `pre-commit install` after that to enable automatic checks on each commit.
 
    Any hook override (`_device_matchers()`, `_uuid_services()`, `_uuid_rx()`, `_uuid_tx()`,
    `_update()`, `_notification_handler()`, `_fetch_device_info()`, `_fetch_limits()`,
-   `_init_connection()`, `_alive()`, `_raw_values()`, `_check_secret()`, …) is decorated
+   `_init_state()`, `_init_connection()`, `_alive()`, `_raw_values()`, `_check_secret()`, …) is decorated
    with `@override` (from `typing`). This makes a misspelled or stale hook name fail the
    type check instead of silently doing nothing. Class attributes that are not
    `Final` constants are annotated `ClassVar` (e.g. `INFO: ClassVar[BMSInfo]`).
