@@ -9,6 +9,7 @@ import pytest
 
 from aiobmsble import BMSConfig, BMSProblem, BMSSample, PrbType, Severity
 from aiobmsble.bms.lipower_bms import BMS
+from aiobmsble.plugin import crc_modbus
 from tests.bluetooth import generate_ble_device
 from tests.conftest import MockBleakClient
 from tests.test_basebms import BMSBasicTests
@@ -152,26 +153,27 @@ async def test_update(
     await bms.disconnect()
 
 
-async def test_update_charging(
+async def test_charging_current(
     monkeypatch: pytest.MonkeyPatch, patch_bleak_client, patch_bms_timeout
 ) -> None:
-    """Test that a cleared sign byte is reported as positive (charging) current."""
+    """Test that a cleared direction byte results in a positive current."""
 
     patch_bms_timeout()
+    frame: bytearray = bytearray(_PROTO_DEFS[0x22][:-2])
+    frame[12] = 0x00
     monkeypatch.setattr(
         MockLiPwrBleakClient,
         "_RESP",
-        b"\x22\x03\x10\x00\x76\x00\x63\x05\xcf\x00\x16\x00\x00\x00\x08\x00\x89\x00\x01\x8e\x0f",
-    )  # same as 0x22 frame, but sign byte 0x00: +0.08A
+        bytes(frame) + crc_modbus(frame).to_bytes(2, "little"),
+    )
     patch_bleak_client(MockLiPwrBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig())
-    result: BMSSample = await bms.update()
-
-    assert result.get("current") == 0.08
-    assert result.get("battery_charging") is True
-    assert result.get("power", 0) > 0
-
+    bms = BMS(generate_ble_device())
+    assert await bms.update() == _RESULT_DEFS[0x22] | {
+        "current": 0.08,
+        "power": 1.096,
+        "battery_charging": True,
+    }
     await bms.disconnect()
 
 
