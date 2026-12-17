@@ -24,13 +24,13 @@ class BMS(BaseBMS):
     # _HEAD: Final[bytes] = b"\x55"  # beginning of frame
     # _TAIL: Final[bytes] = b"\xAA"  # end of frame
     # _FRAME_LEN: Final[int] = 10  # length of frame, including SOF and checksum
-    # _FIELDS: tuple[BMSDp[BMSValue], ...] = () # TODO: define BMS sensor decoder definitions
-    # _LIMIT_FIELDS: Final[tuple[LimitDp, ...]] = () # TODO: define BMS limits
-    # _PROBLEMS: tuple[BMSPrbDef, ...] = () # TODO: add problem code decoder definitions
-    # _SKIP_INFO_CHARS: bool = False  # set True to skip information from BT default chars for BMSInfo()
+    # _FIELDS: ClassVar[tuple[BMSDp[BMSValue], ...]] = ()  # TODO: define BMS sensor decoder definitions
+    # _LIMIT_FIELDS: ClassVar[tuple[LimitDp, ...]] = ()  # TODO: define BMS limits
+    # _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = ()  # TODO: add problem code decoder definitions
+    # _SKIP_INFO_CHARS: ClassVar[bool] = False  # set True to skip information from BT default chars for BMSInfo()
     #
-    # ACCEPT_SECRET: bool = True  # if the BMS accepts a secret for authentication
-    # _ALIVE_INTERVAL: float | None = None  # keep-alive period in seconds; None disables
+    # ACCEPT_SECRET: ClassVar[bool] = True  # if the BMS accepts a secret for authentication
+    # _ALIVE_INTERVAL: ClassVar[float | None] = None  # keep-alive period in seconds; None disables
 
     @override
     def _init_state(self) -> None:
@@ -69,14 +69,17 @@ class BMS(BaseBMS):
         )  # TODO: implement query code or remove function to query service 0x180A
 
     # @staticmethod
+    # @override
     # def _raw_values() -> frozenset[BMSValue]:
     #     return frozenset({"runtime"})  # never calculate, e.g. runtime
 
+    # @override
     # async def _fetch_limits(self) -> BMSLimits:
     #     """Fetch the BMS limits via BLE."""
     #     TODO: query from BMS and use _decode_limits
     #     return {Limit.CELL_OVP: Threshold(trip=3.65, release=3.5)}
 
+    # @override
     # async def _alive(self) -> None:
     #     """Override to run periodic actions while `_ALIVE_INTERVAL` is set."""
     #     raise NotImplementedError
