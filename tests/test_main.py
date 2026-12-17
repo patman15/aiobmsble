@@ -16,6 +16,7 @@ import pytest
 
 from aiobmsble import BMSConfig, BMSSample
 import aiobmsble.__main__ as main_mod
+from aiobmsble.basebms import BaseBMS
 from aiobmsble.bms.dummy_bms import BMS as DummyBMS
 from aiobmsble.utils import adv_dict_to_advdata
 
@@ -128,10 +129,10 @@ async def test_bms_retry_with_secret(
     orig_init = DummyBMS.__init__
 
     def init_with_secret(
-        self, ble_device, config: BMSConfig = BMSConfig(True), logger: logging.Logger | None = None
+        self, ble_device, *, config: BMSConfig = BMSConfig(keep_alive=True), logger: logging.Logger | None = None
     ) -> None:
         # call original initializer and remember the secret
-        orig_init(self, ble_device, config, logger)
+        orig_init(self, ble_device, config=config, logger=logger)
 
     monkeypatch.setattr(DummyBMS, "__init__", init_with_secret)
 
@@ -215,7 +216,7 @@ async def test_identify_bms_from_json_no_match(
 ) -> None:
     """Check that no match found is logged when no BMS can be identified."""
 
-    async def fake_identify(adv, addr) -> list:
+    async def fake_identify(adv, addr) -> list[type[BaseBMS]]:
         return []
 
     monkeypatch.setattr(main_mod, "identify", fake_identify)

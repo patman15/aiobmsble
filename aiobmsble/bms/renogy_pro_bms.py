@@ -4,13 +4,12 @@ Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
 
-import logging
+from typing import ClassVar, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.backends.device import BLEDevice
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSConfig, BMSInfo
+from aiobmsble import BMSInfo
 from aiobmsble.bms.renogy_bms import BMS as RenogyBMS
 from aiobmsble.exceptions import BMSUnsupportedError
 from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern
@@ -19,7 +18,7 @@ from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern
 class BMS(RenogyBMS):
     """Renogy Pro battery class implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "Renogy", "model": "BT battery pro"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Renogy", "model": "BT battery pro"}
     _HEAD: bytes = b"\xff\x03"  # SOP, read fct (x03)
     _FIELDS: tuple[BMSDp[BMSValue], ...] = (
         BMSDp("voltage", 5, 2, False, lambda x: x / 10),
@@ -31,28 +30,25 @@ class BMS(RenogyBMS):
         # https://github.com/patman15/BMS_BLE-HA/issues/596
     )
 
-    def __init__(
-        self,
-        ble_device: BLEDevice,
-        config: BMSConfig | None = None,
-        logger: logging.Logger | None = None,
-    ) -> None:
+    @override
+    def _init_state(self) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config, logger)
         self._char_write_handle: int = -1
 
     @staticmethod
-    def matcher_dict_list() -> list[MatcherPattern]:
+    @override
+    def _device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
-        return [
+        return tuple(
             {
                 "local_name": pattern,
                 "manufacturer_id": 0xE14C,
                 "connectable": True,
             }
             for pattern in ("RNGRBP*", "RNGC*", "RNGPRO*")
-        ]
+        )
 
+    @override
     async def _init_connection(
         self, char_notify: BleakGATTCharacteristic | int | str | None = None
     ) -> None:
@@ -76,21 +72,20 @@ class BMS(RenogyBMS):
                     char.properties,
                 )
                 if (
-                    service.uuid == BMS.uuid_services()[0]
-                    and char.uuid == normalize_uuid_str(BMS.uuid_tx())
+                    service.uuid == BMS._uuid_services()[0]
+                    and char.uuid == normalize_uuid_str(BMS._uuid_tx())
                     and any(prop in char.properties for prop in ("write", "write-without-response"))
                 ):
                     self._char_write_handle = char.handle
                 if (
-                    service.uuid == BMS.uuid_services()[1]
-                    and char.uuid == normalize_uuid_str(BMS.uuid_rx())
+                    service.uuid == BMS._uuid_services()[1]
+                    and char.uuid == normalize_uuid_str(BMS._uuid_rx())
                     and "notify" in char.properties
                 ):
                     char_notify_handle = char.handle
 
         if char_notify_handle == -1 or self._char_write_handle == -1:
             self._log.debug("failed to detect characteristics")
-            await self._client.disconnect()
             raise BMSUnsupportedError(f"Failed to detect characteristics from {self.name}.")
         self._log.debug(
             "using characteristics handle #%i (notify), #%i (write).",
@@ -100,6 +95,7 @@ class BMS(RenogyBMS):
 
         await super()._init_connection(char_notify_handle)
 
+    @override
     async def _await_msg(
         self,
         data: bytes,

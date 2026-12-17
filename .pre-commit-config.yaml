@@ -9,6 +9,11 @@ repos:
   rev: v2.4.1
   hooks:
     - id: mypy
+      additional_dependencies:
+        - "bleak>=3.0.2,<4"
+        - "bleak-retry-connector>=4.6.3"
+        - "pytest"
+        - "hypothesis"
       #args: [--strict, --ignore-missing-imports]
 - repo: https://github.com/codespell-project/codespell
   rev: v2.4.3

@@ -23,9 +23,8 @@ from aiobmsble.exceptions import BMSConfigError
 __all__: list[str] = [
     "adv_dict_to_advdata",
     "available_bms",
-    "get_bms",
+    "get_bms_cls",
     "identify",
-    "load_bms_plugins",
     "problem_levels",
 ]
 
@@ -92,15 +91,15 @@ def adv_dict_to_advdata(adv_dict: Mapping[str, Any]) -> AdvertisementData:
 
 
 @cache
-def load_bms_plugins() -> frozenset[ModuleType]:
+def _load_bms_plugins() -> frozenset[ModuleType]:
     """Discover and load all available Battery Management System (BMS) plugin modules.
 
     This function scans the 'aiobmsble/bms' directory for all Python modules,
     dynamically imports each discovered module, and returns a frozenset containing
     the imported module objects required to end with "_bms" and be subclass of BaseBMS.
 
-    Blocking (imports plugin modules); from async code use `identify()`/`get_bms()` or run
-    it in an executor.
+    Blocking (imports plugin modules); from async code use `identify()`/`get_bms_cls()` or
+    run it in an executor.
 
     Returns:
         A frozenset of imported BMS plugin modules.
@@ -127,7 +126,7 @@ def load_bms_plugins() -> frozenset[ModuleType]:
     return frozenset(modules)
 
 
-async def get_bms(bms_type: str) -> type[BaseBMS] | None:
+async def get_bms_cls(bms_type: str) -> type[BaseBMS] | None:
     """Return the BMS class identified by its BMS type.
 
     Args:
@@ -157,10 +156,10 @@ async def get_bms(bms_type: str) -> type[BaseBMS] | None:
 def available_bms() -> frozenset[type[BaseBMS]]:
     """Return all available BMS classes.
 
-    Blocking (imports plugin modules); from async code use `identify()`/`get_bms()` or run
-    it in an executor.
+    Blocking (imports plugin modules); from async code use `identify()`/`get_bms_cls()` or
+    run it in an executor.
     """
-    return frozenset(bms_module.BMS for bms_module in load_bms_plugins())
+    return frozenset(bms_module.BMS for bms_module in _load_bms_plugins())
 
 
 async def identify(adv: AdvertisementData, address: str) -> list[type[BaseBMS]]:
@@ -188,6 +187,10 @@ def problem_levels(problems: Iterable[BMSProblem]) -> dict[PrbType, Severity]:
 
     A BMS can report the same problem type more than once, e.g. as warning and as
     protection. Consumers that track one level per type can use this reduction.
+
+    Note that `problems` must come from a `BMSSample["problems"]` that was actually
+    populated: if the key is absent the BMS does not decode problems, and passing
+    nothing there is not the same as passing an empty list (which means "no problems").
 
     Args:
         problems: decoded problems, e.g. `BMSSample["problems"]`

@@ -4,13 +4,11 @@ Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
 
-import logging
-from typing import Final
+from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.backends.device import BLEDevice
 
-from aiobmsble import BMSConfig, BMSInfo, BMSSample, TempSensor, TSKind
+from aiobmsble import BMSInfo, BMSSample, TempSensor, TSKind
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, b2str, crc_modbus
 
@@ -18,7 +16,7 @@ from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, b2str, crc_modbus
 class BMS(BaseBMS):
     """Gobel Power BLE BMS class implementation using Modbus RTU over BLE."""
 
-    INFO: BMSInfo = {"manufacturer": "Gobel Power", "model": "BLE BMS"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Gobel Power", "model": "BLE BMS"}
 
     # Modbus constants
     _SLAVE_ADDR: Final[int] = 0x01
@@ -48,8 +46,8 @@ class BMS(BaseBMS):
         BMSDp("design_capacity", 10, 2, False, lambda x: x // 100),
         BMSDp("cycles", 14, 2, False),
         BMSDp("problem_code", 16, 6, False),
-        BMSDp("chrg_mosfet", 28, 2, False, lambda x: bool(x & 0x4000)),
-        BMSDp("dischrg_mosfet", 28, 2, False, lambda x: bool(x & 0x8000)),
+        BMSDp("charge_mosfet", 28, 2, False, lambda x: bool(x & 0x4000)),
+        BMSDp("discharge_mosfet", 28, 2, False, lambda x: bool(x & 0x8000)),
         BMSDp("cell_count", 30, 2, False, lambda x: x & 0xFF),
         BMSDp("temp_count", 92, 2, False, lambda x: x & 0xFF),
     )
@@ -58,20 +56,16 @@ class BMS(BaseBMS):
     _TEMP_START: Final[int] = 97
     _TEMP_FET_OFFSET: Final[int] = 117
 
-    def __init__(
-        self,
-        ble_device: BLEDevice,
-        config: BMSConfig | None = None,
-        logger: logging.Logger | None = None,
-    ) -> None:
+    @override
+    def _init_state(self) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config, logger)
         self._msg: bytes = b""
 
     @staticmethod
-    def matcher_dict_list() -> list[MatcherPattern]:
+    @override
+    def _device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
-        return [
+        return (
             {"local_name": "BMS-[0-9A-F]*", "connectable": True},
             {
                 "local_name": "B[0-9D][0-9]*",
@@ -79,23 +73,27 @@ class BMS(BaseBMS):
                 "manufacturer_data_start": [0x4E],
                 "connectable": True,
             },
-        ]
+        )
 
     @staticmethod
-    def uuid_services() -> tuple[str, ...]:
+    @override
+    def _uuid_services() -> tuple[str, ...]:
         """Return the UUIDs of the services required by the BMS."""
         return ("00002760-08c2-11e1-9073-0e8ac72e1001",)
 
     @staticmethod
-    def uuid_rx() -> str:
+    @override
+    def _uuid_rx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "00002760-08c2-11e1-9073-0e8ac72e0002"
 
     @staticmethod
-    def uuid_tx() -> str:
+    @override
+    def _uuid_tx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "00002760-08c2-11e1-9073-0e8ac72e0001"
 
+    @override
     async def _fetch_device_info(self) -> BMSInfo:
         """Fetch device info from BMS via Modbus."""
         # First get standard BLE device info (may contain generic values)
@@ -118,6 +116,7 @@ class BMS(BaseBMS):
 
         return info
 
+    @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
         self._log.debug("RX BLE data (%s): %s", "start" if not self._frame else "cnt.", data)
@@ -165,6 +164,7 @@ class BMS(BaseBMS):
         self._msg = bytes(self._frame)
         self._msg_event.set()
 
+    @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
         await self._await_msg(BMS._cmd_modbus(0x1, 0x3, *BMS._RD_CMD_STATUS))
@@ -185,7 +185,7 @@ class BMS(BaseBMS):
             start=BMS._CELLV_START,
         )
 
-        result["temperature"] = BMS._decode_temp(
+        result["temperatures"] = BMS._decode_temp(
             self._msg,
             values=min(result.get("temp_count", 0), BMS._MAX_TEMP),
             start=BMS._TEMP_START,
@@ -202,6 +202,6 @@ class BMS(BaseBMS):
             types=(TSKind.MOSFET,),
         )
         if fet_temp[0] != -0.1:
-            result["temperature"].append(fet_temp[0])
+            result["temperatures"].append(fet_temp[0])
 
         return result

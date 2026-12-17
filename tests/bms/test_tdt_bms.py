@@ -124,15 +124,15 @@ _RESULT_DEFS: dict[str, BMSSample] = {
         "power": 0.0,
         "battery_charging": False,
         "cell_voltages": [3.297, 3.295, 3.297, 3.292],
-        "temperature": [
+        "temperatures": [
             TS(23.3, TSKind.AMBIENT),
             TS(24.1, TSKind.MOSFET),
             TS(22.7, TSKind.CELL),
             TS(22.6, TSKind.CELL),
         ],
         "delta_cell_voltage": 0.005,
-        "chrg_mosfet": True,
-        "dischrg_mosfet": True,
+        "charge_mosfet": True,
+        "discharge_mosfet": True,
         "problem": False,
         "problem_code": 0,
     },
@@ -166,12 +166,12 @@ _RESULT_DEFS: dict[str, BMSSample] = {
             3.295,
             3.294,
         ],
-        "temperature": [TS(18.0, TSKind.AMBIENT), TS(19.7, TSKind.MOSFET)]
+        "temperatures": [TS(18.0, TSKind.AMBIENT), TS(19.7, TSKind.MOSFET)]
         + [TS(v, TSKind.CELL) for v in (18.0, 18.0, 18.0, 18.8)],
         "delta_cell_voltage": 0.012,
         "runtime": 62589,
-        "chrg_mosfet": True,
-        "dischrg_mosfet": True,
+        "charge_mosfet": True,
+        "discharge_mosfet": True,
         "problem": False,
         "problem_code": 0,
     },
@@ -196,7 +196,7 @@ _RESULT_DEFS: dict[str, BMSSample] = {
             3.255,
             3.256,
         ],
-        "temperature": [TS(25.5, TSKind.AMBIENT), TS(25.2, TSKind.MOSFET)]
+        "temperatures": [TS(25.5, TSKind.AMBIENT), TS(25.2, TSKind.MOSFET)]
         + [TS(v, TSKind.CELL) for v in (27.0, 26.0, 28.0, 27.3)],
         "voltage": 52.16,
         "current": -16.2,
@@ -210,8 +210,8 @@ _RESULT_DEFS: dict[str, BMSSample] = {
         "power": -844.992,
         "battery_charging": False,
         "runtime": 14333,
-        "chrg_mosfet": True,
-        "dischrg_mosfet": True,
+        "charge_mosfet": True,
+        "discharge_mosfet": True,
         "problem": False,
     },
     "16S6Tv1.1": {
@@ -235,7 +235,7 @@ _RESULT_DEFS: dict[str, BMSSample] = {
             3.314,
             3.311,
         ],
-        "temperature": [
+        "temperatures": [
             TS(27.0, TSKind.AMBIENT),
             TS(29.0, TSKind.MOSFET),
             TS(26.0, TSKind.CELL),
@@ -250,8 +250,8 @@ _RESULT_DEFS: dict[str, BMSSample] = {
         "battery_level": 50,
         "cycles": 12,
         "problem_code": 0,
-        "chrg_mosfet": True,
-        "dischrg_mosfet": True,
+        "charge_mosfet": True,
+        "discharge_mosfet": True,
         "delta_cell_voltage": 0.006,
         "cycle_energy": 2598.47,
         "power": 265.15,
@@ -279,7 +279,7 @@ _RESULT_DEFS: dict[str, BMSSample] = {
             3.315,
             3.317,
         ],
-        "temperature": [
+        "temperatures": [
             TS(32.0, TSKind.AMBIENT),
             TS(34.0, TSKind.MOSFET),
             TS(29.0, TSKind.CELL),
@@ -294,8 +294,8 @@ _RESULT_DEFS: dict[str, BMSSample] = {
         "battery_level": 50,
         "cycles": 1,
         "problem_code": 0,
-        "chrg_mosfet": True,
-        "dischrg_mosfet": True,
+        "charge_mosfet": True,
+        "discharge_mosfet": True,
         "battery_charging": False,
         "delta_cell_voltage": 0.003,
         "cycle_energy": 1326.5,
@@ -402,7 +402,7 @@ async def test_update(
     monkeypatch.setattr(MockTDTBleakClient, "RESP", _PROTO_DEFS[protocol_type])
     patch_bleak_client(MockTDTBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS[protocol_type]
 
@@ -432,7 +432,7 @@ async def test_update_wo_auth(
     monkeypatch.setattr(MockTDTBleakClient, "RESP", _PROTO_DEFS["4S4Tv0.0"])
     patch_bleak_client(MockTDTBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig())
+    bms = BMS(generate_ble_device(), config=BMSConfig())
 
     assert await bms.update() == _RESULT_DEFS["4S4Tv0.0"]
 
@@ -465,7 +465,7 @@ async def test_update_0x1e_head(
     monkeypatch.setattr(MockTDTBleakClient, "RESP", resp_0x1e)
     patch_bleak_client(MockTDTBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS["4S4Tv0.0"]
 
@@ -726,7 +726,7 @@ async def test_problem_response(
     monkeypatch.setattr(MockTDTBleakClient, "RESP", problem_response[0])
     patch_bleak_client(MockTDTBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(False))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=False))
 
     result: BMSSample = await bms.update()
     assert result.get("problem", False)  # we expect a problem

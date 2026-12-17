@@ -5,15 +5,12 @@ License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 import asyncio
-from dataclasses import replace
-import logging
-from typing import Final
+from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.backends.device import BLEDevice
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSConfig, BMSInfo, BMSSample
+from aiobmsble import BMSInfo, BMSSample
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, crc_modbus
 
@@ -21,7 +18,7 @@ from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, crc_modbus
 class BMS(BaseBMS):
     """ECO-WORTHY BMS implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "ECO-WORTHY", "model": "BW 02/0B"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "ECO-WORTHY", "model": "BW 02/0B"}
     _HEAD: Final[tuple[bytes, ...]] = (b"\xa1", b"\xa2")
     _CELL_POS: Final[int] = 14
     _TEMP_POS: Final[int] = 80
@@ -37,8 +34,8 @@ class BMS(BaseBMS):
         # ("cycles", 0xA1, 8, 2, False,
     )
     _FIELDS_V2: Final[tuple[BMSDp[BMSValue], ...]] = tuple(
-        replace(field, fct=lambda x: x / 10) if field.key == "current" else field
-        for field in _FIELDS_V1
+        BMSDp(f.key, f.pos, f.size, f.signed, lambda x: x / 10, f.idx) if f.key == "current" else f
+        for f in _FIELDS_V1
     )
     _INIT_CMDS: Final[tuple[bytes, ...]] = (
         b"\xff\x08\x02\x00\x0b\x01\x00\x64\x01\xff\xff\xff\xff\xff\xff\xff\x00\x2d",
@@ -46,47 +43,50 @@ class BMS(BaseBMS):
     )
     _CMDS: Final = frozenset(field.idx for field in _FIELDS_V1)
 
-    def __init__(
-        self,
-        ble_device: BLEDevice,
-        config: BMSConfig | None = None,
-        logger: logging.Logger | None = None,
-    ) -> None:
+    @override
+    def _init_state(self) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config, logger)
-        self._mac_head: Final[tuple[bytes, ...]] = tuple(
+        self._mac_head: tuple[bytes, ...] = tuple(
             int(self._ble_device.address.replace(":", ""), 16).to_bytes(6) + head
             for head in BMS._HEAD
         )
         self._msg: dict[int, bytes] = {}
 
     @staticmethod
-    def matcher_dict_list() -> list[MatcherPattern]:
+    @override
+    def _device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
-        return [MatcherPattern(local_name="ECO-WORTHY 02_*", connectable=True)] + [
-            MatcherPattern(
-                local_name=pattern,
-                service_uuid=BMS.uuid_services()[0],
-                connectable=True,
-            )
-            for pattern in ("DCHOUSE*", "ECO-WORTHY*")
-        ]
+        return (
+            MatcherPattern(local_name="ECO-WORTHY 02_*", connectable=True),
+            *(
+                MatcherPattern(
+                    local_name=pattern,
+                    service_uuid=BMS._uuid_services()[0],
+                    connectable=True,
+                )
+                for pattern in ("DCHOUSE*", "ECO-WORTHY*")
+            ),
+        )
 
     @staticmethod
-    def uuid_services() -> tuple[str, ...]:
+    @override
+    def _uuid_services() -> tuple[str, ...]:
         """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("fff0"),)
 
     @staticmethod
-    def uuid_rx() -> str:
+    @override
+    def _uuid_rx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "fff1"
 
     @staticmethod
-    def uuid_tx() -> str:
+    @override
+    def _uuid_tx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "fff2"
 
+    @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
         self._log.debug("RX BLE data: %s", data)
@@ -110,6 +110,7 @@ class BMS(BaseBMS):
         if BMS._CMDS.issubset(self._msg.keys()):
             self._msg_event.set()
 
+    @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
 
@@ -135,7 +136,7 @@ class BMS(BaseBMS):
             cells=result.get("cell_count", 0),
             start=BMS._CELL_POS + 2,
         )
-        result["temperature"] = BMS._decode_temp(
+        result["temperatures"] = BMS._decode_temp(
             self._msg[0xA2],
             values=result.get("temp_count", 0),
             start=BMS._TEMP_POS + 2,
