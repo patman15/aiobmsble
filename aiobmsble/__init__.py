@@ -371,7 +371,7 @@ class BMSSample(BatterySample, total=False):
     balancing_cells: int  # bit mask of cells being balanced, bit 0 = cell 1
     balance_current: float  # [A]
     heater_current: float  # [A]
-    total_charge: int  # [Ah], charge discharged over lifetime
+    total_charge: int  # [Ah], lifetime amount discharged out of the battery
     pack_count: int  # [#]
     problem_code: int  # BMS specific code, 0 no problem
     problems: list[BMSProblem]  # decoded problem_code and failed value sanity checks
