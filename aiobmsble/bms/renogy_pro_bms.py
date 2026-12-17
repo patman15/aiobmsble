@@ -19,7 +19,6 @@ class BMS(RenogyBMS):
     """Renogy Pro battery class implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Renogy", "model": "BT battery pro"}
-    _HEAD: bytes = b"\xff\x03"  # SOP, read fct (x03)
     _FIELDS: tuple[BMSDp[BMSValue], ...] = (
         BMSDp("voltage", 5, 2, False, lambda x: x / 10),
         BMSDp("current", 3, 2, True, lambda x: x / 10),
