@@ -37,6 +37,23 @@ _PROTO_DEFS: Final[dict[str, dict[int, bytes]]] = {
             b"\x0e\x07\x08\xc9\x41\x0d\x79\xf7\x25"
         ),
     },
+    "4S4Tv0.1": {
+        0x8C: (  # 4 cell message
+            b"\x7e\x01\x01\x03\x00\x8c\x00\x20\x04\x0c\xcc\x0c\xca\x0c\xca\x0c\xc5\x04\x0b\x15\x0b"
+            b"\x18\x0b\x16\x0b\x15\x40\x00\x05\x1d\x07\xf8\x0d\x88\x00\x0e\x0d\x48\x00\x3b\xab\xe6"
+            b"\x0d"
+        ),
+        0x8D: (
+            b"\x7e\x01\x01\x03\x00\x8d\x00\x18\x04\x00\x00\x00\x00\x04\x00\x00\x00\x00\x00\x00\x00"
+            b"\x00\x00\x00\x00\x07\x00\x00\x18\x00\x00\x00\xf5\xe6\x0d"
+        ),
+        0x92: (
+            b"\x7e\x01\x01\x03\x00\x92\x00\x3c\x36\x30\x35\x36\x5f\x32\x30\x30\x30\x34\x53\x53\x37"
+            b"\x31\x5f\x4c\x34\x34\x36\x00\x47\x6f\x6b\x77\x68\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+            b"\x00\x00\x00\x00\x00\x00\x30\x31\x32\x33\x34\x35\x36\x37\x38\x39\x00\x00\x00\x00\x00"
+            b"\x00\x00\x00\x00\x00\xa4\x2e\x0d"
+        ),
+    },
     "16S6Tv0.0": {
         0x8C: (  # 16 cell message
             b"\x7e\x00\x01\x03\x00\x8c\x00\x3c\x10\x0c\xe3\x0c\xe6\x0c\xde\x0c\xde\x0c\xdd\x0c"
@@ -133,6 +150,31 @@ _RESULT_DEFS: dict[str, BMSSample] = {
         "delta_cell_voltage": 0.005,
         "charge_mosfet": True,
         "discharge_mosfet": True,
+        "problem": False,
+        "problem_code": 0,
+    },
+    "4S4Tv0.1": {
+        "cell_count": 4,
+        "temp_count": 4,
+        "voltage": 13.09,
+        "current": 0.0,
+        "battery_level": 59,
+        "cycle_charge": 204.0,
+        "cycles": 14,
+        "design_capacity": 340,
+        "cycle_energy": 2670.36,
+        "power": 0.0,
+        "battery_charging": False,
+        "cell_voltages": [3.276, 3.274, 3.274, 3.269],
+        "temperatures": [
+            TS(10.7, TSKind.AMBIENT),
+            TS(11.0, TSKind.MOSFET),
+            TS(10.8, TSKind.CELL),
+            TS(10.7, TSKind.CELL),
+        ],
+        "delta_cell_voltage": 0.007,
+        "charge_mosfet": False,
+        "discharge_mosfet": False,
         "problem": False,
         "problem_code": 0,
     },
@@ -495,6 +537,12 @@ async def test_device_info(
         if protocol_type in ("4S4Tv0.0", "16S6Tv0.4")
         else (
             {
+                "sw_version": "6056_20004SS71_L446",
+                "manufacturer": "Gokwh",
+                "serial_number": "0123456789",
+            }
+            if protocol_type == "4S4Tv0.1"
+            else {
                 "sw_version": "6032_10016S000_L_41",
                 "manufacturer": "",
                 "serial_number": "60326016207270001",

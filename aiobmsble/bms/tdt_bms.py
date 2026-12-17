@@ -26,7 +26,7 @@ class BMS(BaseBMS):
     _CMD_HEADS: Final[set[int]] = {0x7E, 0x1E}  # alternative command head
     _TAIL: Final[int] = 0x0D
     _CMD_VER: Final[int] = 0x00
-    _RSP_VER: Final[frozenset[int]] = frozenset({0x00, 0x04})
+    _RSP_VER: Final[frozenset[int]] = frozenset({0x00, 0x01, 0x04})
     _CELL_POS: Final[int] = 0x8
     _INFO_LEN: Final[int] = 10  # minimal frame length
     _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
