@@ -28,7 +28,7 @@ class BMS(BaseBMS):
     _CMD_VER: Final[int] = 0x00
     _RSP_VER: Final[frozenset[int]] = frozenset({0x00, 0x04})
     _CELL_POS: Final[int] = 0x8
-    _INFO_LEN: Final[int] = 10  # minimal frame length
+    _INFO_LEN: Final[int] = 11  # minimal frame length, no data
     _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp("voltage", 2, 2, False, lambda x: x / 100, 0x8C),
         BMSDp(
@@ -162,7 +162,7 @@ class BMS(BaseBMS):
         """Handle the RX characteristics notify event (new data arrives)."""
 
         if (
-            len(data) > BMS._INFO_LEN
+            len(data) >= BMS._INFO_LEN
             and data[0] == BMS._RSP_HEAD
             and (not self._frame or len(self._frame) >= self._exp_len)
         ):
