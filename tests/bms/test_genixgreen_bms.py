@@ -11,7 +11,7 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 import pytest
 
-from aiobmsble import BMSConfig, BMSSample, TempSensor as TS
+from aiobmsble import BMSConfig, BMSSample, TempSensor as TS, TSKind
 from aiobmsble.bms.genixgreen_bms import BMS
 from aiobmsble.plugin import lrc_modbus
 from tests.bluetooth import generate_ble_device
@@ -24,6 +24,11 @@ _RESULT_DEFS: Final[BMSSample] = {
     "voltage": 53.32,
     "current": 0.0,
     "design_capacity": 100,
+    "battery_level": 100,
+    "battery_health": 100,
+    "cycle_charge": 102.26,
+    "cycle_energy": 5452.503,
+    "cycles": 34,
     "cell_count": 16,
     "cell_voltages": [
         3.331,
@@ -45,7 +50,14 @@ _RESULT_DEFS: Final[BMSSample] = {
     ],
     "delta_cell_voltage": 0.003,
     "temp_count": 6,
-    "temperature": [TS(7.1), TS(7.0), TS(7.0), TS(7.0), TS(7.2), TS(7.1)],
+    "temperature": [
+        TS(31.0, TSKind.CELL),
+        TS(30.0, TSKind.CELL),
+        TS(30.0, TSKind.CELL),
+        TS(30.0, TSKind.CELL),
+        TS(32.0, TSKind.AMBIENT),
+        TS(31.0, TSKind.PCB),
+    ],
     "power": 0.0,
     "battery_charging": False,
     "problem": False,
@@ -78,6 +90,11 @@ _FRAME_DEVICE: Final[bytes] = (
     b"00000000000000000060000000000000"
     b"00000001000000000002350000000000"
     b"000000000EC17\r"
+)
+_FRAME_DISCHARGE: Final[bytes] = (
+    b"~E101460020A442100CF60CF40CF50CF50CF50CF50CF60CF60CF50CF40CF50CF50CF60CF40CF50CF50"
+    b"6003E003E003E003E0040003FFEEB14BB23CD1C27F2002B5A64000000000000000011F90003C52500"
+    b"00117B0003A22ED9C2\r"
 )
 _FRAME_MODEL: Final[bytes] = b"~E1014600301C4F474D3130420F0543564B494E47F78A\r"
 
@@ -192,7 +209,10 @@ def _frame(info: bytes) -> bytes:
     length: Final[int] = len(info) * 2
     text: Final[bytes] = (
         bytes([0xE1, 0x01, 0x46, 0x00]).hex().upper().encode()
-        + int.to_bytes(length + (BMS._lencs(length) << 12), 2, "big").hex().upper().encode()
+        + int.to_bytes(length + (BMS._lencs(length) << 12), 2, "big")
+        .hex()
+        .upper()
+        .encode()
         + info.hex().upper().encode()
     )
     return b"~" + text + f"{lrc_modbus(text):04X}".encode() + b"\r"
@@ -219,7 +239,9 @@ async def test_short_telemetry_response(
     await bms.disconnect()
 
 
-async def test_short_capacity_response(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) -> None:
+async def test_short_capacity_response(
+    monkeypatch: pytest.MonkeyPatch, patch_bleak_client
+) -> None:
     """Test that a valid but truncated capacity frame is rejected."""
 
     info: Final[bytes] = bytes.fromhex(_FRAME_CAPACITY[1:-5].decode()[12:])
@@ -234,5 +256,36 @@ async def test_short_capacity_response(monkeypatch: pytest.MonkeyPatch, patch_bl
 
     with pytest.raises(ValueError, match="BMS data incomplete\\."):
         await bms.update()
+
+    await bms.disconnect()
+
+
+async def test_discharge_current_and_temperature(
+    monkeypatch: pytest.MonkeyPatch, patch_bleak_client
+) -> None:
+    """Test current scaling (0.01 A, negative while discharging) and temperature offset (-40 °C)."""
+
+    monkeypatch.setattr(
+        MockGenixgreenBleakClient,
+        "RESP",
+        MockGenixgreenBleakClient.RESP | {b"~E10046420000FD9A\r": _FRAME_DISCHARGE},
+    )
+    patch_bleak_client(MockGenixgreenBleakClient)
+
+    bms = BMS(generate_ble_device())
+    result: BMSSample = await bms.update()
+
+    assert result.get("voltage") == pytest.approx(53.07)
+    assert result.get("current") == pytest.approx(-2.77)
+    assert result.get("power") == pytest.approx(-147.0, abs=0.1)
+    assert result.get("battery_charging") is False
+    assert result.get("battery_level") == 90
+    assert result.get("battery_health") == 100
+    assert result.get("cycle_charge") == pytest.approx(91.65)
+    assert result.get("cycles") == 43
+    assert result.get("temperature") == [TS(22.0, TSKind.CELL)] * 4 + [
+        TS(24.0, TSKind.AMBIENT),
+        TS(23.0, TSKind.PCB),
+    ]
 
     await bms.disconnect()

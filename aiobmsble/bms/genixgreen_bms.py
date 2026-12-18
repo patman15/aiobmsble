@@ -9,7 +9,7 @@ from typing import Final
 
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSInfo, BMSSample
+from aiobmsble import BMSInfo, BMSSample, TSKind
 from aiobmsble.bms.cbtpwr_vb_bms import BMS as CBTPWR_BMS
 from aiobmsble.exceptions import BMSDataError
 from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, lrc_modbus
@@ -25,7 +25,11 @@ class BMS(CBTPWR_BMS):
 
     _FIELDS: tuple[BMSDp[BMSValue], ...] = (
         BMSDp("voltage", 2, 2, False, lambda x: x / 100),
-        BMSDp("current", 0, 2, True, lambda x: x / 10),
+        BMSDp("current", 0, 2, True, lambda x: x / 100),
+        BMSDp("cycle_charge", 4, 2, False, lambda x: x / 100),
+        BMSDp("cycles", 9, 2, False),
+        BMSDp("battery_level", 11, 1, False),
+        BMSDp("battery_health", 12, 1, False),
     )
     _FIELDS_END = max(field.pos + field.size for field in _FIELDS)
     _CAP_POS: Final[int] = 56  # design capacity position in the 0x47 reply
@@ -65,7 +69,9 @@ class BMS(CBTPWR_BMS):
         """Assemble a Genixgreen command frame."""
         assert len(data) <= 0xFFF
         frame = bytearray([BMS._CMD_VER, dev_id, 0x46, cmd])
-        frame.extend(int.to_bytes(len(data) * 2 + (BMS._lencs(len(data) * 2) << 12), 2, "big"))
+        frame.extend(
+            int.to_bytes(len(data) * 2 + (BMS._lencs(len(data) * 2) << 12), 2, "big")
+        )
         frame.extend(data)
         frame.extend(int.to_bytes(lrc_modbus(frame.hex().upper().encode()), 2, "big"))
         return BMS._HEAD + frame.hex().upper().encode() + BMS._TAIL
@@ -89,7 +95,8 @@ class BMS(CBTPWR_BMS):
             self._msg,
             values=temp_count,
             start=temp_pos + 1,
-            divider=10,
+            offset=40,
+            types=(TSKind.CELL,) * (temp_count - 2) + (TSKind.AMBIENT, TSKind.PCB),
         )
         result |= BMS._decode_data(self._FIELDS, self._msg, start=field_data_start)
 
