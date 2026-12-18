@@ -179,7 +179,7 @@ class BMS(BaseBMS):
 
         result: BMSSample = BMS._decode_data(BMS._FIELDS, self._msg)
 
-        for cmd in range(0x88, 0x89 + min(result.get("cell_count", 0), BMS._MAX_CELLS) // 8):
+        for cmd in range(0x88, 0x88 + (min(result.get("cell_count", 0), BMS._MAX_CELLS) + 7) // 8):
             await self._await_msg(BMS._cmd(cmd))
             result["cell_voltages"] = result.setdefault("cell_voltages", []) + BMS._decode_cells(
                 self._msg.get(cmd, b""), cells=8, start=3
