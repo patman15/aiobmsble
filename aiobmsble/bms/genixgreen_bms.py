@@ -5,7 +5,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 from functools import lru_cache
-from typing import ClassVar, Final
+from typing import ClassVar, Final, override
 
 from bleak.uuids import normalize_uuid_str
 
@@ -31,35 +31,39 @@ class BMS(CBTPWR_BMS):
         BMSDp("battery_level", 11, 1, False),
         BMSDp("battery_health", 12, 1, False),
     )
-    _FIELDS_END = max(field.pos + field.size for field in _FIELDS)
+    _FIELDS_END: int = max(field.pos + field.size for field in _FIELDS)
     _CAP_POS: Final[int] = 56  # design capacity position in the 0x47 reply
     _CAP_FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp("design_capacity", _CAP_POS, 2, False, lambda x: x // 100),
     )
 
     @staticmethod
-    def matcher_dict_list() -> list[MatcherPattern]:
+    @override
+    def _device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
-        return [
+        return (
             {
                 "local_name": "QDT30WD*",
                 "service_uuid": normalize_uuid_str("564b"),
                 "connectable": True,
             },
-        ]
+        )
 
     @staticmethod
-    def uuid_services() -> tuple[str, ...]:
+    @override
+    def _uuid_services() -> tuple[str, ...]:
         """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("564b"),)
 
     @staticmethod
-    def uuid_rx() -> str:
+    @override
+    def _uuid_rx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "ffe4"
 
     @staticmethod
-    def uuid_tx() -> str:
+    @override
+    def _uuid_tx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "ffe9"
 
@@ -76,6 +80,7 @@ class BMS(CBTPWR_BMS):
         frame.extend(int.to_bytes(lrc_modbus(frame.hex().upper().encode()), 2, "big"))
         return BMS._HEAD + frame.hex().upper().encode() + BMS._TAIL
 
+    @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
 

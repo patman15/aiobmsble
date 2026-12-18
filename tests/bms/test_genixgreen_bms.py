@@ -63,6 +63,50 @@ _RESULT_DEFS: Final[BMSSample] = {
     "problem": False,
 }
 
+_DISCHARGE_DEFS: Final[BMSSample] = {
+    "voltage": 53.07,
+    "current": -2.77,
+    "design_capacity": 100,
+    "battery_level": 90,
+    "battery_health": 100,
+    "cycle_charge": 91.65,
+    "cycle_energy": 4863.865,
+    "cycles": 43,
+    "cell_count": 16,
+    "cell_voltages": [
+        3.318,
+        3.316,
+        3.317,
+        3.317,
+        3.317,
+        3.317,
+        3.318,
+        3.318,
+        3.317,
+        3.316,
+        3.317,
+        3.317,
+        3.318,
+        3.316,
+        3.317,
+        3.317,
+    ],
+    "delta_cell_voltage": 0.002,
+    "temp_count": 6,
+    "temperatures": [
+        TS(22.0, TSKind.CELL),
+        TS(22.0, TSKind.CELL),
+        TS(22.0, TSKind.CELL),
+        TS(22.0, TSKind.CELL),
+        TS(24.0, TSKind.AMBIENT),
+        TS(23.0, TSKind.PCB),
+    ],
+    "power": -147.004,
+    "battery_charging": False,
+    "runtime": 119111,
+    "problem": False,
+}
+
 _FRAME_TELEMETRY: Final[bytes] = (
     b"~E101460020A442100D030D050D050D0"
     b"40D060D040D050D040D040D060D060D0"
@@ -263,7 +307,7 @@ async def test_short_capacity_response(
 async def test_discharge_current_and_temperature(
     monkeypatch: pytest.MonkeyPatch, patch_bleak_client
 ) -> None:
-    """Test current scaling (0.01 A, negative while discharging) and temperature offset (-40 °C)."""
+    """Test current scaling (0.01 A, negative while discharging)."""
 
     monkeypatch.setattr(
         MockGenixgreenBleakClient,
@@ -275,17 +319,6 @@ async def test_discharge_current_and_temperature(
     bms = BMS(generate_ble_device())
     result: BMSSample = await bms.update()
 
-    assert result.get("voltage") == pytest.approx(53.07)
-    assert result.get("current") == pytest.approx(-2.77)
-    assert result.get("power") == pytest.approx(-147.0, abs=0.1)
-    assert result.get("battery_charging") is False
-    assert result.get("battery_level") == 90
-    assert result.get("battery_health") == 100
-    assert result.get("cycle_charge") == pytest.approx(91.65)
-    assert result.get("cycles") == 43
-    assert result.get("temperature") == [TS(22.0, TSKind.CELL)] * 4 + [
-        TS(24.0, TSKind.AMBIENT),
-        TS(23.0, TSKind.PCB),
-    ]
+    assert result == _DISCHARGE_DEFS
 
     await bms.disconnect()
