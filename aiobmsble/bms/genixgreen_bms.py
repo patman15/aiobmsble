@@ -5,7 +5,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 from functools import lru_cache
-from typing import Final
+from typing import ClassVar, Final
 
 from bleak.uuids import normalize_uuid_str
 
@@ -18,7 +18,7 @@ from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, lrc_modbus
 class BMS(CBTPWR_BMS):
     """Genixgreen BMS implementation (CBT Power VB frame family, protocol version 0xE1)."""
 
-    INFO: BMSInfo = {"manufacturer": "Genixgreen", "model": "QDT30WD"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Genixgreen", "model": "QDT30WD"}
     _CMD_VER = 0xE1  # TX protocol version
     _RSP_VER = b"\xe1"  # RX protocol version
     _CELL_POS = 7  # cell count position (device echoes the command byte)
@@ -91,7 +91,7 @@ class BMS(CBTPWR_BMS):
         result["cell_voltages"] = BMS._decode_cells(
             self._msg, cells=cells, start=self._CELL_POS + 1
         )
-        result["temperature"] = BMS._decode_temp(
+        result["temperatures"] = BMS._decode_temp(
             self._msg,
             values=temp_count,
             start=temp_pos + 1,

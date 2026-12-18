@@ -6,14 +6,12 @@ License: Apache-2.0, http://www.apache.org/licenses/
 
 from enum import Enum
 from functools import lru_cache
-import logging
-from typing import Final, cast
+from typing import ClassVar, Final, cast, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.backends.device import BLEDevice
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSConfig, BMSInfo, BMSSample, PackSample, TSKind
+from aiobmsble import BMSInfo, BMSSample, PackSample, TSKind
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
 from aiobmsble.plugin import BMSDp, BMSPackValue, BMSValue, MatcherPattern, b2str, crc_modbus
@@ -22,7 +20,7 @@ from aiobmsble.plugin import BMSDp, BMSPackValue, BMSValue, MatcherPattern, b2st
 class BMS(BaseBMS):
     """PACEEX BMS implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "PeiCheng Technology", "model": "PACEEX Smart BMS"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "PeiCheng Technology", "model": "PACEEX Smart BMS"}
 
     class _Cmd(bytes, Enum):
         SERIAL = b"\x00\x00\x00\x02\x00\x00"
@@ -61,37 +59,37 @@ class BMS(BaseBMS):
         BMSDp("cycles", 13, 2, False),
     )
 
-    def __init__(
-        self,
-        ble_device: BLEDevice,
-        config: BMSConfig | None = None,
-        logger: logging.Logger | None = None,
-    ) -> None:
+    @override
+    def _init_state(self) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config, logger)
         self._valid_reply: bytes = b""  # expected reply type
         self._msg: bytes = b""
 
     @staticmethod
-    def matcher_dict_list() -> list[MatcherPattern]:
+    @override
+    def _device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
-        return [{"local_name": "PC-????", "connectable": True}]
+        return ({"local_name": "PC-????", "connectable": True},)
 
     @staticmethod
-    def uuid_services() -> tuple[str, ...]:
+    @override
+    def _uuid_services() -> tuple[str, ...]:
         """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("fff0"),)
 
     @staticmethod
-    def uuid_rx() -> str:
+    @override
+    def _uuid_rx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "fff1"
 
     @staticmethod
-    def uuid_tx() -> str:
+    @override
+    def _uuid_tx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "fff2"
 
+    @override
     async def _fetch_device_info(self) -> BMSInfo:
         """Fetch the device information via BLE."""
 
@@ -110,6 +108,7 @@ class BMS(BaseBMS):
         )
         return result
 
+    @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
         self._log.debug("RX BLE data: %s", data)
@@ -125,7 +124,7 @@ class BMS(BaseBMS):
         if not self._check_integrity(data, crc_modbus, slice(None, -3), slice(-3, -1)):
             return
 
-        if data[BMS._FRM_TYPE] != self._valid_reply:
+        if memoryview(data[BMS._FRM_TYPE]) != memoryview(self._valid_reply):
             self._log.debug("unexpected response")
             return
 
@@ -140,6 +139,7 @@ class BMS(BaseBMS):
         frame.extend(int.to_bytes(crc_modbus(frame), 2, byteorder="big") + BMS._TAIL)
         return bytes(frame)
 
+    @override
     async def _await_msg(
         self,
         data: bytes,
@@ -153,6 +153,7 @@ class BMS(BaseBMS):
         self._valid_reply = data[BMS._FRM_TYPE]  # expected reply type
         await super()._await_msg(data, char, await_notify=await_notify, max_size=max_size)
 
+    @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
         await self._await_msg(BMS._cmd(BMS._Cmd.PACK_INFO, b"\x01\x01"))
@@ -164,7 +165,7 @@ class BMS(BaseBMS):
         pack["cell_voltages"] = BMS._decode_cells(
             self._msg, cells=pack["cell_count"], start=BMS._CELL_POS, gap=2
         )
-        pack["temperature"] = BMS._decode_temp(
+        pack["temperatures"] = BMS._decode_temp(
             self._msg,
             values=6,
             start=14,
@@ -176,7 +177,7 @@ class BMS(BaseBMS):
         )
         await self._await_msg(BMS._cmd(BMS._Cmd.SYS_INFO))
         result: BMSSample = BMS._decode_data(BMS._FIELDS, self._msg, start=8)
-        result["temperature"] = BMS._decode_temp(
+        result["temperatures"] = BMS._decode_temp(
             self._msg,
             values=2,
             start=BMS._SYS_TEMP_POS,
@@ -187,7 +188,7 @@ class BMS(BaseBMS):
             types=(TSKind.CELL_MAX, TSKind.CELL_MIN),
         )
         await self._await_msg(BMS._cmd(BMS._Cmd.BALANCE, b"\x01\x01"))
-        result["balancer"] = int.from_bytes(
+        result["balancing_cells"] = int.from_bytes(
             self._msg[BMS._BAL_POS : BMS._BAL_POS + 2], byteorder="little"
         )
         if not result.get("pack_count"):  # zero on all packs except the master

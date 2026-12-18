@@ -4,14 +4,12 @@ Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
 
-import logging
-from typing import Final, Literal
+from typing import ClassVar, Final, Literal, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.backends.device import BLEDevice
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSConfig, BMSInfo, BMSSample, PrbType as PT, Severity as SV, TSKind
+from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as SV, TSKind
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, crc_modbus
 
@@ -19,7 +17,7 @@ from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, crc_mod
 class BMS(BaseBMS):
     """EG4 BMS implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "EG4 electronics", "model": "LL"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "EG4 electronics", "model": "LL"}
     _HEAD: Final[bytes] = b"\x01\x03"  # dev addr, fct code (read)
     _MAX_CELLS: Final[int] = 16
     _MAX_TEMP: Final[int] = 6
@@ -34,10 +32,10 @@ class BMS(BaseBMS):
         BMSDp("cell_count", 75, 2, False),
         BMSDp("design_capacity", 77, 2, False, lambda x: x // 10),
         BMSDp("problem_code", 55, 6, False),
-        BMSDp("balancer", 79, 2, False),
+        BMSDp("balancing_cells", 79, 2, False),
     )
     # problem_code contains registers 26 (warning), 27 (protection), and 28 (error code).
-    _PROBLEMS: tuple[BMSPrbDef, ...] = (
+    _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = (
         BMSPrbDef(1 << 32, PT.PACK_OV, SV.WARN),
         BMSPrbDef(1 << 33, PT.CELL_OV, SV.WARN),
         BMSPrbDef(1 << 34, PT.PACK_UV, SV.WARN),
@@ -77,23 +75,19 @@ class BMS(BaseBMS):
         "design_capacity",
     )
 
-    def __init__(
-        self,
-        ble_device: BLEDevice,
-        config: BMSConfig | None = None,
-        logger: logging.Logger | None = None,
-    ) -> None:
+    @override
+    def _init_state(self) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config, logger)
         self._msg: bytes = b""
         self._exp_len: int = 0
 
     @staticmethod
-    def matcher_dict_list() -> list[MatcherPattern]:
+    @override
+    def _device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
-        return [
+        return (
             {
-                "service_uuid": BMS.uuid_services()[0],
+                "service_uuid": BMS._uuid_services()[0],
                 "manufacturer_id": 0x6F80,
                 "manufacturer_data_start": [0xB0],
                 "connectable": True,
@@ -103,23 +97,27 @@ class BMS(BaseBMS):
                 "manufacturer_data_start": [0xA5],
                 "connectable": True,
             },
-        ]
+        )
 
     @staticmethod
-    def uuid_services() -> tuple[str, ...]:
+    @override
+    def _uuid_services() -> tuple[str, ...]:
         """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("1000"),)
 
     @staticmethod
-    def uuid_rx() -> str:
+    @override
+    def _uuid_rx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "1002"
 
     @staticmethod
-    def uuid_tx() -> str:
+    @override
+    def _uuid_tx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "1001"
 
+    @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
 
@@ -149,6 +147,7 @@ class BMS(BaseBMS):
         self._msg = bytes(self._frame)
         self._msg_event.set()
 
+    @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
 
@@ -162,7 +161,7 @@ class BMS(BaseBMS):
         result["cell_voltages"] = BMS._decode_cells(
             self._msg, cells=min(result.get("cell_count", 0), BMS._MAX_CELLS), start=7
         )
-        result["temperature"] = BMS._decode_temp(
+        result["temperatures"] = BMS._decode_temp(
             self._msg, values=1, start=39, types=(TSKind.PCB,)
         ) + BMS._decode_temp(
             self._msg,

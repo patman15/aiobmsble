@@ -37,14 +37,14 @@ _RESULT_DEFS: Final[BMSSample] = {
     "design_capacity": 337,
     "battery_health": 100,
     "cycles": 3,
-    "chrg_mosfet": True,
-    "dischrg_mosfet": True,
+    "charge_mosfet": True,
+    "discharge_mosfet": True,
     "current": 14.22,
     "heater": False,
     "balancer": False,
     "cell_count": 4,
     "temp_count": 2,
-    "temperature": [
+    "temperatures": [
         TS(21.1, TSKind.CELL),
         TS(22.0, TSKind.CELL),
         TS(20.8, TSKind.MOSFET),
@@ -96,7 +96,7 @@ class MockSKBleakClient(MockBleakClient):
 async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
     """Decode the exact recorded response split across two notifications."""
     patch_bleak_client(MockSKBleakClient)
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS
     await bms.update()

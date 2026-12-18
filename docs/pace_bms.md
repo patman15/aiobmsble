@@ -34,6 +34,6 @@ pack level query, answered by every pack
 Queried using the command `9a 00 00 0a 03 00 00 02 01 01 f9 9d 9d`
 | Value    | Offset | Length | Conversion |
 |----------|--------|--------|------------|
-| balancer | 6      | 2      | little endian bit mask, bit 0 = cell 1 |
+| balancing_cells | 6 | 2 | little endian bit mask, bit 0 = cell 1 |
 
 

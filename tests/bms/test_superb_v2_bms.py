@@ -112,7 +112,7 @@ async def test_update(
 
     patch_bleak_client(MockSuperBv2BleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS
 
@@ -123,7 +123,7 @@ async def test_update(
     await bms.disconnect()
 
 
-async def test_update_chrg(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) -> None:
+async def test_update_charge(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) -> None:
     """Test Super-B v2 BMS data update while charging."""
 
     monkeypatch.setattr(

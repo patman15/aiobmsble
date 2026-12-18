@@ -30,7 +30,7 @@ It only answers a single combined read of all 70 registers, `(0x0,
 0x46)`.
 
 Because of this, `C4SBMS` is implemented as `BMS(VatrerBMS)`, reusing the
-transport layer as-is (`uuid_services`, `uuid_rx`, `uuid_tx`,
+transport layer as-is (`_uuid_services`, `_uuid_rx`, `_uuid_tx`,
 `_notification_handler`, `_HEAD`, `_FRAME_LEN`, `__init__`) and
 overriding only the register field map and the query/parsing method.
 
@@ -64,7 +64,7 @@ copy (reg16/17) is used by this implementation.
 
 ## Known gaps
 
-- The status bits `chrg_mosfet`/`dischrg_mosfet`/`balancer`/`problem`
+- The status bits `charge_mosfet`/`discharge_mosfet`/`balancer`/`problem`
   that `VatrerBMS` derives from its `(0x34,0x12)` block have no confirmed
   ground truth on this device (never observed toggling in testing) and
   are intentionally not reported, to avoid presenting unverified data as

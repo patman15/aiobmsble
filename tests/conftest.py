@@ -21,7 +21,7 @@ from hypothesis import HealthCheck, settings
 import pytest
 
 from aiobmsble import BMSSample, TempSensor as TS
-from aiobmsble.utils import load_bms_plugins
+from aiobmsble.utils import _load_bms_plugins
 
 logging.basicConfig(level=logging.INFO)
 LOGGER: logging.Logger = logging.getLogger(__package__)
@@ -52,7 +52,7 @@ def pytest_configure(config: pytest.Config) -> None:
 
 
 @pytest.fixture(
-    params=sorted(load_bms_plugins(), key=lambda plugin: getattr(plugin, "__name__", "")),
+    params=sorted(_load_bms_plugins(), key=lambda plugin: getattr(plugin, "__name__", "")),
     ids=lambda param: param.__name__.rsplit(".", 1)[-1],
 )
 def plugin_fixture(request: pytest.FixtureRequest) -> ModuleType:
@@ -196,7 +196,7 @@ def bms_data_fixture(request: pytest.FixtureRequest) -> BMSSample:
         "current": request.param,
         "cycle_charge": 34,
         "cell_voltages": [3.456, 3.567],
-        "temperature": [TS(v) for v in (-273.15, 0.01, 35.555, 100.0)],
+        "temperatures": [TS(v) for v in (-273.15, 0.01, 35.555, 100.0)],
     }
 
 

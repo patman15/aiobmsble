@@ -67,7 +67,7 @@ _RESULT_DEFS: Final[BMSSample] = {
     "balancer": False,
     "heater": False,
     "problem_code": 0,
-    "temperature": [TS(6.89, TSKind.CELL), TS(7.66, TSKind.PCB)],
+    "temperatures": [TS(6.89, TSKind.CELL), TS(7.66, TSKind.PCB)],
 }
 
 
@@ -114,8 +114,7 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
     patch_bleak_client(MockSaftkisteBleakClient)
 
     bms = BMS(
-        generate_ble_device(),
-        BMSConfig(keep_alive=keep_alive_fixture, secret="123456"),
+        generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture, secret="123456")
     )
 
     assert await bms.update() == _RESULT_DEFS
@@ -155,7 +154,7 @@ async def test_invalid_response(
     )
     patch_bleak_client(MockSaftkisteBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(secret="123456"))
+    bms = BMS(generate_ble_device(), config=BMSConfig(secret="123456"))
 
     result: BMSSample = {}
     with pytest.raises((TimeoutError, ValueError)):
@@ -182,7 +181,7 @@ async def test_invalid_secret(
 
     patch_bleak_client(MockSaftkisteBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(secret=secret))
+    bms = BMS(generate_ble_device(), config=BMSConfig(secret=secret))
 
     result: BMSSample = {}
     with pytest.raises(exception):
@@ -197,7 +196,7 @@ async def test_device_info(patch_bleak_client) -> None:
 
     patch_bleak_client(MockSaftkisteBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(secret="123456"))
+    bms = BMS(generate_ble_device(), config=BMSConfig(secret="123456"))
 
     assert await bms.device_info() == MockBleakClient.default_info | {
         "hw_version": "0.4",

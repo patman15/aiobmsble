@@ -23,6 +23,7 @@ from aiobmsble import (
     TSKind,
 )
 from aiobmsble.bms.jikong_bms import BMS
+from aiobmsble.exceptions import BMSUnsupportedError
 from aiobmsble.plugin import crc_sum, lstr2int
 from tests.bluetooth import generate_ble_device
 from tests.conftest import DefGATTChar, MockBleakClient
@@ -266,14 +267,14 @@ _RESULT_DEFS: Final[dict[str, BMSSample]] = {
         "heater_current": 0.0,
         "power": 123.369,
         "battery_charging": True,
-        "temperature": [TS(18.1), TS(18.6), TS(22.8, TSKind.MOSFET)],
+        "temperatures": [TS(18.1), TS(18.6), TS(22.8, TSKind.MOSFET)],
         "temp_count": 7,
         "problem": False,
         "problem_code": 0,
         "problems": [],
         "balancer": False,
-        "chrg_mosfet": True,
-        "dischrg_mosfet": True,
+        "charge_mosfet": True,
+        "discharge_mosfet": True,
     },
     "JK02_32S": {
         "cell_count": 8,
@@ -291,7 +292,7 @@ _RESULT_DEFS: Final[dict[str, BMSSample]] = {
         "temp_count": 255,
         "problem_code": 0,
         "problems": [],
-        "temperature": [
+        "temperatures": [
             TS(31.0, TSKind.MOSFET),
             TS(28.4),
             TS(29.2),
@@ -304,8 +305,8 @@ _RESULT_DEFS: Final[dict[str, BMSSample]] = {
         "runtime": 72613,
         "problem": False,
         "balancer": False,
-        "chrg_mosfet": True,
-        "dischrg_mosfet": True,
+        "charge_mosfet": True,
+        "discharge_mosfet": True,
     },
     "JK02_32S_v15": {
         "cell_count": 16,
@@ -323,7 +324,7 @@ _RESULT_DEFS: Final[dict[str, BMSSample]] = {
         "balance_current": 0.0,
         "temp_count": 255,
         "problem_code": 0,
-        "temperature": [
+        "temperatures": [
             TS(12.9, TSKind.MOSFET),
             TS(13.4),
             TS(12.8),
@@ -355,8 +356,8 @@ _RESULT_DEFS: Final[dict[str, BMSSample]] = {
         "problem": False,
         "problems": [],
         "balancer": False,
-        "chrg_mosfet": True,
-        "dischrg_mosfet": True,
+        "charge_mosfet": True,
+        "discharge_mosfet": True,
     },
     "JK02_32S_v19.05": {
         "cell_count": 16,
@@ -374,7 +375,7 @@ _RESULT_DEFS: Final[dict[str, BMSSample]] = {
         "balance_current": 0.0,
         "temp_count": 255,
         "problem_code": 0,
-        "temperature": [
+        "temperatures": [
             TS(12.9, TSKind.MOSFET),
             TS(13.4),
             TS(12.8),
@@ -406,8 +407,8 @@ _RESULT_DEFS: Final[dict[str, BMSSample]] = {
         "problem": False,
         "problems": [],
         "balancer": False,
-        "chrg_mosfet": True,
-        "dischrg_mosfet": True,
+        "charge_mosfet": True,
+        "discharge_mosfet": True,
     },
     "JK02_32S_v19.27": {
         "voltage": 26.481,
@@ -422,13 +423,13 @@ _RESULT_DEFS: Final[dict[str, BMSSample]] = {
         "heater_current": 0.0,
         "cycles": 15,
         "battery_health": 100,
-        "chrg_mosfet": True,
-        "dischrg_mosfet": True,
+        "charge_mosfet": True,
+        "discharge_mosfet": True,
         "temp_count": 255,
         "cell_count": 8,
         "delta_cell_voltage": 0.005,
         "battery_mode": BMSMode.BULK,
-        "temperature": [
+        "temperatures": [
             TS(26.2, TSKind.MOSFET),
             TS(23.3),
             TS(23.6),
@@ -664,7 +665,7 @@ async def test_update(
 
     patch_bleak_client(MockJikongBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS[protocol_type]
 
@@ -741,10 +742,10 @@ async def test_hide_temp_count(
     else:
         ref_result |= {"temp_count": 251}
 
-    temperature: list[TS] = ref_result.get("temperature", [])
+    temperature: list[TS] = ref_result.get("temperatures", [])
     temperature.pop(1)  # remove sensor 1
     temperature.pop(1)  # remove sensor 2
-    ref_result["temperature"] = temperature.copy()
+    ref_result["temperatures"] = temperature.copy()
 
     assert await bms.update() == ref_result
 
@@ -1111,7 +1112,7 @@ async def test_invalid_device(patch_bleak_client) -> None:
 
     result: BMSSample = {}
 
-    with pytest.raises(ConnectionError, match=r"^Failed to detect characteristics from.*"):
+    with pytest.raises(BMSUnsupportedError, match=r"^Failed to detect characteristics from.*"):
         result = await bms.update()
 
     assert not result
@@ -1192,7 +1193,7 @@ async def test_problem_response(
 
     patch_bleak_client(MockJikongBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(False))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=False))
 
     assert await bms.update() == _RESULT_DEFS[protocol_type] | {
         "problem": True,
@@ -1226,7 +1227,7 @@ async def test_32_bit_problem_response(
     monkeypatch.setattr(MockJikongBleakClient, "_FRAME", protocol_def)
     patch_bleak_client(MockJikongBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(False))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=False))
 
     assert await bms.update() == _RESULT_DEFS["JK02_32S"] | {
         "problem": True,

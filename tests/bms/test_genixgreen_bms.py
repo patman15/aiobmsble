@@ -50,7 +50,7 @@ _RESULT_DEFS: Final[BMSSample] = {
     ],
     "delta_cell_voltage": 0.003,
     "temp_count": 6,
-    "temperature": [
+    "temperatures": [
         TS(31.0, TSKind.CELL),
         TS(30.0, TSKind.CELL),
         TS(30.0, TSKind.CELL),
@@ -157,7 +157,7 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
     patch_bleak_client(MockGenixgreenBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS
 

@@ -44,7 +44,7 @@ The trace line ends with lowest/highest/average cell voltage, giving
                                               low ^   ^   ^ avg
 ```
 
-### Module info
+### Pack info
 
 ```text
 #,1,3,0000,0000,4,25.4,27.1,329,337,333,0005,0102,329,331,337,325\r\n
@@ -54,8 +54,8 @@ The trace line ends with lowest/highest/average cell voltage, giving
 |---:|---|---|
 | 0 | Identifier | `#` |
 | 1 | Battery ID | Decimal |
-| 2 | Module ID | Decimal |
-| 3 | Module status | Hexadecimal |
+| 2 | Pack ID | Decimal |
+| 3 | Pack status | Hexadecimal |
 | 4 | Last error code | Hexadecimal |
 | 5 | Number of cells | Decimal |
 | 6 | Cell temperature | Decimal |
@@ -92,8 +92,8 @@ There is also a `52.5 V / 16 cells = 3.281 V` vs the BMS's own reported
 - **`fields[4]`** reads identically to SoC in every sample captured, and the
   app shows no second percentage, so it cannot be identified yet. It is left
   unexposed rather than guessed at.
-- **Per-module cell voltages.** This firmware also emits `#` lines carrying
-  full per-module data (2 modules x 16 cells here), decoded and confirmed
+- **Per-pack cell voltages.** This firmware also emits `#` lines carrying
+  full per-pack data (2 packs x 16 cells here), decoded and confirmed
   against the app but out of scope for this PR. Happy to follow up:
   ```
   #,1,1,00,40,16,27,31,328,328,328,0000,84,<16 cell voltages>
@@ -102,7 +102,7 @@ There is also a `52.5 V / 16 cells = 3.281 V` vs the BMS's own reported
     | |  |  |  `------- cell count
     | |  |  `---------- last code
     | |  `------------- status code
-    | `---------------- module ID
+    | `---------------- pack ID
     `------------------ battery ID
   ```
 

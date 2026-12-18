@@ -108,12 +108,13 @@ _RESULT_DEFS: Final[dict[str, BMSSample]] = {
         "cycle_energy": 833.23,
         "runtime": 198657,
         "delta_cell_voltage": 0.011,
-        "temperature": [TS(v, TSKind.CELL) for v in (35.0, 26.0, 26.0, 26.0)]
+        "temperatures": [TS(v, TSKind.CELL) for v in (35.0, 26.0, 26.0, 26.0)]
         + [TS(44.0, TSKind.MOSFET), TS(26.0, TSKind.AMBIENT)],
-        "chrg_mosfet": True,
-        "dischrg_mosfet": True,
+        "charge_mosfet": True,
+        "discharge_mosfet": True,
         "heater": False,
-        "balancer": 0,
+        "balancing_cells": 0,
+        "balancer": False,
         "problem_code": 0,
         "problem": False,
         "problems": [],
@@ -132,12 +133,13 @@ _RESULT_DEFS: Final[dict[str, BMSSample]] = {
         "power": 23.29,
         "cycle_energy": 8487.712,
         "delta_cell_voltage": 0.018,
-        "temperature": [TS(v, TSKind.CELL) for v in (17.0, 26.0, 26.0, 26.0)]
+        "temperatures": [TS(v, TSKind.CELL) for v in (17.0, 26.0, 26.0, 26.0)]
         + [TS(18.0, TSKind.MOSFET), TS(26.0, TSKind.AMBIENT)],
-        "chrg_mosfet": True,
-        "dischrg_mosfet": True,
+        "charge_mosfet": True,
+        "discharge_mosfet": True,
         "heater": False,
-        "balancer": 0,
+        "balancing_cells": 0,
+        "balancer": False,
         "problem_code": 0,
         "problem": False,
         "problems": [],
@@ -217,7 +219,7 @@ async def test_update(
     monkeypatch.setattr(MockHumsienkBleakClient, "_RESP", _PROTO_DEFS[protocol_type])
     patch_bleak_client(MockHumsienkBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS[protocol_type]
 
@@ -244,7 +246,7 @@ async def test_limits(
     """Test that the BMS returns the protection thresholds from the 0x58 frame."""
     monkeypatch.setattr(MockHumsienkBleakClient, "_RESP", _PROTO_DEFS[protocol_type])
     patch_bleak_client(MockHumsienkBleakClient)
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive=False))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=False))
     assert await bms.limits() == _LIMIT_DEFS[protocol_type]
     assert not bms.is_connected
 
@@ -315,10 +317,11 @@ async def test_switch_states(
     bms = BMS(generate_ble_device())
 
     assert await bms.update() == _RESULT_DEFS[protocol_type] | {
-        "chrg_mosfet": True,
-        "dischrg_mosfet": True,
+        "charge_mosfet": True,
+        "discharge_mosfet": True,
         "heater": True,
-        "balancer": 0x5,  # cells 1 and 3
+        "balancing_cells": 0x5,  # cells 1 and 3
+        "balancer": True,
         "problem_code": 0,
         "problem": False,
         "problems": [],
