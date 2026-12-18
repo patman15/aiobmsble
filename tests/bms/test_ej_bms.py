@@ -91,16 +91,17 @@ class MockEJsfBleakClient(MockEJBleakClient):
             "cell_count": 4,
             "cell_voltages": [3.263, 3.264, 3.306, 3.285],
             "delta_cell_voltage": 0.043,
-            "temperature": [TS(25)],
+            "temperatures": [TS(25)],
             "cycle_energy": 1442.98,
             "power": 18.365,
             "battery_charging": True,
             "problem": False,
             "problem_code": 0,
             "problems": [],
-            "balancer": 0,
-            "chrg_mosfet": True,
-            "dischrg_mosfet": True,
+            "balancing_cells": 0,
+            "balancer": False,
+            "charge_mosfet": True,
+            "discharge_mosfet": True,
             "heater": False,
             "design_capacity": 150,
         }
@@ -149,7 +150,7 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
     patch_bleak_client(MockEJBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == {
         "voltage": 39.517,
@@ -171,7 +172,7 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
             4.077,
         ],
         "delta_cell_voltage": 0.193,
-        "temperature": [32],
+        "temperatures": [32],
         "cycle_energy": 7.903,
         "power": -0.79,
         "runtime": 36000,
@@ -179,9 +180,10 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
         "problem": False,
         "problem_code": 0,
         "problems": [],
+        "balancing_cells": 0,
         "balancer": False,
-        "chrg_mosfet": True,
-        "dischrg_mosfet": True,
+        "charge_mosfet": True,
+        "discharge_mosfet": True,
         "heater": False,
     }
 
@@ -197,7 +199,7 @@ async def test_update_single_frame(patch_bleak_client, keep_alive_fixture: bool)
 
     patch_bleak_client(MockEJsfBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == MockEJsfBleakClient.values()
 
@@ -213,7 +215,9 @@ async def test_update_sf_no_crc(patch_bleak_client) -> None:
 
     patch_bleak_client(MockEJsfnoCRCBleakClient)
 
-    bms = BMS(generate_ble_device("cc:cc:cc:cc:cc:cc", "libattU_MockBLEDevice"), BMSConfig(True))
+    bms = BMS(
+        generate_ble_device("cc:cc:cc:cc:cc:cc", "libattU_MockBLEDevice"), config=BMSConfig(keep_alive=True)
+    )
 
     assert await bms.update() == MockEJsfnoCRCBleakClient.values()
 

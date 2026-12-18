@@ -7,14 +7,12 @@ License: Apache-2.0, http://www.apache.org/licenses/
 import contextlib
 from enum import IntEnum
 from functools import lru_cache
-import logging
-from typing import Final
+from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.backends.device import BLEDevice
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSConfig, BMSInfo, BMSSample, PrbType as PT, Severity as SV
+from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as SV
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, crc_sum
 
@@ -33,7 +31,7 @@ class BMS(BaseBMS):
 
         STATUS = 0x00
 
-    INFO: BMSInfo = {"manufacturer": "ANT", "model": "legacy smart BMS"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "ANT", "model": "legacy smart BMS"}
     _RX_HEADER: Final[bytes] = b"\xaa\x55\xaa"
     _RX_HEADER_RSP_STAT: Final[bytes] = b"\xaa\x55\xaa\xff"
 
@@ -59,12 +57,12 @@ class BMS(BaseBMS):
                 | ((x & 0xF) if (x & 0xF) not in (0x1, 0x4, 0xB) else 0)
             ),
         ),
-        BMSDp("chrg_mosfet", 103, 1, False, lambda x: x == 0x1),
-        BMSDp("dischrg_mosfet", 104, 1, False, lambda x: x == 0x1),
+        BMSDp("charge_mosfet", 103, 1, False, lambda x: x == 0x1),
+        BMSDp("discharge_mosfet", 104, 1, False, lambda x: x == 0x1),
         BMSDp("balancer", 105, 1, False, lambda x: bool(x & 0x4)),
     )
     # problem_code: charge MOSFET status (bits 8-15) | discharge MOSFET status.
-    _PROBLEMS: tuple[BMSPrbDef, ...] = (
+    _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = (
         BMSPrbDef(0xFF, PT.CELL_UV, value=0x02),
         BMSPrbDef(0xFF, PT.DISCHARGE_OC, value=0x03),
         BMSPrbDef(0xFF, PT.PACK_UV, value=0x05),
@@ -89,43 +87,43 @@ class BMS(BaseBMS):
         BMSPrbDef(0xFF00, PT.FET_LOCKED, value=0x0F00, text="Charge MOSFET manually closed"),
     )
 
-    def __init__(
-        self,
-        ble_device: BLEDevice,
-        config: BMSConfig | None = None,
-        logger: logging.Logger | None = None,
-    ) -> None:
+    @override
+    def _init_state(self) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config, logger)
         self._msg: bytes = b""
 
     @staticmethod
-    def matcher_dict_list() -> list[MatcherPattern]:
+    @override
+    def _device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
-        return [
+        return tuple(
             {
                 "local_name": pattern,
-                "service_uuid": BMS.uuid_services()[0],
+                "service_uuid": BMS._uuid_services()[0],
                 "connectable": True,
             }
             for pattern in ("ANT-BLE[01]*", "ANT-BLE22*")
-        ]
+        )
 
     @staticmethod
-    def uuid_services() -> tuple[str, ...]:
+    @override
+    def _uuid_services() -> tuple[str, ...]:
         """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("ffe0"),)  # change service UUID here!
 
     @staticmethod
-    def uuid_rx() -> str:
+    @override
+    def _uuid_rx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "ffe1"
 
     @staticmethod
-    def uuid_tx() -> str:
+    @override
+    def _uuid_tx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "ffe1"
 
+    @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
 
@@ -172,6 +170,7 @@ class BMS(BaseBMS):
         _frame: bytes = bytes((cmd, cmd, adr)) + value.to_bytes(2, "big")
         return bytes(_frame) + crc_sum(_frame[2:]).to_bytes(1, "big")
 
+    @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
         await self._await_msg(BMS._cmd(BMS.CMD.GET, BMS.ADR.STATUS))
@@ -199,7 +198,7 @@ class BMS(BaseBMS):
                 )  # leads to `cycles` not available when level == 0
 
         # ANT-BMS carries 6 slots for temp sensors but only 4 looks like being connected by default
-        result["temperature"] = BMS._decode_temp(
+        result["temperatures"] = BMS._decode_temp(
             self._msg, values=4, start=91, size=2, byteorder="big", signed=True
         )
 

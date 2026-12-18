@@ -17,7 +17,9 @@ are translated and remain available as `__cause__`. Exceptions to this rule are
 | `BMSCommandRejectedError` | BMS refused a command | no |
 
 Most exceptions also derive from the matching built-in exception (e.g. `BMSTimeoutError`
-is a `TimeoutError`), so existing `except` clauses keep working. `BMSCommandRejectedError`
+is a `TimeoutError`), so existing `except` clauses keep working. `BMSUnsupportedError`
+derives from `LookupError` instead of `ConnectionError`: it is not a link problem, so
+generic `except ConnectionError` retry loops must not retry it. `BMSCommandRejectedError`
 has no built-in counterpart and derives from `BMSError` only.
 
 Retries are already done inside the library. Retry a failed call at the next poll
@@ -41,6 +43,8 @@ Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
 
+from typing import ClassVar
+
 __all__: list[str] = [
     "BMSAuthError",
     "BMSCommandRejectedError",
@@ -59,10 +63,10 @@ class BMSError(Exception):
     Catch this class to handle every error raised by the library.
     """
 
-    retryable: bool = True
+    retryable: ClassVar[bool] = True
     """`True` if the failure is temporary and the call may be repeated at the next poll."""
 
-    default_msg: str = "BMS operation failed."
+    _default_msg: ClassVar[str] = "BMS operation failed."
     """Message used if the exception is raised without one."""
 
     def __init__(
@@ -71,12 +75,12 @@ class BMSError(Exception):
         """Initialize an aiobmsble error with optional device context.
 
         Args:
-            msg: error description; `default_msg` is used if empty
+            msg: error description; a generic message of the error class is used if empty
             bms_type: BMS type (plugin module name, e.g. `dummy_bms`), set by the library if omitted
             address: Bluetooth address of the device, set by the library if omitted
 
         """
-        super().__init__(msg or self.default_msg)
+        super().__init__(msg or self._default_msg)
         self.bms_type: str | None = bms_type
         """BMS type (plugin module name, e.g. `dummy_bms`) that raised the error."""
         self.address: str | None = address
@@ -89,7 +93,7 @@ class BMSConnectionError(BMSError, ConnectionError):
     Typical causes: device out of range, switched off, or connected to another client.
     """
 
-    default_msg = "BLE connection failed."
+    _default_msg = "BLE connection failed."
 
 
 class BMSTimeoutError(BMSError, TimeoutError):
@@ -98,7 +102,7 @@ class BMSTimeoutError(BMSError, TimeoutError):
     Raised after the internal retries are used up.
     """
 
-    default_msg = "BMS did not send a valid reply in time."
+    _default_msg = "BMS did not send a valid reply in time."
 
 
 class BMSDataError(BMSError, ValueError):
@@ -107,7 +111,7 @@ class BMSDataError(BMSError, ValueError):
     With `aiobmsble.BMSConfig.keep_alive` enabled the connection is kept for the next poll.
     """
 
-    default_msg = "BMS data incomplete."
+    _default_msg = "BMS data incomplete."
 
 
 class BMSAuthError(BMSError, PermissionError):
@@ -117,7 +121,7 @@ class BMSAuthError(BMSError, PermissionError):
     """
 
     retryable = False
-    default_msg = "Authentication failed."
+    _default_msg = "Authentication failed."
 
 
 class BMSConfigError(BMSError, ValueError):
@@ -128,21 +132,21 @@ class BMSConfigError(BMSError, ValueError):
     """
 
     retryable = False
-    default_msg = "Invalid configuration."
+    _default_msg = "Invalid configuration."
 
 
-class BMSUnsupportedError(BMSError, ConnectionError):
+class BMSUnsupportedError(BMSError, LookupError):
     """Device lacks a required GATT service or characteristic.
 
     Usually the wrong BMS plugin was selected or the firmware is not supported.
     """
 
     retryable = False
-    default_msg = "Required GATT service or characteristic not found."
+    _default_msg = "Required GATT service or characteristic not found."
 
 
 class BMSCommandRejectedError(BMSError):
     """Device actively refused a command (error reply)."""
 
     retryable = False
-    default_msg = "Command rejected by BMS."
+    _default_msg = "Command rejected by BMS."

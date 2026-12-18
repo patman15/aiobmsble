@@ -5,14 +5,12 @@ License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 from functools import lru_cache
-import logging
-from typing import Final
+from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.backends.device import BLEDevice
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSConfig, BMSInfo, BMSSample
+from aiobmsble import BMSInfo, BMSSample
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
 from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern
@@ -21,7 +19,7 @@ from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern
 class BMS(BaseBMS):
     """RoyPow BMS implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "RoyPow", "model": "smart BMS"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "RoyPow", "model": "smart BMS"}
     _HEAD: Final[bytes] = b"\xea\xd1\x01"
     _TAIL: Final[int] = 0xF5
     _BT_MODULE_MSG: Final[bytes] = b"AT+STAT\r\n"  # AT cmd from BLE module
@@ -49,49 +47,49 @@ class BMS(BaseBMS):
         BMSDp("runtime", 30, 2, False, lambda x: x * 60, 0x4),
         BMSDp("temp_count", 13, 1, False, idx=0x3),
         BMSDp("cycles", 9, 2, False, idx=0x4),
-        BMSDp("chrg_mosfet", 24, 1, False, lambda x: bool(x & 0x4), 0x3),
-        BMSDp("dischrg_mosfet", 24, 1, False, lambda x: bool(x & 0x2), 0x3),
+        BMSDp("charge_mosfet", 24, 1, False, lambda x: bool(x & 0x4), 0x3),
+        BMSDp("discharge_mosfet", 24, 1, False, lambda x: bool(x & 0x2), 0x3),
     )
     _CMDS: Final = frozenset(field.idx for field in _FIELDS) | {0x2}
 
-    def __init__(
-        self,
-        ble_device: BLEDevice,
-        config: BMSConfig | None = None,
-        logger: logging.Logger | None = None,
-    ) -> None:
+    @override
+    def _init_state(self) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config, logger)
         self._msg: dict[int, bytes] = {}
         self._exp_len: int = 0
 
     @staticmethod
-    def matcher_dict_list() -> list[MatcherPattern]:
+    @override
+    def _device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
-        return [
+        return tuple(
             {
                 "local_name": pattern,
-                "service_uuid": BMS.uuid_services()[0],
+                "service_uuid": BMS._uuid_services()[0],
                 "connectable": True,
             }
             for pattern in (" [BS]12*", " [BS]24*", " UT*")
-        ]  # OUI "12:" is private
+        )  # OUI "12:" is private
 
     @staticmethod
-    def uuid_services() -> tuple[str, ...]:
+    @override
+    def _uuid_services() -> tuple[str, ...]:
         """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("ffe0"),)
 
     @staticmethod
-    def uuid_rx() -> str:
+    @override
+    def _uuid_rx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "ffe1"
 
     @staticmethod
-    def uuid_tx() -> str:
+    @override
+    def _uuid_tx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "ffe1"
 
+    @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
         if not (data := data.removeprefix(BMS._BT_MODULE_MSG)):
@@ -151,6 +149,7 @@ class BMS(BaseBMS):
         data: Final[bytes] = bytes([len(cmd) + 2, *cmd])
         return BMS._HEAD + data + bytes([BMS._crc(data), BMS._TAIL])
 
+    @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
 
@@ -174,7 +173,7 @@ class BMS(BaseBMS):
             cells=max(0, (len(self._msg.get(0x2, b"")) - 11) // 2),
             start=9,
         )
-        result["temperature"] = BMS._decode_temp(
+        result["temperatures"] = BMS._decode_temp(
             self._msg.get(0x3, b""),
             values=result.get("temp_count", 0),
             start=14,

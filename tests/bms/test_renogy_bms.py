@@ -41,11 +41,11 @@ _RESULT_DEFS: Final[BMSSample] = {
     "problem_code": 0,
     "problems": [],
     "runtime": 406883,
-    "temperature": [TS(17.0)] * 2,
+    "temperatures": [TS(17.0)] * 2,
     "temp_count": 2,
     "voltage": 13.6,
-    "chrg_mosfet": False,
-    "dischrg_mosfet": False,
+    "charge_mosfet": False,
+    "discharge_mosfet": False,
     "heater": False,
 }
 
@@ -118,7 +118,7 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
     patch_bleak_client(MockRenogyBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS
 
@@ -249,8 +249,8 @@ async def test_problem_response(monkeypatch: pytest.MonkeyPatch, patch_bleak_cli
                 for bit in range(32, 128)
             ],
         ],
-        "chrg_mosfet": True,
-        "dischrg_mosfet": True,
+        "charge_mosfet": True,
+        "discharge_mosfet": True,
         "heater": True,
     }
 

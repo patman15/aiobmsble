@@ -16,7 +16,7 @@ are safety relevant, e.g. prevent battery damage, overheating, or fire.
 - `aiobmsble.basebms`: `aiobmsble.basebms.BaseBMS`, the interface all BMS classes implement.
 - `aiobmsble.exceptions`: errors raised by BMS operations, also exported here.
 - `aiobmsble.utils`: helpers to find the BMS class for a device (`identify()`,
-  `get_bms()`, `available_bms()`, `load_bms_plugins()`), convert advertisement
+  `get_bms_cls()`, `available_bms()`), convert advertisement
   dictionaries (`adv_dict_to_advdata()`), and summarize problems (`problem_levels()`).
 - `aiobmsble.bms`: the BMS plugin modules, one per supported protocol.
 - `aiobmsble.test_data`: recorded advertisements for integration tests.
@@ -32,7 +32,7 @@ from dataclasses import dataclass
 from enum import IntEnum, StrEnum, auto, unique
 from importlib.metadata import PackageNotFoundError, version
 from types import MappingProxyType
-from typing import Final, NamedTuple, Self, TypedDict
+from typing import Final, NamedTuple, Self, TypedDict, overload
 
 from aiobmsble.exceptions import (
     BMSAuthError,
@@ -79,20 +79,20 @@ with suppress(PackageNotFoundError):
 
 
 @unique
-class BMSMode(IntEnum):
-    """Enumeration of BMS modes."""
+class BMSMode(StrEnum):
+    """Enumeration of BMS modes (value = stable key)."""
 
-    UNKNOWN = -1
-    BULK = 0x00
-    ABSORPTION = 0x01
-    FLOAT = 0x02
+    UNKNOWN = auto()
+    BULK = auto()
+    ABSORPTION = auto()
+    FLOAT = auto()
 
 
 @unique
-class TSKind(IntEnum):
-    """Enumeration of temperature sensor source types."""
+class TSKind(StrEnum):
+    """Enumeration of temperature sensor source types (value = stable key)."""
 
-    GENERIC = 0x0
+    GENERIC = auto()
     CELL = auto()
     CELL_MAX = auto()
     CELL_MIN = auto()
@@ -110,7 +110,7 @@ class TempSensor:
     Instances compare equal to plain numbers by value, but to other `TempSensor`
     instances by value and type. Ordering (`<`, `max()`, ...) uses the value only.
     Conversion (`float()`, `int()`, `round()`) operates on the value and returns
-    plain numbers
+    plain numbers.
 
     Note: equality is not transitive. For example, `TempSensor(1, CELL) == 1` and
     `1 == TempSensor(1, GENERIC)` are both `True`, yet
@@ -138,6 +138,12 @@ class TempSensor:
     def __int__(self) -> int:
         """Return the temperature value truncated to an int."""
         return int(self.value)
+
+    @overload
+    def __round__(self) -> int: ...
+
+    @overload
+    def __round__(self, ndigits: int) -> float: ...
 
     def __round__(self, ndigits: int | None = None) -> int | float:
         """Round the temperature value, as `round()` does for numbers."""
@@ -186,8 +192,10 @@ class TempSensor:
         return hash(self.value)
 
     def __repr__(self) -> str:
-        """Return the string representation of the sensor value/type."""
-        return f"{self.__class__.__name__}({self.value!r}, {self.kind!r})"
+        """Return an evaluable representation, omitting the default kind."""
+        if self.kind is TSKind.GENERIC:
+            return f"{self.__class__.__name__}({self.value!r})"
+        return f"{self.__class__.__name__}({self.value!r}, {TSKind.__name__}.{self.kind.name})"
 
 
 @unique
@@ -309,19 +317,19 @@ class BatterySample(TypedDict, total=False):
     Only fields that the BMS provides (or that can be derived) are present.
     """
 
-    battery_level: float | int  # [%]
-    battery_health: float | int  # [%]
+    battery_level: float  # [%]
+    battery_health: float  # [%]
     cell_count: int  # [#]
     cell_voltages: list[float]  # [V]
     current: float  # [A] (positive: charging)
     cycles: int  # [#]
-    cycle_charge: float | int  # [Ah]
-    cycle_energy: float | int  # [Wh]
+    cycle_charge: float  # [Ah]
+    cycle_energy: float  # [Wh]
     delta_cell_voltage: float  # [V]
     design_capacity: int  # [Ah]
     power: float  # [W] (positive: charging)
     temp_count: int  # [#]
-    temperature: list[TempSensor]  # [°C]
+    temperatures: list[TempSensor]  # [°C]
     voltage: float  # [V]
 
 
@@ -332,7 +340,25 @@ class PackSample(BatterySample, total=False):
 
 
 class BMSSample(BatterySample, total=False):
-    """Dictionary representing a sample of battery management system (BMS) data."""
+    """Dictionary representing a sample of battery management system (BMS) data.
+
+    Fields that the BMS cannot provide (and that cannot be derived) are absent;
+    check presence with `in` or `.get()` rather than assuming a default.
+
+    The `problems` key has a special meaning, because it is only set when the BMS
+    can report problems:
+
+    - absent: the BMS does not decode problems (it defines no `_PROBLEMS` table) and
+      no sanity check failed. Consumers must not treat a missing key as "no problems".
+    - empty list: the BMS decoded its problem code and reported no problem, and no
+      sanity check failed.
+    - non-empty list: decoded `problem_code` entries and/or failed value sanity checks
+      (also for packs, with a `Pack N:` prefix in the text).
+
+    Note that `_add_missing_values()` and the sanity checks can set `problems` even
+    for BMSs that do not decode a `problem_code`, so a present key does not prove
+    that the BMS itself reported problems.
+    """
 
     # BMS-specific fields
     battery_charging: bool  # True: battery charging
@@ -341,31 +367,32 @@ class BMSSample(BatterySample, total=False):
     runtime: int  # [s]
 
     # detailed information
-    balancer: bool | int  # False: off, True: active or bit mask, 1: enabled/active
+    balancer: bool  # True: balancing active
+    balancing_cells: int  # bit mask of cells being balanced, bit 0 = cell 1
     balance_current: float  # [A]
     heater_current: float  # [A]
-    total_charge: int  # [Ah], charge discharged over lifetime
+    total_charge: int  # [Ah], lifetime amount discharged out of the battery
     pack_count: int  # [#]
     problem_code: int  # BMS specific code, 0 no problem
     problems: list[BMSProblem]  # decoded problem_code and failed value sanity checks
 
     # BMS switches
-    chrg_mosfet: bool  # True: enabled
-    dischrg_mosfet: bool  # True: enabled
+    charge_mosfet: bool  # True: enabled
+    discharge_mosfet: bool  # True: enabled
     heater: bool  # True: enabled/heating
 
     # battery pack data
     packs: list[PackSample]  # data from battery sub-systems
 
 
-@dataclass(slots=True, frozen=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class BMSConfig:
     """Configuration for the BMS (connection)."""
 
     keep_alive: bool = True
     """Keep the connection open between calls (faster, more stable)."""
     secret: str = ""
-    """Application level secret/PIN, only used if the BMS class sets `ACCEPT_SECRET`."""
+    """Application level secret/PIN, only accepted if the BMS class sets `ACCEPT_SECRET`."""
 
     def __repr__(self) -> str:
         """Represent the config without exposing the secret value."""

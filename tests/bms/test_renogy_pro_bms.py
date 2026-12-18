@@ -11,6 +11,7 @@ import pytest
 
 from aiobmsble import BMSConfig, BMSSample, TempSensor as TS
 from aiobmsble.bms.renogy_pro_bms import BMS
+from aiobmsble.exceptions import BMSUnsupportedError
 from tests.bluetooth import generate_ble_device
 from tests.conftest import DefGATTChar, MockBleakClient
 from tests.test_basebms import BMSBasicTests
@@ -34,11 +35,11 @@ _RESULT_DEFS: Final[BMSSample] = {
     "problem_code": 0,
     "problems": [],
     "runtime": 626886,
-    "temperature": [TS(27.3), TS(26.8), TS(27.5)],
+    "temperatures": [TS(27.3), TS(26.8), TS(27.5)],
     "temp_count": 3,
     "voltage": 13.3,
-    "chrg_mosfet": True,
-    "dischrg_mosfet": True,
+    "charge_mosfet": True,
+    "discharge_mosfet": True,
     "heater": False,
 }
 
@@ -151,7 +152,7 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
     patch_bleak_client(MockRenogyProBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS
 
@@ -171,7 +172,7 @@ async def test_invalid_device(patch_bleak_client) -> None:
 
     result: BMSSample = {}
 
-    with pytest.raises(ConnectionError, match=r"^Failed to detect characteristics from.*"):
+    with pytest.raises(BMSUnsupportedError, match=r"^Failed to detect characteristics from.*"):
         result = await bms.update()
 
     assert not result
