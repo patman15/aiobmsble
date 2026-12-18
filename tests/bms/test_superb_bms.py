@@ -15,7 +15,7 @@ from tests.test_basebms import BMSBasicTests
 
 BT_FRAME_SIZE = 32
 
-_PROTO_DEFS: Final[bytearray] = bytearray(
+_PROTO_DEFS: Final[bytes] = (
     b"\x00\x75\x5e\x64\x00\x00\x01\xa4\xbe\xcc\xcc\xcd\x41\x62\x89\xc5\x00\x00\x00\x00"
 )
 
@@ -42,15 +42,14 @@ class TestBasicBMS(BMSBasicTests):
 class MockSuperBBleakClient(MockBleakClient):
     """Emulate a Super-B BMS BleakClient."""
 
-    _RESP: bytearray = _PROTO_DEFS
+    _RESP: bytes = _PROTO_DEFS
 
     def _send_info(self) -> None:
         assert self._notify_callback is not None
         for notify_data in [
-            self._RESP[i : i + BT_FRAME_SIZE]
-            for i in range(0, len(self._RESP), BT_FRAME_SIZE)
+            self._RESP[i : i + BT_FRAME_SIZE] for i in range(0, len(self._RESP), BT_FRAME_SIZE)
         ]:
-            self._notify_callback("MockSuperBBleakClient", notify_data)
+            self._notify_callback("MockSuperBBleakClient", bytearray(notify_data))
 
     @property
     def is_connected(self) -> bool:
@@ -62,9 +61,7 @@ class MockSuperBBleakClient(MockBleakClient):
     async def start_notify(
         self,
         char_specifier: BleakGATTCharacteristic | int | str | UUID,
-        callback: Callable[
-            [BleakGATTCharacteristic, bytearray], None | Awaitable[None]
-        ],
+        callback: Callable[[BleakGATTCharacteristic, bytearray], Awaitable[None] | None],
         **kwargs,
     ) -> None:
         """Mock start_notify."""
@@ -80,26 +77,24 @@ async def test_update(
     monkeypatch.setattr(MockSuperBBleakClient, "_RESP", _PROTO_DEFS)
     patch_bleak_client(MockSuperBBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
-    assert await bms.async_update() == _RESULT_DEFS
+    assert await bms.update() == _RESULT_DEFS
 
     # query again to check already connected state
-    await bms.async_update()
+    await bms.update()
     assert bms.is_connected is keep_alive_fixture
 
     await bms.disconnect()
 
 
-async def test_update_chrg(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) -> None:
+async def test_update_charge(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) -> None:
     """Test Super-B BMS data update with positive current (charging)."""
 
     monkeypatch.setattr(
         MockSuperBBleakClient,
         "_RESP",
-        bytearray(
-            b"\x00\x75\x5e\x64\x00\x00\x01\xa4\x3e\xcc\xcc\xcd\x41\x62\x89\xc5\x00\x00\x00\x00"
-        ),
+        b"\x00\x75\x5e\x64\x00\x00\x01\xa4\x3e\xcc\xcc\xcd\x41\x62\x89\xc5\x00\x00\x00\x00",
     )
     patch_bleak_client(MockSuperBBleakClient)
 
@@ -111,18 +106,18 @@ async def test_update_chrg(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) 
         "power": 5.664,
     }
     del result["runtime"]
-    assert await bms.async_update() == result
+    assert await bms.update() == result
 
 
 async def test_tx_notimplemented(patch_bleak_client) -> None:
-    """Test Super-B BMS uuid_tx not implemented for coverage."""
+    """Test Super-B BMS _uuid_tx not implemented for coverage."""
 
     patch_bleak_client(MockSuperBBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(False))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=False))
 
     with pytest.raises(NotImplementedError):
-        _ret = bms.uuid_tx()
+        _ret = bms._uuid_tx()
 
 
 @pytest.mark.parametrize(
@@ -149,7 +144,7 @@ async def test_invalid_response(
 
     result: BMSSample = {}
     with pytest.raises(TimeoutError):
-        result = await bms.async_update()
+        result = await bms.update()
 
     assert not result
     await bms.disconnect()
@@ -161,20 +156,20 @@ async def test_invalid_response(
         b"\x00\x74\x5e\x64\x00\x00\x01\xa4\xbe\xcc\xcc\xcd\x41\x62\x89\xc5\x00\x00\x00\x00",
         b"\x00\x72\x5e\x64\x00\x00\x01\xa4\xbe\xcc\xcc\xcd\x41\x62\x89\xc5\x00\x00\x00\x00",
     ],
-    ids=["chrg_warning", "dischrg_warning"],
+    ids=["charge_warning", "discharge_warning"],
 )
 async def test_problem_response(
     monkeypatch: pytest.MonkeyPatch, patch_bleak_client, problem_response
 ) -> None:
     """Test data update with BMS returning error flags."""
 
-    monkeypatch.setattr(MockSuperBBleakClient, "_RESP", bytearray(problem_response))
+    monkeypatch.setattr(MockSuperBBleakClient, "_RESP", problem_response)
 
     patch_bleak_client(MockSuperBBleakClient)
 
     bms = BMS(generate_ble_device())
 
-    result: BMSSample = await bms.async_update()
+    result: BMSSample = await bms.update()
     assert result == _RESULT_DEFS | {"problem": True, "problem_code": 1}
 
     await bms.disconnect()

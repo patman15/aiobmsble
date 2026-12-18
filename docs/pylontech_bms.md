@@ -79,12 +79,12 @@ Read in a single request (0x1023–0x1024, 2 registers):
 Register 0x1021 (BMS dynamic allowed current) varies with SoC and temperature
 and is therefore not reported as a fixed limit.
 
-### Notes on cell_voltages and temperature
+### Notes on cell_voltages and temperatures
 
 The RT series Modbus interface exposes only min/max aggregates for cell
 voltages (0x1018, 0x1019) and temperature (0x101A, 0x101B) — individual
 cell or sensor values are not available. Both `cell_voltages` and
-`temperature` are therefore two-element lists `[max, min]`.
+`temperatures` are therefore two-element lists `[max, min]`.
 
 ### Potential further advertisements
 ```json

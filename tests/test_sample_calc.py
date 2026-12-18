@@ -4,8 +4,9 @@ from typing import Final, cast
 
 import pytest
 
-from aiobmsble import BMSSample, BMSValue, _sample_calc
+from aiobmsble import BMSSample, _sample_calc
 from aiobmsble._sample_calc import _C, _validate_calc_registry, derive_missing_fields
+from aiobmsble.plugin import BMSValue
 
 
 def _noop_formula(_data: BMSSample) -> bool:
@@ -169,7 +170,7 @@ def test_derive_from_packs_aggregate_values() -> None:
                 "cell_voltages": [3.1, 3.3],
                 "current": -1.0,
                 "cycle_charge": 10.0,
-                "cycle_capacity": 73.1,
+                "cycle_energy": 73.1,
                 "cycles": 42,
                 "design_capacity": 100,
                 "voltage": 12.0,
@@ -180,7 +181,7 @@ def test_derive_from_packs_aggregate_values() -> None:
                 "cell_voltages": [3.0, 3.4],
                 "current": -2.0,
                 "cycle_charge": 15.0,
-                "cycle_capacity": 42.0,
+                "cycle_energy": 42.0,
                 "cycles": 123,
                 "design_capacity": 150,
                 "voltage": 12.4,
@@ -197,7 +198,7 @@ def test_derive_from_packs_aggregate_values() -> None:
                 "cell_voltages": [3.1, 3.3],
                 "current": -1.0,
                 "cycle_charge": 10.0,
-                "cycle_capacity": 73.1,
+                "cycle_energy": 73.1,
                 "cycles": 42,
                 "design_capacity": 100,
                 "voltage": 12.0,
@@ -211,7 +212,7 @@ def test_derive_from_packs_aggregate_values() -> None:
                 "cell_voltages": [3.0, 3.4],
                 "current": -2.0,
                 "cycle_charge": 15.0,
-                "cycle_capacity": 42.0,
+                "cycle_energy": 42.0,
                 "cycles": 123,
                 "design_capacity": 150,
                 "voltage": 12.4,
@@ -224,7 +225,7 @@ def test_derive_from_packs_aggregate_values() -> None:
         "battery_health": 98.0,
         "current": -3.0,
         "cycle_charge": 25.0,
-        "cycle_capacity": 115.1,
+        "cycle_energy": 115.1,
         "design_capacity": 250,
         "cycles": 123,
         "delta_cell_voltage": 0.4,
@@ -307,7 +308,7 @@ def test_derive_from_packs_does_not_override_native_values() -> None:
                 "cell_count": 2,
                 "delta_cell_voltage": 0.2,
                 "battery_level": 10.0,
-                "cycle_capacity": 120.0,
+                "cycle_energy": 120.0,
                 "power": -3.14,
             },
             {
@@ -319,7 +320,7 @@ def test_derive_from_packs_does_not_override_native_values() -> None:
                 "cell_count": 2,
                 "delta_cell_voltage": 0.4,
                 "battery_level": 15.0,
-                "cycle_capacity": 186.0,
+                "cycle_energy": 186.0,
                 "power": -2.3,
             },
         ],
@@ -329,7 +330,7 @@ def test_derive_from_packs_does_not_override_native_values() -> None:
         "voltage": 99.0,
         "cell_count": 99,
         "delta_cell_voltage": 99.0,
-        "cycle_capacity": 306.0,
+        "cycle_energy": 306.0,
         "battery_level": 2.5,
         "battery_charging": True,
         "power": 9801.0,
@@ -395,14 +396,14 @@ def test_derive_from_packs_single_pack() -> None:
                 "cell_count": 2,
                 "delta_cell_voltage": 0.2,
                 "battery_level": 20.0,
-                "cycle_capacity": 240.0,
+                "cycle_energy": 240.0,
                 "power": 60.0,
             },
         ],
         "cell_count": 2,
         "current": 5.0,
         "cycle_charge": 20.0,
-        "cycle_capacity": 240.0,
+        "cycle_energy": 240.0,
         "design_capacity": 100,
         "delta_cell_voltage": 0.2,
         "voltage": 12.0,

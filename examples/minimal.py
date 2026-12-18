@@ -10,9 +10,8 @@ from typing import Final
 
 from bleak import BleakScanner
 from bleak.backends.device import BLEDevice
-from bleak.exc import BleakError
 
-from aiobmsble import BMSSample
+from aiobmsble import BMSAuthError, BMSError, BMSSample
 from aiobmsble.bms.dummy_bms import BMS  # TODO: use the right BMS class for your device
 
 NAME: Final[str] = "BT Device Name"  # TODO: replace with the name of your BLE device
@@ -32,11 +31,13 @@ async def main(dev_name: str) -> None:
 
     logger.info("Found device: %s (%s)", device.name, device.address)
     try:
-        async with BMS(ble_device=device) as bms:
+        async with BMS(ble_device=device, logger=logger) as bms:
             logger.info("Updating BMS data...")
-            data: BMSSample = await bms.async_update()
+            data: BMSSample = await bms.update()
             logger.info("BMS data: %s", repr(data).replace(", ", ",\n\t"))
-    except (BleakError, TimeoutError, ValueError, ConnectionError) as exc:
+    except BMSAuthError:
+        logger.error("BMS authentication failed; provide a valid secret.")
+    except BMSError as exc:
         logger.error("Failed to update BMS: %s", type(exc).__name__)
 
 

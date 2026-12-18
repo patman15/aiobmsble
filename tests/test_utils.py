@@ -1,28 +1,43 @@
 """Test the aiobmsble library utility functions."""
 
 from collections.abc import Generator
+import json
 from types import ModuleType
 from typing import Any, Final
 
 import pytest
 
-from aiobmsble import MatcherPattern
+from aiobmsble import (
+    BMSMode,
+    BMSProblem,
+    BMSSample,
+    Limit,
+    PrbType,
+    Severity,
+    TempSensor,
+    Threshold,
+    TSKind,
+)
+from aiobmsble._discovery import advertisement_matches
+from aiobmsble._streamparser import StreamParser
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.test_data import BmsAdvSample, adv_dict_to_advdata, bms_advertisements
+from aiobmsble.exceptions import BMSConfigError
+from aiobmsble.plugin import BMSPrbDef, MatcherPattern, decode_problems
+from aiobmsble.test_data import BMSAdvSample, bms_advertisements
 from aiobmsble.utils import (
-    StreamParser,
-    _advertisement_matches,
-    bms_cls,
-    bms_identify,
-    load_bms_plugins,
+    BMSJSONEncoder,
+    _load_bms_plugins,
+    adv_dict_to_advdata,
+    available_bms,
+    get_bms_cls,
+    identify,
+    problem_levels,
 )
 
 
 @pytest.fixture(
     name="plugin",
-    params=sorted(
-        load_bms_plugins(), key=lambda plugin: getattr(plugin, "__name__", "")
-    ),
+    params=sorted(_load_bms_plugins(), key=lambda plugin: getattr(plugin, "__name__", "")),
     ids=lambda param: param.__name__.rpartition(".")[2],
 )
 def plugin_fixture(request: pytest.FixtureRequest) -> ModuleType:
@@ -31,7 +46,7 @@ def plugin_fixture(request: pytest.FixtureRequest) -> ModuleType:
     return request.param
 
 
-async def test_bms_identify(plugin: ModuleType) -> None:
+async def test_identify(plugin: ModuleType) -> None:
     """Test that each BMS is correctly detected by a pattern.
 
     This also ensures that each BMS has at least one advertisement.
@@ -39,44 +54,71 @@ async def test_bms_identify(plugin: ModuleType) -> None:
     bms_type: str = getattr(plugin, "__name__", "").rsplit(".", 1)[-1]
 
     if bms_type == "dummy_bms":
-        adv, mac_addr = (
+        adv, address = (
             adv_dict_to_advdata({"local_name": "dummy"}),
             "cc:cc:cc:cc:cc:cc",
         )
     else:
-        advertisements: tuple[BmsAdvSample, ...] = bms_advertisements(bms_type)
+        advertisements: tuple[BMSAdvSample, ...] = bms_advertisements(bms_type)
         assert advertisements, f"No advertisement provided for {bms_type} in test_data"
-        adv, mac_addr, _type, _comments = advertisements[-1]
+        adv, address, _type, _comments = advertisements[-1]
 
-    bms_class: type[BaseBMS] | None = await bms_identify(adv, mac_addr)
-    assert bms_class == plugin.BMS
+    bms_classes: list[type[BaseBMS]] = await identify(adv, address)
+    assert bms_classes == [plugin.BMS]
 
 
-async def test_bms_cls(plugin: ModuleType) -> None:
+@pytest.mark.parametrize(
+    ("adv_dict", "msg"),
+    [
+        ({"platform_data": [123]}, "needs to be string"),
+        ({"platform_data": ["00:11:22:aa:bb"]}, "only accepts MAC addresses"),
+        ({"platform_data": ["00:11:22:aa:bb:zz"]}, "only accepts MAC addresses"),
+        ({"platform_data": []}, "Invalid advertisement data"),
+        ({"manufacturer_data": {"x": "00"}}, "Invalid advertisement data"),
+    ],
+    ids=["no_string", "short_mac", "no_hex_mac", "empty", "bad_manufacturer_id"],
+)
+def test_adv_dict_to_advdata_invalid(adv_dict: dict[str, Any], msg: str) -> None:
+    """Check that malformed advertisement data raises BMSConfigError."""
+    with pytest.raises(BMSConfigError, match=msg):
+        adv_dict_to_advdata(adv_dict)
+
+
+async def test_get_bms_cls(plugin: ModuleType) -> None:
     """Test that a BMS class is correctly returned from its name."""
     # strip _bms to get only type
     bms_type: str = getattr(plugin, "__name__", "").rsplit(".", 1)[-1]
-    bms_class: type[BaseBMS] | None = await bms_cls(bms_type)
+    bms_class: type[BaseBMS] | None = await get_bms_cls(bms_type)
     assert bms_class == plugin.BMS
 
 
+def test_available_bms_returns_classes() -> None:
+    """Test that available_bms returns plugin classes rather than modules."""
+    bms_classes: frozenset[type[BaseBMS]] = available_bms()
+    assert bms_classes
+    assert all(isinstance(bms_class, type) for bms_class in bms_classes)
+
+
 @pytest.mark.parametrize("bms_type", ["unavailable_bms", "ignore_me"])
-async def test_bms_cls_none(bms_type: str) -> None:
+async def test_get_bms_cls_none(bms_type: str) -> None:
     """Test that a BMS class is None when name is not correct."""
-    bms_class: type[BaseBMS] | None = await bms_cls(bms_type)
+    bms_class: type[BaseBMS] | None = await get_bms_cls(bms_type)
     assert bms_class is None
 
 
 @pytest.mark.parametrize(
-    "invalid_bms_class", [object(), object], ids=["not-a-type", "not-subclass"]
+    "invalid_bms_class",
+    [object(), object, None],
+    ids=["not-a-type", "not-subclass", "missing"],
 )
-async def test_bms_cls_invalid_bms_class(
+async def test_get_bms_cls_invalid_bms_class(
     monkeypatch: pytest.MonkeyPatch,
     invalid_bms_class: object,
 ) -> None:
-    """Test that bms_cls returns None if module.BMS is not a BaseBMS subclass."""
+    """Test that get_bms_cls returns None if module.BMS is missing or not a BaseBMS subclass."""
     test_module = ModuleType("aiobmsble.bms.invalid_bms")
-    setattr(test_module, "BMS", invalid_bms_class)
+    if invalid_bms_class is not None:
+        monkeypatch.setattr(test_module, "BMS", invalid_bms_class, raising=False)
 
     def import_module(name: str) -> ModuleType:
         assert name == "aiobmsble.bms.invalid_bms"
@@ -84,7 +126,7 @@ async def test_bms_cls_invalid_bms_class(
 
     monkeypatch.setattr("aiobmsble.utils.importlib.import_module", import_module)
 
-    assert await bms_cls("invalid_bms") is None
+    assert await get_bms_cls("invalid_bms") is None
 
 
 @pytest.mark.parametrize(
@@ -105,7 +147,7 @@ def test_load_bms_plugins_continue_paths(
     monkeypatch: pytest.MonkeyPatch,
     modules: list[tuple[str, str | None]],
 ) -> None:
-    """Exercise continue paths in load_bms_plugins."""
+    """Exercise continue paths in _load_bms_plugins."""
 
     def fake_iter_modules(_) -> Generator[tuple[None, str, None], Any, None]:
         for name, _ in modules:
@@ -122,7 +164,7 @@ def test_load_bms_plugins_continue_paths(
             }.get(kind, object)
 
             bms = type("BMS", (bms_cls_type,), {})
-            setattr(module, "BMS", bms)
+            monkeypatch.setattr(module, "BMS", bms, raising=False)
 
         # if kind is None -> no BMS attribute needed (won't be imported)
         fake_modules[name] = module
@@ -134,7 +176,7 @@ def test_load_bms_plugins_continue_paths(
     monkeypatch.setattr("pkgutil.iter_modules", fake_iter_modules)
     monkeypatch.setattr("importlib.import_module", fake_import)
 
-    result: set[ModuleType] = load_bms_plugins.__wrapped__()
+    result: frozenset[ModuleType] = _load_bms_plugins.__wrapped__()
     assert len(result) == 1
 
     # Ensure only valid modules are present
@@ -142,13 +184,13 @@ def test_load_bms_plugins_continue_paths(
         assert issubclass(module.BMS, BaseBMS)
 
 
-async def test_bms_identify_fail() -> None:
-    """Test if bms_identify returns None if matching BMS for advertisement does not exist."""
-    assert await bms_identify(adv_dict_to_advdata({}), "") is None
+async def test_identify_fail() -> None:
+    """Test if identify returns an empty list if no BMS matches."""
+    assert await identify(adv_dict_to_advdata({}), "") == []
 
 
 @pytest.mark.parametrize(
-    ("matcher", "adv_dict", "mac_addr", "expected"),
+    ("matcher", "adv_dict", "address", "expected"),
     [
         (  # Match service_uuid
             {"service_uuid": "1234"},
@@ -265,24 +307,21 @@ async def test_bms_identify_fail() -> None:
     ],
 )
 def test_advertisement_matches(
-    matcher: MatcherPattern, adv_dict: dict[str, Any], mac_addr: str, expected: bool
+    matcher: MatcherPattern, adv_dict: dict[str, Any], address: str, expected: bool
 ) -> None:
     """Test _advertisement_matches() returns the expected result for a given matcher/advertisement.
 
     Args:
         matcher: The matcher object or criteria used to evaluate the advertisement data.
         adv_dict: The advertisement data dictionary to be checked against the matcher.
-        mac_addr: Bluetooth device address
+        address: Bluetooth device address
         expected: The expected boolean result indicating if the advertisement matches the criteria.
 
     Asserts:
         That advertisement_matches(matcher, adv_data) returns the value specified by expected.
 
     """
-    assert (
-        _advertisement_matches(matcher, adv_dict_to_advdata(adv_dict), mac_addr)
-        is expected
-    )
+    assert advertisement_matches(matcher, adv_dict_to_advdata(adv_dict), address) is expected
 
 
 def test_single_complete_frame() -> None:
@@ -392,3 +431,60 @@ def test_escape_then_etx_closes_frame() -> None:
     data: Final[bytes] = bytes([p.STX, p.STX]) + b"DATA" + bytes([p.DLE, p.ETX])
 
     assert p.feed(data) == b"DATA"
+
+
+def test_problem_levels() -> None:
+    """Check reduction of problems to the worst severity per problem type."""
+    defs: Final[tuple[BMSPrbDef, ...]] = (
+        BMSPrbDef(0x1, PrbType.CHARGE_OC, Severity.WARN),
+        BMSPrbDef(0x2, PrbType.CHARGE_OC),
+        BMSPrbDef(0x4, PrbType.FET_LOCKED),
+    )
+    assert problem_levels(decode_problems(0x7, defs)) == {
+        PrbType.CHARGE_OC: Severity.PROTECT,
+        PrbType.FET_LOCKED: Severity.INFO,
+    }
+    assert problem_levels([]) == {}
+
+
+def test_json_encoder() -> None:
+    """Check JSON encoding of a sample with all aiobmsble specific types."""
+    sample: BMSSample = {
+        "voltage": 13.2,
+        "cell_voltages": [3.3, float("nan")],
+        "temperatures": [TempSensor(25.5, TSKind.MOSFET), TempSensor(float("inf"))],
+        "battery_mode": BMSMode.FLOAT,
+        "battery_charging": True,
+        "problems": [BMSProblem(PrbType.CELL_OV), BMSProblem(PrbType.OTHER, Severity.WARN, "x")],
+        "packs": [{"voltage": 3.3, "temperatures": [TempSensor(1)]}],
+    }
+    encoded: str = json.dumps(sample, cls=BMSJSONEncoder, allow_nan=False)
+
+    assert json.loads(encoded) == {
+        "voltage": 13.2,
+        "cell_voltages": [3.3, None],
+        "temperatures": [
+            {"value": 25.5, "kind": "mosfet"},
+            {"value": None, "kind": "generic"},
+        ],
+        "battery_mode": "float",
+        "battery_charging": True,
+        "problems": [
+            {"kind": "cell_ov", "level": "protect", "text": "Cell overvoltage"},
+            {"kind": "other", "level": "warn", "text": "x"},
+        ],
+        "packs": [{"voltage": 3.3, "temperatures": [{"value": 1, "kind": "generic"}]}],
+    }
+    assert sample.get("temperatures", [])[0] == TempSensor(25.5, TSKind.MOSFET), "unchanged"
+
+
+def test_json_encoder_limits() -> None:
+    """Check JSON encoding of BMS limits."""
+    limits: Final = {
+        Limit.CELL_OVP: Threshold(trip=4.2, release=4.1),
+        Limit.CHARGE_OTP: Threshold(trip=45, delay=2.5),
+    }
+    assert json.loads(json.dumps(limits, cls=BMSJSONEncoder)) == {
+        "cell_ovp": {"trip": 4.2, "release": 4.1, "delay": None},
+        "charge_otp": {"trip": 45, "release": None, "delay": 2.5},
+    }

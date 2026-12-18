@@ -10,9 +10,10 @@ from bleak.exc import BleakCharacteristicNotFoundError, BleakDeviceNotFoundError
 from bleak.uuids import normalize_uuid_str
 import pytest
 
-from aiobmsble import BMSConfig, BMSSample, TempSensor as TS
-from aiobmsble.basebms import crc_modbus
+from aiobmsble import BMSConfig, BMSSample, TempSensor as TS, TSKind
 from aiobmsble.bms.tdt_bms import BMS
+from aiobmsble.exceptions import BMSConnectionError
+from aiobmsble.plugin import crc_modbus
 from tests.bluetooth import generate_ble_device
 from tests.conftest import MockBleakClient
 from tests.test_basebms import BMSBasicTests
@@ -34,6 +35,23 @@ _PROTO_DEFS: Final[dict[str, dict[int, bytes]]] = {
             b"\x0e\x2c\x00\x03\xa1\xde\x06\x0a\x03\x20\x3d\x31\x00\x7d\xdf\xc5\xa5\x6f\x9b\x9a\xaf"
             b"\x0e\x19\x15\x00\x04\x00\x12\x14\x00\x7e\x00\x01\x06\x00\x95\x00\x07\x07\xe8\x0b\x16"
             b"\x0e\x07\x08\xc9\x41\x0d\x79\xf7\x25"
+        ),
+    },
+    "4S4Tv0.1": {
+        0x8C: (  # 4 cell message
+            b"\x7e\x01\x01\x03\x00\x8c\x00\x20\x04\x0c\xcc\x0c\xca\x0c\xca\x0c\xc5\x04\x0b\x15\x0b"
+            b"\x18\x0b\x16\x0b\x15\x40\x00\x05\x1d\x07\xf8\x0d\x88\x00\x0e\x0d\x48\x00\x3b\xab\xe6"
+            b"\x0d"
+        ),
+        0x8D: (
+            b"\x7e\x01\x01\x03\x00\x8d\x00\x18\x04\x00\x00\x00\x00\x04\x00\x00\x00\x00\x00\x00\x00"
+            b"\x00\x00\x00\x00\x07\x00\x00\x18\x00\x00\x00\xf5\xe6\x0d"
+        ),
+        0x92: (
+            b"\x7e\x01\x01\x03\x00\x92\x00\x3c\x36\x30\x35\x36\x5f\x32\x30\x30\x30\x34\x53\x53\x37"
+            b"\x31\x5f\x4c\x34\x34\x36\x00\x47\x6f\x6b\x77\x68\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+            b"\x00\x00\x00\x00\x00\x00\x30\x31\x32\x33\x34\x35\x36\x37\x38\x39\x00\x00\x00\x00\x00"
+            b"\x00\x00\x00\x00\x00\xa4\x2e\x0d"
         ),
     },
     "16S6Tv0.0": {
@@ -119,19 +137,44 @@ _RESULT_DEFS: dict[str, BMSSample] = {
         "cycle_charge": 57.5,
         "cycles": 8,
         "design_capacity": 100,
-        "cycle_capacity": 757.85,
+        "cycle_energy": 757.85,
         "power": 0.0,
         "battery_charging": False,
         "cell_voltages": [3.297, 3.295, 3.297, 3.292],
-        "temperature": [
-            TS(23.3, TS.T.AMBIENT),
-            TS(24.1, TS.T.MOSFET),
-            TS(22.7, TS.T.CELL),
-            TS(22.6, TS.T.CELL),
+        "temperatures": [
+            TS(23.3, TSKind.AMBIENT),
+            TS(24.1, TSKind.MOSFET),
+            TS(22.7, TSKind.CELL),
+            TS(22.6, TSKind.CELL),
         ],
         "delta_cell_voltage": 0.005,
-        "chrg_mosfet": True,
-        "dischrg_mosfet": True,
+        "charge_mosfet": True,
+        "discharge_mosfet": True,
+        "problem": False,
+        "problem_code": 0,
+    },
+    "4S4Tv0.1": {
+        "cell_count": 4,
+        "temp_count": 4,
+        "voltage": 13.09,
+        "current": 0.0,
+        "battery_level": 59,
+        "cycle_charge": 204.0,
+        "cycles": 14,
+        "design_capacity": 340,
+        "cycle_energy": 2670.36,
+        "power": 0.0,
+        "battery_charging": False,
+        "cell_voltages": [3.276, 3.274, 3.274, 3.269],
+        "temperatures": [
+            TS(10.7, TSKind.AMBIENT),
+            TS(11.0, TSKind.MOSFET),
+            TS(10.8, TSKind.CELL),
+            TS(10.7, TSKind.CELL),
+        ],
+        "delta_cell_voltage": 0.007,
+        "charge_mosfet": False,
+        "discharge_mosfet": False,
         "problem": False,
         "problem_code": 0,
     },
@@ -144,7 +187,7 @@ _RESULT_DEFS: dict[str, BMSSample] = {
         "cycle_charge": 99.1,
         "cycles": 8,
         "design_capacity": 100,
-        "cycle_capacity": 5222.57,
+        "cycle_energy": 5222.57,
         "power": -300.39,
         "battery_charging": False,
         "cell_voltages": [
@@ -165,12 +208,12 @@ _RESULT_DEFS: dict[str, BMSSample] = {
             3.295,
             3.294,
         ],
-        "temperature": [TS(18.0, TS.T.AMBIENT), TS(19.7, TS.T.MOSFET)]
-        + [TS(v, TS.T.CELL) for v in (18.0, 18.0, 18.0, 18.8)],
+        "temperatures": [TS(18.0, TSKind.AMBIENT), TS(19.7, TSKind.MOSFET)]
+        + [TS(v, TSKind.CELL) for v in (18.0, 18.0, 18.0, 18.8)],
         "delta_cell_voltage": 0.012,
         "runtime": 62589,
-        "chrg_mosfet": True,
-        "dischrg_mosfet": True,
+        "charge_mosfet": True,
+        "discharge_mosfet": True,
         "problem": False,
         "problem_code": 0,
     },
@@ -195,8 +238,8 @@ _RESULT_DEFS: dict[str, BMSSample] = {
             3.255,
             3.256,
         ],
-        "temperature": [TS(25.5, TS.T.AMBIENT), TS(25.2, TS.T.MOSFET)]
-        + [TS(v, TS.T.CELL) for v in (27.0, 26.0, 28.0, 27.3)],
+        "temperatures": [TS(25.5, TSKind.AMBIENT), TS(25.2, TSKind.MOSFET)]
+        + [TS(v, TSKind.CELL) for v in (27.0, 26.0, 28.0, 27.3)],
         "voltage": 52.16,
         "current": -16.2,
         "cycle_charge": 64.5,
@@ -205,12 +248,12 @@ _RESULT_DEFS: dict[str, BMSSample] = {
         "design_capacity": 120,
         "problem_code": 0,
         "delta_cell_voltage": 0.008,
-        "cycle_capacity": 3364.32,
+        "cycle_energy": 3364.32,
         "power": -844.992,
         "battery_charging": False,
         "runtime": 14333,
-        "chrg_mosfet": True,
-        "dischrg_mosfet": True,
+        "charge_mosfet": True,
+        "discharge_mosfet": True,
         "problem": False,
     },
     "16S6Tv1.1": {
@@ -234,13 +277,13 @@ _RESULT_DEFS: dict[str, BMSSample] = {
             3.314,
             3.311,
         ],
-        "temperature": [
-            TS(27.0, TS.T.AMBIENT),
-            TS(29.0, TS.T.MOSFET),
-            TS(26.0, TS.T.CELL),
-            TS(26.0, TS.T.CELL),
-            TS(26.0, TS.T.CELL),
-            TS(26.0, TS.T.CELL),
+        "temperatures": [
+            TS(27.0, TSKind.AMBIENT),
+            TS(29.0, TSKind.MOSFET),
+            TS(26.0, TSKind.CELL),
+            TS(26.0, TSKind.CELL),
+            TS(26.0, TSKind.CELL),
+            TS(26.0, TSKind.CELL),
         ],
         "voltage": 53.03,
         "current": 5,
@@ -249,10 +292,10 @@ _RESULT_DEFS: dict[str, BMSSample] = {
         "battery_level": 50,
         "cycles": 12,
         "problem_code": 0,
-        "chrg_mosfet": True,
-        "dischrg_mosfet": True,
+        "charge_mosfet": True,
+        "discharge_mosfet": True,
         "delta_cell_voltage": 0.006,
-        "cycle_capacity": 2598.47,
+        "cycle_energy": 2598.47,
         "power": 265.15,
         "battery_charging": True,
         "problem": False,
@@ -278,13 +321,13 @@ _RESULT_DEFS: dict[str, BMSSample] = {
             3.315,
             3.317,
         ],
-        "temperature": [
-            TS(32.0, TS.T.AMBIENT),
-            TS(34.0, TS.T.MOSFET),
-            TS(29.0, TS.T.CELL),
-            TS(29.0, TS.T.CELL),
-            TS(29.0, TS.T.CELL),
-            TS(29.0, TS.T.CELL),
+        "temperatures": [
+            TS(32.0, TSKind.AMBIENT),
+            TS(34.0, TSKind.MOSFET),
+            TS(29.0, TSKind.CELL),
+            TS(29.0, TSKind.CELL),
+            TS(29.0, TSKind.CELL),
+            TS(29.0, TSKind.CELL),
         ],
         "voltage": 53.06,
         "current": 0.0,
@@ -293,11 +336,11 @@ _RESULT_DEFS: dict[str, BMSSample] = {
         "battery_level": 50,
         "cycles": 1,
         "problem_code": 0,
-        "chrg_mosfet": True,
-        "dischrg_mosfet": True,
+        "charge_mosfet": True,
+        "discharge_mosfet": True,
         "battery_charging": False,
         "delta_cell_voltage": 0.003,
-        "cycle_capacity": 1326.5,
+        "cycle_energy": 1326.5,
         "power": 0.0,
         "problem": False,
     },
@@ -333,7 +376,7 @@ class MockTDTBleakClient(MockBleakClient):
 
     def _response(
         self, char_specifier: BleakGATTCharacteristic | int | str | UUID, data: Buffer
-    ) -> bytearray:
+    ) -> bytes:
         if (
             isinstance(char_specifier, str)
             and normalize_uuid_str(char_specifier) == normalize_uuid_str("fff2")
@@ -342,9 +385,9 @@ class MockTDTBleakClient(MockBleakClient):
         ):
             for k, v in self.CMDS.items():
                 if bytes(data)[1:].startswith(v) and (k in self.RESP):
-                    return bytearray(self.RESP[k])
+                    return self.RESP[k]
 
-        return bytearray()
+        return b""
 
     def _handle_auth_char(self, char_specifier, data) -> bool:
         if isinstance(char_specifier, str) and normalize_uuid_str(
@@ -367,15 +410,13 @@ class MockTDTBleakClient(MockBleakClient):
         if self._handle_auth_char(char_specifier, data):
             return
 
-        assert (
-            self._notify_callback
-        ), "write to characteristics but notification not enabled"
+        assert self._notify_callback, "write to characteristics but notification not enabled"
 
-        resp: bytearray = self._response(char_specifier, data)
+        resp: bytes = self._response(char_specifier, data)
         for notify_data in [
             resp[i : i + BT_FRAME_SIZE] for i in range(0, len(resp), BT_FRAME_SIZE)
         ]:
-            self._notify_callback("MockTDTBleakClient", notify_data)
+            self._notify_callback("MockTDTBleakClient", bytearray(notify_data))
 
     async def read_gatt_char(
         self,
@@ -384,10 +425,7 @@ class MockTDTBleakClient(MockBleakClient):
     ) -> bytearray:
         """Mock read GATT characteristics."""
 
-        if (
-            isinstance(char_specifier, str)
-            and normalize_uuid_str(char_specifier)[4:8] == "fffa"
-        ):
+        if isinstance(char_specifier, str) and normalize_uuid_str(char_specifier)[4:8] == "fffa":
             return bytearray(int.to_bytes(self._char_fffa, 1, "big"))
 
         return await super().read_gatt_char(char_specifier, kwargs=kwargs)
@@ -406,12 +444,12 @@ async def test_update(
     monkeypatch.setattr(MockTDTBleakClient, "RESP", _PROTO_DEFS[protocol_type])
     patch_bleak_client(MockTDTBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
-    assert await bms.async_update() == _RESULT_DEFS[protocol_type]
+    assert await bms.update() == _RESULT_DEFS[protocol_type]
 
     # query again to check already connected state
-    await bms.async_update()
+    await bms.update()
     assert bms.is_connected is keep_alive_fixture
 
     await bms.disconnect()
@@ -436,9 +474,9 @@ async def test_update_wo_auth(
     monkeypatch.setattr(MockTDTBleakClient, "RESP", _PROTO_DEFS["4S4Tv0.0"])
     patch_bleak_client(MockTDTBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig())
+    bms = BMS(generate_ble_device(), config=BMSConfig())
 
-    assert await bms.async_update() == _RESULT_DEFS["4S4Tv0.0"]
+    assert await bms.update() == _RESULT_DEFS["4S4Tv0.0"]
 
     await bms.disconnect()
 
@@ -469,12 +507,12 @@ async def test_update_0x1e_head(
     monkeypatch.setattr(MockTDTBleakClient, "RESP", resp_0x1e)
     patch_bleak_client(MockTDTBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
-    assert await bms.async_update() == _RESULT_DEFS["4S4Tv0.0"]
+    assert await bms.update() == _RESULT_DEFS["4S4Tv0.0"]
 
     # query again to check already connected state
-    await bms.async_update()
+    await bms.update()
     assert bms.is_connected is keep_alive_fixture
 
     await bms.disconnect()
@@ -494,18 +532,17 @@ async def test_device_info(
     patch_bms_timeout()
     patch_bleak_client(MockTDTBleakClient)
     bms = BMS(generate_ble_device())
-    assert await bms.device_info() == (
-        {
-            "fw_version": "mock_FW_version",
-            "hw_version": "mock_HW_version",
-            "manufacturer": "mock_manufacturer",
-            "model": "mock_model",
-            "serial_number": "mock_serial_number",
-            "sw_version": "mock_SW_version",
-        }
+    assert await bms.device_info() == MockBleakClient.default_info | (
+        {}
         if protocol_type in ("4S4Tv0.0", "16S6Tv0.4")
         else (
             {
+                "sw_version": "6056_20004SS71_L446",
+                "manufacturer": "Gokwh",
+                "serial_number": "0123456789",
+            }
+            if protocol_type == "4S4Tv0.1"
+            else {
                 "sw_version": "6032_10016S000_L_41",
                 "manufacturer": "",
                 "serial_number": "60326016207270001",
@@ -529,17 +566,25 @@ async def test_device_info(
 
 
 @pytest.mark.parametrize(
-    ("wrong_response"),
+    "wrong_response",
     [
-        (b"\x7e\x00\x01\x03\x00\x8c\x00\x01\x00\xa1\x18\x00", "invalid frame end"),
-        (b"\x7e\x10\x01\x03\x00\x8c\x00\x01\x00\xad\x19\x0d", "invalid version"),
-        (b"\x7e\x00\x01\x03\x00\x8c\x00\x01\x00\xa1\x00\x0d", "invalid CRC"),
-        (b"\x7e\x00\x01\x03\x00\x92\x00\x01\x00\x89\x1e\x0d", "invalid type"),
-        (b"\x7e\x00\x01\x03\x00\x8c\x00\x01\x00\xa1\x18\x0d\x00", "oversized frame"),
-        (b"\x7e\x00\x01\x03\x00\x8c\x00\x01\x00\xa1\x0d", "undersized frame"),
-        (b"\x7e\x00\x01\x03\x01\x8c\x00\x01\x00\x61\x25\x0d", "error response"),
+        b"\x7e\x00\x01\x03\x00\x8c\x00\x01\x00\xa1\x18\x00",
+        b"\x7e\x10\x01\x03\x00\x8c\x00\x01\x00\xad\x19\x0d",
+        b"\x7e\x00\x01\x03\x00\x8c\x00\x01\x00\xa1\x00\x0d",
+        b"\x7e\x00\x01\x03\x00\x92\x00\x01\x00\x89\x1e\x0d",
+        b"\x7e\x00\x01\x03\x00\x8c\x00\x01\x00\xa1\x18\x0d\x00",
+        b"\x7e\x00\x01\x03\x00\x8c\x00\x01\x00\xa1\x0d",
+        b"\x7e\x00\x01\x03\x01\x8c\x00\x01\x00\x61\x25\x0d",
     ],
-    ids=lambda param: param[1],
+    ids=[
+        "invalid frame end",
+        "invalid version",
+        "invalid CRC",
+        "invalid type",
+        "oversized frame",
+        "undersized frame",
+        "error response",
+    ],
 )
 async def test_invalid_response(
     monkeypatch: pytest.MonkeyPatch,
@@ -552,7 +597,7 @@ async def test_invalid_response(
     patch_bms_timeout()
 
     monkeypatch.setattr(
-        MockTDTBleakClient, "RESP", MockTDTBleakClient.RESP | {0x8C: wrong_response[0]}
+        MockTDTBleakClient, "RESP", MockTDTBleakClient.RESP | {0x8C: wrong_response}
     )
 
     patch_bleak_client(MockTDTBleakClient)
@@ -561,7 +606,7 @@ async def test_invalid_response(
 
     result: BMSSample = {}
     with pytest.raises(TimeoutError):
-        result = await bms.async_update()
+        result = await bms.update()
 
     assert not result
     await bms.disconnect()
@@ -592,7 +637,7 @@ async def test_incorrect_CRC(
 
     result: BMSSample = {}
     with pytest.raises(TimeoutError):
-        result = await bms.async_update()
+        result = await bms.update()
 
     assert not result
     await bms.disconnect()
@@ -623,15 +668,14 @@ async def test_short_frame(
     monkeypatch.setattr(
         MockTDTBleakClient,
         "RESP",
-        _PROTO_DEFS["16S6Tv0.0"]
-        | {cmd: _truncate_frame(_PROTO_DEFS["16S6Tv0.0"][cmd], length)},
+        _PROTO_DEFS["16S6Tv0.0"] | {cmd: _truncate_frame(_PROTO_DEFS["16S6Tv0.0"][cmd], length)},
     )
     patch_bleak_client(MockTDTBleakClient)
 
     bms = BMS(generate_ble_device())
 
-    with pytest.raises(ValueError, match="BMS data incomplete."):
-        await bms.async_update()
+    with pytest.raises(ValueError, match="BMS data incomplete\\."):
+        await bms.update()
 
     await bms.disconnect()
 
@@ -660,17 +704,17 @@ async def test_init_fail(
     bms = BMS(generate_ble_device())
 
     if throw_exception:
-        with pytest.raises(BleakDeviceNotFoundError):
-            assert not await bms.async_update()
+        with pytest.raises(BMSConnectionError):
+            assert not await bms.update()
     else:
-        assert await bms.async_update() == _RESULT_DEFS["16S6Tv0.0"]
+        assert await bms.update() == _RESULT_DEFS["16S6Tv0.0"]
 
     await bms.disconnect()
 
 
-@pytest.fixture(
-    name="problem_response",
-    params=[
+@pytest.mark.parametrize(
+    "problem_response",
+    [
         (
             {  # 4 cell messages
                 0x8C: (_PROTO_DEFS["4S4Tv0.0"][0x8C]),
@@ -718,14 +762,6 @@ async def test_init_fail(
     ],
     ids=lambda param: param[1],
 )
-def prb_response(
-    request: pytest.FixtureRequest,
-) -> tuple[dict[int, bytes], str]:
-    """Return faulty response frame."""
-    assert isinstance(request.param, tuple)
-    return request.param
-
-
 async def test_problem_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
@@ -738,9 +774,9 @@ async def test_problem_response(
     monkeypatch.setattr(MockTDTBleakClient, "RESP", problem_response[0])
     patch_bleak_client(MockTDTBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(False))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=False))
 
-    result: BMSSample = await bms.async_update()
+    result: BMSSample = await bms.update()
     assert result.get("problem", False)  # we expect a problem
     assert result.get("problem_code", 0) == (
         0x1 if problem_response[1].startswith("first_bit") else 0x8000

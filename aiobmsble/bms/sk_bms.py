@@ -1,32 +1,36 @@
-"""Module to support SOK SK BMS over Modbus BLE."""
+"""Module to support SOK SK BMS over Modbus BLE.
 
-from typing import Final
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
+
+from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.backends.device import BLEDevice
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSConfig, BMSDp, BMSInfo, BMSSample, MatcherPattern, TempSensor
-from aiobmsble.basebms import BaseBMS, b2str, crc_modbus
+from aiobmsble import BMSInfo, BMSSample, TSKind
+from aiobmsble.basebms import BaseBMS
+from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, b2str, crc_modbus
 
 
 class BMS(BaseBMS):
     """SOK SK BMS implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "SOK", "model": "Modbus BMS"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "SOK", "model": "Modbus BMS"}
     _HEAD: Final[bytes] = b"\x01\x03\xf4"
     _FRAME_LEN: Final[int] = 249
     _MODEL_START: Final[int] = 187
     _MODEL_END: Final[int] = 207
-    _FIELDS: Final[tuple[BMSDp, ...]] = (
+    _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp("voltage", 2, 2, False, lambda x: x / 100),
         BMSDp("battery_level", 4, 2, False),
         BMSDp("cycle_charge", 8, 2, False, lambda x: x / 100),
-        BMSDp("design_capacity", 10, 2, False, lambda x: round(x / 100)),
+        BMSDp("design_capacity", 10, 2, False, lambda x: x // 100),
         BMSDp("battery_health", 6, 2, False),
         BMSDp("cycles", 14, 2, False),
-        BMSDp("chrg_mosfet", 24, 2, False, lambda x: bool(x & 0x02)),
-        BMSDp("dischrg_mosfet", 24, 2, False, lambda x: bool(x & 0x04)),
+        BMSDp("charge_mosfet", 24, 2, False, lambda x: bool(x & 0x02)),
+        BMSDp("discharge_mosfet", 24, 2, False, lambda x: bool(x & 0x04)),
         BMSDp("current", 0, 2, True, lambda x: x / 100),
         BMSDp("heater", 30, 2, False, lambda x: bool(x == 0x0010)),
         BMSDp("balancer", 30, 2, False, lambda x: bool(x == 0x0100)),
@@ -34,38 +38,38 @@ class BMS(BaseBMS):
         BMSDp("temp_count", 40, 2, False),
     )
 
-    def __init__(
-        self,
-        ble_device: BLEDevice,
-        config: BMSConfig | None = None,
-        logger_name: str = "",
-    ) -> None:
+    @override
+    def _init_state(self) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config, logger_name)
         self._msg: bytes = b""
 
     @staticmethod
-    def matcher_dict_list() -> list[MatcherPattern]:
-        """Provide BluetoothMatcher definition."""
-        return [
+    @override
+    def _device_matchers() -> tuple[MatcherPattern, ...]:
+        """Return the Bluetooth advertisement patterns used to identify the BMS."""
+        return tuple(
             {"local_name": f"SK{voltage}V*", "connectable": True} for voltage in ("12", "24", "36")
-        ]
+        )
 
     @staticmethod
-    def uuid_services() -> tuple[str, ...]:
-        """Return list of 128-bit UUIDs of services required by BMS."""
+    @override
+    def _uuid_services() -> tuple[str, ...]:
+        """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("fff0"),)
 
     @staticmethod
-    def uuid_rx() -> str:
-        """Return UUID of the characteristic that provides notifications."""
+    @override
+    def _uuid_rx() -> str:
+        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "fff1"
 
     @staticmethod
-    def uuid_tx() -> str:
-        """Return UUID of the characteristic used to send commands."""
+    @override
+    def _uuid_tx() -> str:
+        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "fff2"
 
+    @override
     async def _fetch_device_info(self) -> BMSInfo:
         """Fetch model and serial number from the status registers."""
         info: BMSInfo = await super()._fetch_device_info()
@@ -81,7 +85,8 @@ class BMS(BaseBMS):
         )
         return info
 
-    def _notification_handler(self, _sender: BleakGATTCharacteristic, data: bytearray) -> None:
+    @override
+    def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Assemble and validate a fragmented Modbus response."""
         self._log.debug("RX BLE data: %s", data)
 
@@ -107,27 +112,28 @@ class BMS(BaseBMS):
         self._msg = bytes(self._frame)
         self._msg_event.set()
 
-    async def _async_update(self) -> BMSSample:
+    @override
+    async def _update(self) -> BMSSample:
         """Update battery status information."""
         self._frame.clear()
         self._msg = b""
         await self._await_msg(BMS._cmd_modbus(dev_id=1, addr=0x80, count=0x7A))
 
         result: BMSSample = BMS._decode_data(BMS._FIELDS, self._msg, start=3)
-        result["cell_voltages"] = BMS._cell_voltages(
+        result["cell_voltages"] = BMS._decode_cells(
             self._msg, cells=result.get("cell_count", 0), start=3 + 27 * 2
         )
-        result["temperature"] = BMS._temperature(
+        result["temperatures"] = BMS._decode_temp(
             self._msg,
             start=3 + 59 * 2,
             values=result.get("temp_count", 0),
             divider=10,
-            types=(TempSensor.T.CELL, TempSensor.T.CELL),
-        ) + BMS._temperature(
+            types=(TSKind.CELL, TSKind.CELL),
+        ) + BMS._decode_temp(
             self._msg,
             start=3 + 23 * 2,
             values=2,
             divider=10,
-            types=(TempSensor.T.MOSFET, TempSensor.T.AMBIENT),
+            types=(TSKind.MOSFET, TSKind.AMBIENT),
         )
         return result

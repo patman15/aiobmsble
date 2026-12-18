@@ -10,5 +10,9 @@
     "python-envs.defaultEnvManager": "ms-python.python:venv",
     "chat.tools.terminal.autoApprove": {
         ".venv/bin/python": true
-    }
+    },
+    "python.analysis.diagnosticMode": "workspace",
+    "better-todo-tree.filtering.excludeGlobs": [
+        "*.md"
+    ]
 }

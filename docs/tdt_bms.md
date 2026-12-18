@@ -131,7 +131,7 @@ fields follow the variable-length cell and temperature state arrays.
 The current decoder exposes `problem_code` as the two-byte big-endian value
 formed by Status 1 and Status 2. It decodes the two FET flags from Status 3.
 The bitmap offset and bit order are reported in issue #296; the current plugin
-does not yet expose this bitmap as `balancer`.
+does not yet expose this bitmap as `balancing_cells`.
 
 ## `0x92` - Device Information
 

@@ -7,7 +7,7 @@ from uuid import UUID
 from bleak.backends.characteristic import BleakGATTCharacteristic
 import pytest
 
-from aiobmsble import BMSConfig, BMSSample, TempSensor as TS
+from aiobmsble import BMSConfig, BMSSample, TempSensor as TS, TSKind
 from aiobmsble.bms.pace_bms import BMS
 from tests.bluetooth import generate_ble_device
 from tests.conftest import MockBleakClient
@@ -24,8 +24,9 @@ _RESULT_DEFS: BMSSample = {
     "battery_health": 100,
     "pack_count": 1,
     "cycles": 239,
-    "balancer": 0x1FB7,
-    "temperature": [TS(22.7, TS.T.CELL_MAX), TS(22.2, TS.T.CELL_MIN)],
+    "balancing_cells": 0x1FB7,
+    "balancer": True,
+    "temperatures": [TS(22.7, TSKind.CELL_MAX), TS(22.2, TSKind.CELL_MIN)],
     "packs": [
         {
             "current": -3.84,
@@ -54,14 +55,14 @@ _RESULT_DEFS: BMSSample = {
                 3.31,
                 3.308,
             ],
-            "temperature": [TS(t, TS.T.CELL) for t in (22.2, 22.4, 22.7, 22.4)],
+            "temperatures": [TS(t, TSKind.CELL) for t in (22.2, 22.4, 22.7, 22.4)],
             "delta_cell_voltage": 0.004,
-            "cycle_capacity": 3935.675,
+            "cycle_energy": 3935.675,
             "power": -203.597,
         }
     ],
     "cell_count": 16,
-    "cycle_capacity": 3935.675,
+    "cycle_energy": 3935.675,
     "delta_cell_voltage": 0.004,
     "battery_charging": False,
     "power": -224.232,
@@ -184,7 +185,7 @@ async def test_device_info(patch_bleak_client) -> None:
     """Test that the BMS returns initialized dynamic device information."""
     patch_bleak_client(MockPaceBleakClient)
     bms = BMS(generate_ble_device())
-    assert await bms.device_info() == {
+    assert await bms.device_info() == MockBleakClient.default_info | {
         "serial_number": "123456789012Z",
         "sw_version": "P16S100A-31916-1.06",
         "hw_version": "21939V140",
@@ -196,12 +197,12 @@ async def test_update(patch_bleak_client, keep_alive_fixture) -> None:
 
     patch_bleak_client(MockPaceBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
-    assert await bms.async_update() == _RESULT_DEFS | {"pack_count": 1}
+    assert await bms.update() == _RESULT_DEFS | {"pack_count": 1}
 
     # query again to check already connected state
-    await bms.async_update()
+    await bms.update()
     assert bms.is_connected is keep_alive_fixture
 
     await bms.disconnect()
@@ -247,7 +248,7 @@ async def test_invalid_response(
         MockPaceBleakClient,
         "_RESP",
         MockPaceBleakClient._RESP
-        | {b"\x9a\x00\x00\x0a\x00\x00\x00\x00\x19\x51\x9d": bytearray(wrong_response)},
+        | {b"\x9a\x00\x00\x0a\x00\x00\x00\x00\x19\x51\x9d": wrong_response},
     )
     patch_bleak_client(MockPaceBleakClient)
 
@@ -255,7 +256,7 @@ async def test_invalid_response(
 
     result: BMSSample = {}
     with pytest.raises(TimeoutError):
-        result = await bms.async_update()
+        result = await bms.update()
 
     assert not result
     await bms.disconnect()
@@ -300,7 +301,7 @@ async def test_cell_block_incomplete(monkeypatch: pytest.MonkeyPatch, patch_blea
     bms = BMS(generate_ble_device())
 
     with pytest.raises(ValueError, match="BMS data incomplete"):
-        await bms.async_update()
+        await bms.update()
 
     await bms.disconnect()
 
@@ -320,14 +321,15 @@ async def test_pack_update(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) 
     )
     patch_bleak_client(MockPaceBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig())
+    bms = BMS(generate_ble_device(), config=BMSConfig())
 
-    result: BMSSample = await bms.async_update()
+    result: BMSSample = await bms.update()
     assert result == _RESULT_DEFS.get("packs", [])[0] | {
         "pack_count": 0,
-        "balancer": 0x1FB7,
+        "balancing_cells": 0x1FB7,
+        "balancer": True,
         "battery_charging": False,
-        "cycle_capacity": 3935.675,
+        "cycle_energy": 3935.675,
         "power": -203.597,
         "runtime": 69590,
         "problem": False,

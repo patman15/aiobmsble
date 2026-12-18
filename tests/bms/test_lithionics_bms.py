@@ -11,6 +11,7 @@ import pytest
 
 from aiobmsble import BMSConfig, BMSSample, TempSensor as TS
 from aiobmsble.bms.lithionics_bms import BMS
+from aiobmsble.exceptions import BMSDataError
 from tests.bluetooth import generate_ble_device
 from tests.conftest import MockBleakClient
 from tests.test_basebms import BMSBasicTests
@@ -38,10 +39,10 @@ _RESULT_DEFS: Final[dict[str, BMSSample]] = {
         "problem_code": 0,
         "cell_count": 4,
         "cell_voltages": [3.5, 3.5, 3.5, 3.49],
-        "temperature": [TS(12.778), TS(8.889)],
+        "temperatures": [TS(12.778), TS(8.889)],
         "cycle_charge": 319.0,
         "total_charge": 6391,
-        "cycle_capacity": 4462.81,
+        "cycle_energy": 4462.81,
         "delta_cell_voltage": 0.01,
         "power": -41.97,
         "battery_charging": False,
@@ -55,16 +56,16 @@ _RESULT_DEFS: Final[dict[str, BMSSample]] = {
         "battery_level": 48,
         "battery_charging": False,
         "cycle_charge": 159.4,
-        "cycle_capacity": 8368.5,
+        "cycle_energy": 8368.5,
         "cell_count": 4,
         "delta_cell_voltage": 0.08,
-        "temperature": [TS(26.667)],
+        "temperatures": [TS(26.667)],
         "problem_code": 0,
         "problem": False,
         "packs": [
             {
                 "cell_count": 4,
-                "temperature": [TS(25.4), TS(27.1)],
+                "temperatures": [TS(25.4), TS(27.1)],
                 "delta_cell_voltage": 0.08,
                 "cell_voltages": [3.29, 3.31, 3.37, 3.25],
                 "voltage": 13.22,
@@ -100,7 +101,7 @@ class MockLithionicsBleakClient(MockBleakClient):
     async def start_notify(
         self,
         char_specifier: BleakGATTCharacteristic | int | str | UUID,
-        callback: Callable[[BleakGATTCharacteristic, bytearray], None | Awaitable[None]],
+        callback: Callable[[BleakGATTCharacteristic, bytearray], Awaitable[None] | None],
         **kwargs,
     ) -> None:
         """Mock start_notify."""
@@ -117,12 +118,7 @@ class MockLithionicsBleakClient(MockBleakClient):
         await super().disconnect()
 
 
-@pytest.fixture(name="protocol_type", params=_PROTO_DEFS.keys())
-def fixture_protocol_type(request: pytest.FixtureRequest) -> str:
-    """Return each supported Lithionics protocol variant."""
-    return request.param
-
-
+@pytest.mark.parametrize("protocol_type", _PROTO_DEFS.keys())
 async def test_update(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
@@ -134,48 +130,48 @@ async def test_update(
     patch_bleak_client(MockLithionicsBleakClient)
 
     device_name = "Lithionics" if protocol_type == "stream" else "Li3-022724009"
-    bms = BMS(generate_ble_device(name=device_name), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(name=device_name), config=BMSConfig(keep_alive=keep_alive_fixture))
 
-    assert await bms.async_update() == _RESULT_DEFS[protocol_type]
+    assert await bms.update() == _RESULT_DEFS[protocol_type]
 
     # query again to check already connected state
-    await bms.async_update()
+    await bms.update()
     assert bms.is_connected is keep_alive_fixture
 
     await bms.disconnect()
 
 
 @pytest.mark.parametrize("cell_count", [True, False], ids=["correct", "wrong_cell"])
-async def test_module_info_sorted(
+async def test_pack_info_sorted(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
     cell_count: bool,
 ) -> None:
-    """Test that module information is returned in module ID order."""
-    module_2: bytes = b"#,1,2,0000,0000,4,30.0,31.0,329,337,333,0005,0102,330,331,332" + (
+    """Test that pack information is returned in pack ID order."""
+    pack_2: bytes = b"#,1,2,0000,0000,4,30.0,31.0,329,337,333,0005,0102,330,331,332" + (
         b",333\r\n" if cell_count else b"\r\n"
     )
     monkeypatch.setattr(
         MockLithionicsBleakClient,
         "_RESP",
-        module_2 + _PROTO_DEFS["fixed_stream"],
+        pack_2 + _PROTO_DEFS["fixed_stream"],
     )
     patch_bleak_client(MockLithionicsBleakClient)
 
     bms = BMS(generate_ble_device(name="Li3-022724009"))
-    result: BMSSample = await bms.async_update()
+    result: BMSSample = await bms.update()
 
     assert result.get("packs") == [
         {
             "cell_count": 4,
-            "temperature": [TS(25.4), TS(27.1)],
+            "temperatures": [TS(25.4), TS(27.1)],
             "delta_cell_voltage": 0.08,
             "cell_voltages": [3.29, 3.31, 3.37, 3.25],
             "voltage": 13.22,
         },
         {
             "cell_count": 4,
-            "temperature": [TS(30.0), TS(31.0)],
+            "temperatures": [TS(30.0), TS(31.0)],
             "delta_cell_voltage": 0.08,
         }
         | (
@@ -191,19 +187,19 @@ async def test_module_info_sorted(
     await bms.disconnect()
 
 
-@pytest.mark.parametrize("module_id", [b"ZZ", b"256"], ids=["non_numeric", "too_large"])
-async def test_invalid_module_id_ignored(
+@pytest.mark.parametrize("pack_id", [b"ZZ", b"256"], ids=["non_numeric", "too_large"])
+async def test_invalid_pack_id_ignored(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
     caplog: pytest.LogCaptureFixture,
-    module_id: bytes,
+    pack_id: bytes,
 ) -> None:
-    """Test that a module line with an invalid module ID is discarded."""
+    """Test that a pack line with an invalid pack ID is discarded."""
     monkeypatch.setattr(
         MockLithionicsBleakClient,
         "_RESP",
         b"#,1,"
-        + module_id
+        + pack_id
         + b",0000,0000,4,30.0,31.0,329,337,333,0005,0102,330,331,332,333\r\n"
         + _PROTO_DEFS["fixed_stream"],
     )
@@ -211,17 +207,17 @@ async def test_invalid_module_id_ignored(
 
     bms = BMS(generate_ble_device(name="Li3-022724009"))
 
-    assert await bms.async_update() == _RESULT_DEFS["fixed_stream"]
-    assert "invalid module ID" in caplog.text
+    assert await bms.update() == _RESULT_DEFS["fixed_stream"]
+    assert "invalid pack ID" in caplog.text
 
     await bms.disconnect()
 
 
-async def test_malformed_module_not_persistent(
+async def test_malformed_pack_not_persistent(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
 ) -> None:
-    """Test that a malformed module line is ignored and does not persist."""
+    """Test that a malformed pack line is ignored and does not persist."""
     monkeypatch.setattr(
         MockLithionicsBleakClient,
         "_RESP",
@@ -231,14 +227,14 @@ async def test_malformed_module_not_persistent(
     patch_bleak_client(MockLithionicsBleakClient)
 
     bms = BMS(generate_ble_device(name="Li3-022724009"))
-    assert await bms.async_update() == _RESULT_DEFS["fixed_stream"]
+    assert await bms.update() == _RESULT_DEFS["fixed_stream"]
 
     await bms.disconnect()
 
 
-@pytest.fixture(
-    name="invalid_stream",
-    params=[
+@pytest.mark.parametrize(
+    "invalid_stream",
+    [
         b"",
         b"\r\n",
         b"ERROR\r\n",
@@ -257,12 +253,6 @@ async def test_malformed_module_not_persistent(
         "unknown_line",
     ],
 )
-def fixture_invalid_stream(request: pytest.FixtureRequest) -> bytes:
-    """Return invalid stream data payload."""
-    assert isinstance(request.param, bytes)
-    return request.param
-
-
 async def test_invalid_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
@@ -278,7 +268,7 @@ async def test_invalid_response(
 
     result: BMSSample = {}
     with pytest.raises(TimeoutError):
-        result = await bms.async_update()
+        result = await bms.update()
 
     assert not result
     await bms.disconnect()
@@ -290,9 +280,9 @@ async def test_invalid_frame_length(
     patch_bms_timeout,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Test handling of frames exceeding BLE_MAX_ATTR_SIZE in notification handler."""
+    """Test handling of frames exceeding _BLE_MAX_ATTR_SIZE in notification handler."""
     patch_bms_timeout("lithionics_bms")
-    monkeypatch.setattr(MockLithionicsBleakClient, "_RESP", b"A" * (BMS.BLE_MAX_ATTR_SIZE + 1))
+    monkeypatch.setattr(MockLithionicsBleakClient, "_RESP", b"A" * (BMS._BLE_MAX_ATTR_SIZE + 1))
     patch_bleak_client(MockLithionicsBleakClient)
 
     bms = BMS(generate_ble_device())
@@ -300,7 +290,7 @@ async def test_invalid_frame_length(
     result: BMSSample = {}
 
     with pytest.raises(TimeoutError):
-        result = await bms.async_update()
+        result = await bms.update()
 
     assert not result
     assert len(bms._frame) == 0
@@ -312,7 +302,7 @@ async def test_invalid_frame_length(
 def test_uuid_tx_not_implemented() -> None:
     """Test that TX UUID is intentionally not implemented for stream-only protocol."""
     with pytest.raises(NotImplementedError):
-        BMS.uuid_tx()
+        BMS._uuid_tx()
 
 
 @pytest.mark.parametrize("first_field", [b"1x", b"1" * 400], ids=["non_numeric", "too_long"])
@@ -332,7 +322,7 @@ async def test_non_numeric_field_raises_value_error(
     bms = BMS(generate_ble_device(name="Lithionics"))
 
     with pytest.raises(ValueError, match="BMS data incomplete"):
-        await bms.async_update()
+        await bms.update()
 
     await bms.disconnect()
 
@@ -359,11 +349,11 @@ async def test_status_field_variants(
 
     bms = BMS(generate_ble_device(name="Lithionics"))
     if expected:
-        result: BMSSample = await bms.async_update()
+        result: BMSSample = await bms.update()
     else:
         patch_bms_timeout("lithionics_bms")
         with pytest.raises(TimeoutError):
-            await bms.async_update()
+            await bms.update()
         await bms.disconnect()
         return
 
@@ -386,9 +376,52 @@ async def test_fixed_length_status_code_masked(
     patch_bleak_client(MockLithionicsBleakClient)
 
     bms = BMS(generate_ble_device(name="Li3-022724009"))
-    result: BMSSample = await bms.async_update()
+    result: BMSSample = await bms.update()
 
-    assert result.get("problem_code") == 0x000020  # over-current
+    assert result.get("problem_code") == 0x000020  # overcurrent
     assert result.get("problem") is True
 
     await bms.disconnect()
+
+
+async def test_status_code_hex_letters(
+    monkeypatch: pytest.MonkeyPatch,
+    patch_bleak_client,
+) -> None:
+    """Test that a status code containing hex letters is decoded and masked."""
+    monkeypatch.setattr(
+        MockLithionicsBleakClient,
+        "_RESP",
+        _PROTO_DEFS["stream"].replace(b",000000\r\n", b",ABCDEF\r\n"),
+    )
+    patch_bleak_client(MockLithionicsBleakClient)
+
+    bms = BMS(generate_ble_device(name="Lithionics"))
+    result: BMSSample = await bms.update()
+
+    assert result.get("problem_code") == 0x28CCED
+    assert result.get("problem") is True
+
+    await bms.disconnect()
+
+
+def test_decode_data_skips_missing_message() -> None:
+    """Test that data points of a message which was not received are skipped."""
+    prim: bytes = b"1399,350,350,350,349,55,48,-3,99,000000"
+
+    assert BMS._decode_data(BMS._FIELDS, {BMS._Msg.prim: prim}) == {
+        "voltage": 13.99,
+        "current": -3.0,
+        "battery_level": 99,
+    }
+
+
+def test_decode_pack_skips_missing_fields() -> None:
+    """Test that data points beyond the end of a pack line are skipped."""
+    assert BMS._decode_pack(BMS._PFIELDS, b"#,1,1") == {}
+
+
+def test_decode_temp_too_long() -> None:
+    """Test that an overlong temperature field is rejected."""
+    with pytest.raises(BMSDataError):
+        BMS._decode_temp(b"x," + b"1" * 40, start=1)

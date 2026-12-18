@@ -4,32 +4,32 @@ Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
 
-from typing import Final
+from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.backends.device import BLEDevice
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSConfig, BMSDp, BMSInfo, BMSSample, MatcherPattern
-from aiobmsble.basebms import BaseBMS, crc_modbus
+from aiobmsble import BMSInfo, BMSSample
+from aiobmsble.basebms import BaseBMS
+from aiobmsble.exceptions import BMSTimeoutError
+from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, crc_modbus
 
 
 class BMS(BaseBMS):
     """LiPower BMS implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "Ective", "model": "LiPower BMS"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Ective", "model": "LiPower BMS"}
     _DEV_IDS: Final[tuple[bytes, ...]] = (
         b"\x22",
         b"\x0b",
         b"\x08",
         b"\x38",
+        b"\xba",
     )  # alternative device IDs
     _MIN_LEN: Final[int] = 5  # minimal frame length, including SOF and checksum
-    _FIELDS: Final[tuple[BMSDp, ...]] = (
+    _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp("voltage", 15, 2, False, lambda x: x / 10),
-        BMSDp(
-            "current", 12, 3, False, lambda x: (x & 0xFFFF) * -(1 ** (x >> 16)) / 100
-        ),
+        BMSDp("current", 12, 3, False, lambda x: (x & 0xFFFF) * (-1 if x >> 16 else 1) / 100),
         BMSDp("battery_level", 5, 2, False),
         BMSDp(
             "runtime",
@@ -42,40 +42,38 @@ class BMS(BaseBMS):
         # BMSDp("power", 17, 2, False),  # disabled, due to precision
     )
 
-    def __init__(
-        self,
-        ble_device: BLEDevice,
-        config: BMSConfig | None = None,
-        logger_name: str = "",
-    ) -> None:
+    @override
+    def _init_state(self) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config, logger_name)
         self._heads: tuple[bytes, ...] = BMS._DEV_IDS
         self._msg: bytes = b""
 
     @staticmethod
-    def matcher_dict_list() -> list[MatcherPattern]:
-        """Provide BluetoothMatcher definition."""
-        return [{"service_uuid": normalize_uuid_str("af30"), "connectable": True}]
+    @override
+    def _device_matchers() -> tuple[MatcherPattern, ...]:
+        """Return the Bluetooth advertisement patterns used to identify the BMS."""
+        return ({"service_uuid": normalize_uuid_str("af30"), "connectable": True},)
 
     @staticmethod
-    def uuid_services() -> tuple[str, ...]:
-        """Return list of 128-bit UUIDs of services required by BMS."""
+    @override
+    def _uuid_services() -> tuple[str, ...]:
+        """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("ffe0"),)
 
     @staticmethod
-    def uuid_rx() -> str:
-        """Return 16-bit UUID of characteristic that provides notification/read property."""
+    @override
+    def _uuid_rx() -> str:
+        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "ffe1"
 
     @staticmethod
-    def uuid_tx() -> str:
-        """Return 16-bit UUID of characteristic that provides write property."""
+    @override
+    def _uuid_tx() -> str:
+        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "ffe1"
 
-    def _notification_handler(
-        self, _sender: BleakGATTCharacteristic, data: bytearray
-    ) -> None:
+    @override
+    def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
         self._log.debug("RX BLE data: %s", data)
 
@@ -99,7 +97,8 @@ class BMS(BaseBMS):
         self._msg = bytes(data)
         self._msg_event.set()
 
-    async def _async_update(self) -> BMSSample:
+    @override
+    async def _update(self) -> BMSSample:
         """Update battery status information."""
         for head in self._heads:
             try:
@@ -113,6 +112,6 @@ class BMS(BaseBMS):
             except TimeoutError:
                 ...  # try next frame head
         else:
-            raise TimeoutError
+            raise BMSTimeoutError
 
         return BMS._decode_data(BMS._FIELDS, self._msg)

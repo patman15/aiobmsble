@@ -6,24 +6,25 @@ License: Apache-2.0, http://www.apache.org/licenses/
 
 from functools import lru_cache
 from string import hexdigits
-from typing import Final
+from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.backends.device import BLEDevice
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSConfig, BMSDp, BMSInfo, BMSSample, MatcherPattern
-from aiobmsble.basebms import BaseBMS, b2str
+from aiobmsble import BMSInfo, BMSSample, PrbType as PT
+from aiobmsble.basebms import BaseBMS
+from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, b2str
 
 
 class BMS(BaseBMS):
     """Wattstunde Nova Core BMS implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "Wattstunde", "model": "Nova Core"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Wattstunde", "model": "Nova Core"}
     _HEAD: Final[bytes] = b"\x3a"  # beginning of frame
     _TAIL: Final[bytes] = b"\x7e"  # end of frame
     _MIN_LEN: Final[int] = 236  # minimum Caratec frame length
-    _FIELDS: Final[tuple[BMSDp, ...]] = (
+    _PRB_MASK: Final[int] = 0x0FFC
+    _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp(
             "current",
             10,
@@ -37,55 +38,62 @@ class BMS(BaseBMS):
         BMSDp("design_capacity", 26, 4, False, lambda x: x // 1000),
         BMSDp("cycle_charge", 30, 4, False, lambda x: x / 1000),
         BMSDp("heater", 64, 4, False, bool),
-        BMSDp("problem_code", 0, 2, False, lambda x: x & 0x0FFC),
+        BMSDp("problem_code", 0, 2, False, lambda x: x & BMS._PRB_MASK),
+    )
+    _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = (
+        BMSPrbDef(1 << 2, PT.PACK_OV),
+        BMSPrbDef(1 << 3, PT.PACK_UV),
+        BMSPrbDef(1 << 4, PT.CHARGE_OC),
+        BMSPrbDef(1 << 5, PT.SHORT_CIRCUIT),
+        BMSPrbDef(1 << 6, PT.DISCHARGE_OC, text="Discharge overcurrent 1"),
+        BMSPrbDef(1 << 7, PT.DISCHARGE_OC, text="Discharge overcurrent 2"),
+        BMSPrbDef(1 << 8, PT.CHARGE_OT),
+        BMSPrbDef(1 << 9, PT.CHARGE_UT),
+        BMSPrbDef(1 << 10, PT.DISCHARGE_OT),
+        BMSPrbDef(1 << 11, PT.DISCHARGE_UT),
     )
 
-    def __init__(
-        self,
-        ble_device: BLEDevice,
-        config: BMSConfig | None = None,
-        logger_name: str = "",
-    ) -> None:
+    @override
+    def _init_state(self) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config, logger_name)
         self._msg: bytes = b""
 
     @staticmethod
-    def matcher_dict_list() -> list[MatcherPattern]:
-        """Provide BluetoothMatcher definition."""
-        return [
-            MatcherPattern(
-                oui=pattern, service_uuid=BMS.uuid_services()[0], connectable=True
-            )
+    @override
+    def _device_matchers() -> tuple[MatcherPattern, ...]:
+        """Return the Bluetooth advertisement patterns used to identify the BMS."""
+        return tuple(
+            MatcherPattern(oui=pattern, service_uuid=BMS._uuid_services()[0], connectable=True)
             for pattern in ("60:6E:41", "10:23:81")
-        ]
+        )
 
     @staticmethod
-    def uuid_services() -> tuple[str, ...]:
-        """Return list of 128-bit UUIDs of services required by BMS."""
+    @override
+    def _uuid_services() -> tuple[str, ...]:
+        """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("FFF0"),)
 
     @staticmethod
-    def uuid_rx() -> str:
-        """Return 16-bit UUID of characteristic that provides notification/read property."""
+    @override
+    def _uuid_rx() -> str:
+        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "FFF1"
 
     @staticmethod
-    def uuid_tx() -> str:
-        """Return 16-bit UUID of characteristic that provides write property."""
+    @override
+    def _uuid_tx() -> str:
+        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "FFF1"
 
+    @override
     async def _fetch_device_info(self) -> BMSInfo:
         """Fetch the device information via BLE."""
-        await self._await_msg(
-            self._cmd(b"\x30\x31\x35\x31\x35\x30\x30\x30\x30\x45\x46\x45")
-        )
+        await self._await_msg(self._cmd(b"\x30\x31\x35\x31\x35\x30\x30\x30\x30\x45\x46\x45"))
         self._msg_event.clear()
         return BMSInfo(serial_number=b2str(self._msg[91:107]))
 
-    def _notification_handler(
-        self, _sender: BleakGATTCharacteristic, data: bytearray
-    ) -> None:
+    @override
+    def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
 
         if data.startswith(BMS._HEAD):
@@ -93,14 +101,9 @@ class BMS(BaseBMS):
 
         self._frame.extend(data)
 
-        self._log.debug(
-            "RX BLE data (%s): %s", "start" if data == self._frame else "cnt.", data
-        )
+        self._log.debug("RX BLE data (%s): %s", "start" if data == self._frame else "cnt.", data)
 
-        if (
-            not self._frame.startswith(BMS._HEAD)
-            or len(self._frame) > BMS.BLE_MAX_ATTR_SIZE
-        ):
+        if not self._frame.startswith(BMS._HEAD) or len(self._frame) > BMS._BLE_MAX_ATTR_SIZE:
             self._log.debug("invalid frame")
             self._frame.clear()
             return
@@ -146,17 +149,16 @@ class BMS(BaseBMS):
         """Assemble a Wattstunde Nova BMS command frame."""
         return BMS._HEAD + cmd + BMS._TAIL
 
-    async def _async_update(self) -> BMSSample:
+    @override
+    async def _update(self) -> BMSSample:
         """Update battery status information."""
         if not self._msg_event.is_set():
             self._log.debug("requesting BMS data")
-            await self._await_msg(
-                self._cmd(b"\x30\x31\x35\x31\x35\x30\x30\x30\x30\x45\x46\x45")
-            )
+            await self._await_msg(self._cmd(b"\x30\x31\x35\x31\x35\x30\x30\x30\x30\x45\x46\x45"))
 
         result: BMSSample = BMS._decode_data(BMS._FIELDS, self._msg, start=44)
-        result["cell_voltages"] = BMS._cell_voltages(self._msg, cells=16, start=12)
-        result["temperature"] = BMS._temperature(
+        result["cell_voltages"] = BMS._decode_cells(self._msg, cells=16, start=12)
+        result["temperatures"] = BMS._decode_temp(
             self._msg, values=4, start=48, size=1, signed=False, offset=40
         )
         self._msg_event.clear()

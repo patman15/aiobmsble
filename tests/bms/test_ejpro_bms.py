@@ -17,19 +17,21 @@ _RESULT_DEFS: Final[BMSSample] = {
     "current": -3.34,
     "battery_level": 60,
     "battery_charging": False,
-    "chrg_mosfet": True,
-    "cycle_capacity": 777.915,
+    "charge_mosfet": True,
+    "cycle_energy": 777.915,
     "cycle_charge": 59.0,
     "cycles": 63,
     "cell_count": 4,
     "cell_voltages": [3.296, 3.297, 3.295, 3.297],
     "delta_cell_voltage": 0.002,
-    "dischrg_mosfet": True,
+    "discharge_mosfet": True,
     "power": -44.038,
-    "temperature": [TS(6.0)],
+    "temperatures": [TS(6.0)],
     "problem": False,
     "problem_code": 0,
-    "balancer": 0,
+    "problems": [],
+    "balancing_cells": 0,
+    "balancer": False,
     "heater": False,
     "runtime": 63592,
 }
@@ -46,22 +48,22 @@ class MockEJProBleakClient(MockAGBleakClient):
 
     def _response(
         self, char_specifier: BleakGATTCharacteristic | int | str | UUID, data: Buffer
-    ) -> bytearray:
+    ) -> bytes:
         return super()._response("00008001-0000-1000-8000-57616c6b697a", data)
 
 
 def test_gatt_uuids() -> None:
     """Test the custom GATT UUIDs."""
-    assert BMS.uuid_services() == ("00008000-0000-1000-8000-57616c6b697a",)
-    assert BMS.uuid_rx() == "00008002-0000-1000-8000-57616c6b697a"
-    assert BMS.uuid_tx() == "00008001-0000-1000-8000-57616c6b697a"
+    assert BMS._uuid_services() == ("00008000-0000-1000-8000-57616c6b697a",)
+    assert BMS._uuid_rx() == "00008002-0000-1000-8000-57616c6b697a"
+    assert BMS._uuid_tx() == "00008001-0000-1000-8000-57616c6b697a"
 
 
 async def test_update(patch_bleak_client) -> None:
     """Test EJ PRO data updates over its custom GATT characteristics."""
     patch_bleak_client(MockEJProBleakClient)
-    bms = BMS(generate_ble_device(), BMSConfig())
+    bms = BMS(generate_ble_device(), config=BMSConfig())
 
-    assert await bms.async_update() == _RESULT_DEFS
+    assert await bms.update() == _RESULT_DEFS
 
     await bms.disconnect()

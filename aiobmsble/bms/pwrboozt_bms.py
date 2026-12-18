@@ -5,13 +5,13 @@ License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 from string import hexdigits
-from typing import Final
+from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSDp, BMSInfo, BMSSample, MatcherPattern
-from aiobmsble.basebms import crc_sum
+from aiobmsble import BMSInfo, BMSSample, PrbType as PT
+from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, crc_sum
 
 from .ej_bms import BMS as EJBMS
 
@@ -19,8 +19,8 @@ from .ej_bms import BMS as EJBMS
 class BMS(EJBMS):
     """PowerBoozt battery implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "Powerboozt", "model": "battery"}
-    _FIELDS: tuple[BMSDp, ...] = (
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Powerboozt", "model": "battery"}
+    _FIELDS: tuple[BMSDp[BMSValue], ...] = (
         BMSDp("battery_charging", 45, 1, False, lambda x: bool(x & 0x1)),
         BMSDp("battery_level", 69, 1, False),
         BMSDp("current", 54, 4, True, lambda x: (x & 0x7FFFFFFF) * (-1 if (x >> 31) else 1) / 1000),
@@ -30,35 +30,52 @@ class BMS(EJBMS):
         BMSDp("problem_code", 44, 2, False, lambda x: x & BMS._PRB_MASK),
         BMSDp("heater", 104, 4, False, bool),
     )
+    _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = (
+        BMSPrbDef(1 << 4, PT.CHARGE_OC),
+        BMSPrbDef(1 << 5, PT.SHORT_CIRCUIT),
+        BMSPrbDef(1 << 6, PT.DISCHARGE_OC),
+        BMSPrbDef(1 << 7, PT.DISCHARGE_OC),
+        BMSPrbDef(1 << 2, PT.CELL_OV),
+        BMSPrbDef(1 << 8, PT.CHARGE_OT),
+        BMSPrbDef(1 << 9, PT.CHARGE_UT),
+        BMSPrbDef(1 << 3, PT.CELL_UV),
+        BMSPrbDef(1 << 10, PT.DISCHARGE_OT),
+        BMSPrbDef(1 << 11, PT.DISCHARGE_UT),
+    )
 
     @staticmethod
-    def matcher_dict_list() -> list[MatcherPattern]:
-        """Provide BluetoothMatcher definition."""
-        return [
+    @override
+    def _device_matchers() -> tuple[MatcherPattern, ...]:
+        """Return the Bluetooth advertisement patterns used to identify the BMS."""
+        return (
             {
                 "local_name": "BT-Battery*",
                 "manufacturer_id": 32516,
-                "service_uuid": BMS.uuid_services()[0],
+                "service_uuid": BMS._uuid_services()[0],
                 "connectable": True,
             },
-        ]
+        )
 
     @staticmethod
-    def uuid_services() -> tuple[str, ...]:
-        """Return list of 128-bit UUIDs of services required by BMS."""
+    @override
+    def _uuid_services() -> tuple[str, ...]:
+        """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("fff0"),)
 
     @staticmethod
-    def uuid_rx() -> str:
-        """Return 128-bit UUID of characteristic that provides notification/read property."""
+    @override
+    def _uuid_rx() -> str:
+        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "fff1"
 
     @staticmethod
-    def uuid_tx() -> str:
-        """Return 128-bit UUID of characteristic that provides write property."""
+    @override
+    def _uuid_tx() -> str:
+        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "fff2"
 
-    def _notification_handler(self, _sender: BleakGATTCharacteristic, data: bytearray) -> None:
+    @override
+    def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
 
         if data.startswith(BMS._BT_MODULE_MSG):
@@ -115,17 +132,18 @@ class BMS(EJBMS):
         self._msg = msg
         self._msg_event.set()
 
-    async def _async_update(self) -> BMSSample:
+    @override
+    async def _update(self) -> BMSSample:
         """Update battery status information."""
 
         # query real-time information and capacity
         await self._await_msg(b":015150000EFE~")
 
         return self._decode_data(BMS._FIELDS, self._msg) | {
-            "cell_voltages": BMS._cell_voltages(
+            "cell_voltages": BMS._decode_cells(
                 self._msg, cells=BMS._MAX_CELLS, start=BMS._CELL_POS
             ),
-            "temperature": BMS._temperature(
+            "temperatures": BMS._decode_temp(
                 self._msg, start=48, values=4, size=1, signed=False, offset=40
             ),
         }
