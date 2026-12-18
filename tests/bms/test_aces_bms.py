@@ -12,6 +12,6 @@ class TestBasicBMS(BMSBasicTests):
 
 def test_characteristic_uuids() -> None:
     """Test the ACES GATT service and characteristic UUIDs."""
-    assert BMS.uuid_services() == ("0000ffe0-0000-1000-8000-00805f9b34fb",)
-    assert BMS.uuid_rx() == "ffe1"
-    assert BMS.uuid_tx() == "ffe1"
+    assert BMS._uuid_services() == ("0000ffe0-0000-1000-8000-00805f9b34fb",)
+    assert BMS._uuid_rx() == "ffe1"
+    assert BMS._uuid_tx() == "ffe1"

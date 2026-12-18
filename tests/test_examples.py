@@ -40,7 +40,7 @@ class TestMinimal:
     @staticmethod
     async def test_main(
         patch_find_device_by_name: Callable[[], None],
-        patch_bleak_client: Callable,
+        patch_bleak_client: Callable[[], None],
         caplog: pytest.LogCaptureFixture,
     ) -> None:
         """Test that minimal example returns BMS data."""
@@ -56,7 +56,7 @@ class TestMinimal:
     @staticmethod
     async def test_main_no_dev(
         patch_find_device_by_name: Callable[[], None],
-        patch_bleak_client: Callable,
+        patch_bleak_client: Callable[[], None],
         caplog: pytest.LogCaptureFixture,
     ) -> None:
         """Test that minimal example handles if the device with given name is not found."""
@@ -78,7 +78,7 @@ class TestMinimal:
     async def test_main_bms_err(
         monkeypatch: pytest.MonkeyPatch,
         patch_find_device_by_name: Callable[[], None],
-        patch_bleak_client: Callable,
+        patch_bleak_client: Callable[[], None],
         caplog: pytest.LogCaptureFixture,
         exc: type[BMSError],
         msg: str,

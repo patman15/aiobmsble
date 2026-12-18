@@ -4,14 +4,12 @@ Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
 
-import logging
-from typing import Final
+from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.backends.device import BLEDevice
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSConfig, BMSInfo, BMSLimits, BMSSample, Limit
+from aiobmsble import BMSInfo, BMSLimits, BMSSample, Limit
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.plugin import BMSDp, BMSValue, LimitDp, MatcherPattern, b2str, crc_modbus
 
@@ -19,7 +17,7 @@ from aiobmsble.plugin import BMSDp, BMSValue, LimitDp, MatcherPattern, b2str, cr
 class BMS(BaseBMS):
     """Pylontech RT series BMS implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "Pylontech", "model": "RT series"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Pylontech", "model": "RT series"}
     _DEV_ID: Final[int] = 1
     _REG_SN: Final[tuple[int, int]] = (0x2000, 8)
     # Contiguous block 0x1016-0x1022 = 13 registers
@@ -41,43 +39,43 @@ class BMS(BaseBMS):
         LimitDp(Limit.PACK_UVP, "trip", 5, scale=0.01),  # discharge cutoff voltage
     )
 
-    def __init__(
-        self,
-        ble_device: BLEDevice,
-        config: BMSConfig | None = None,
-        logger: logging.Logger | None = None,
-    ) -> None:
+    @override
+    def _init_state(self) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config, logger)
         self._msg: bytes = b""
         self._exp_len: int = 0
 
     @staticmethod
-    def matcher_dict_list() -> list[MatcherPattern]:
+    @override
+    def _device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
-        return [
+        return (
             {
                 "local_name": "RT[1-4][2,4,6,8]*",
                 "service_uuid": normalize_uuid_str("180f"),
                 "connectable": True,
-            }
-        ]
+            },
+        )
 
     @staticmethod
-    def uuid_services() -> tuple[str, ...]:
+    @override
+    def _uuid_services() -> tuple[str, ...]:
         """Return the UUIDs of the services required by the BMS."""
         return ("00010203-0405-0607-0809-0a0b0c0d1910",)
 
     @staticmethod
-    def uuid_rx() -> str:
+    @override
+    def _uuid_rx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "00010203-0405-0607-0809-0a0b0c0d2b10"
 
     @staticmethod
-    def uuid_tx() -> str:
+    @override
+    def _uuid_tx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "00010203-0405-0607-0809-0a0b0c0d2b11"
 
+    @override
     async def _fetch_device_info(self) -> BMSInfo:
         """Read standard BT device info plus serial number from Modbus registers."""
         info: BMSInfo = await super()._fetch_device_info()
@@ -93,6 +91,7 @@ class BMS(BaseBMS):
 
         return info
 
+    @override
     async def _fetch_limits(self) -> BMSLimits:
         """Read charge voltage limit and discharge cutoff voltage registers."""
         await self._await_msg(
@@ -100,6 +99,7 @@ class BMS(BaseBMS):
         )
         return BMS._decode_limits(BMS._LIMIT_FIELDS, self._msg, byteorder="big")
 
+    @override
     def _notification_handler(
         self,
         sender: BleakGATTCharacteristic,
@@ -129,6 +129,7 @@ class BMS(BaseBMS):
         self._msg = frame
         self._msg_event.set()
 
+    @override
     async def _update(self) -> BMSSample:
         """Read current BMS state and return a BMSSample."""
         await self._await_msg(
@@ -138,6 +139,6 @@ class BMS(BaseBMS):
         result: BMSSample = BMS._decode_data(BMS._FIELDS, self._msg, start=3)
         # Modbus exposes only min/max cell aggregates (0x1018, 0x1019), not per-cell values.
         result["cell_voltages"] = BMS._decode_cells(self._msg, cells=2, start=7)
-        result["temperature"] = BMS._decode_temp(self._msg, values=2, start=11, divider=10)
+        result["temperatures"] = BMS._decode_temp(self._msg, values=2, start=11, divider=10)
 
         return result

@@ -28,7 +28,7 @@ _RESULT_DEFS: Final[BMSSample] = {
     "problems": [],
     "heater": False,
     "cell_voltages": [3.406, 3.404, 3.409, 3.399],
-    "temperature": [TS(14.0)] * 4,
+    "temperatures": [TS(14.0)] * 4,
     "cell_count": 4,
     "delta_cell_voltage": 0.01,
     "cycle_charge": 103.95,
@@ -117,7 +117,7 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
     patch_bleak_client(MockPwrBBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS
 
