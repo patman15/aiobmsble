@@ -6,14 +6,12 @@ License: Apache-2.0, http://www.apache.org/licenses/
 
 from collections.abc import Callable
 from json import JSONDecodeError, loads
-import logging
-from typing import Any, Final, Literal
+from typing import Any, ClassVar, Final, Literal, cast, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.backends.device import BLEDevice
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSConfig, BMSInfo, BMSSample, TempSensor
+from aiobmsble import BMSInfo, BMSSample, TempSensor
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
 from aiobmsble.plugin import MatcherPattern
@@ -22,7 +20,7 @@ from aiobmsble.plugin import MatcherPattern
 class BMS(BaseBMS):
     """Felicity BMS implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "Felicity Solar", "model": "LiFePo4 battery"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Felicity Solar", "model": "LiFePo4 battery"}
     _HEAD: Final[bytes] = b"{"
     _TAIL: Final[bytes] = b"}"
     _CMD_PRE: Final[bytes] = b"wifilocalMonitor:"  # CMD prefix
@@ -45,36 +43,36 @@ class BMS(BaseBMS):
         ("battery_level", "BatsocList", lambda x: x[0][0] / 100),
     ]
 
-    def __init__(
-        self,
-        ble_device: BLEDevice,
-        config: BMSConfig | None = None,
-        logger: logging.Logger | None = None,
-    ) -> None:
+    @override
+    def _init_state(self) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config, logger)
         self._msg: dict[str, Any] = {}
 
     @staticmethod
-    def matcher_dict_list() -> list[MatcherPattern]:
+    @override
+    def _device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
-        return [{"local_name": pattern, "connectable": True} for pattern in ("F07*", "F10*")]
+        return tuple({"local_name": pattern, "connectable": True} for pattern in ("F07*", "F10*"))
 
     @staticmethod
-    def uuid_services() -> tuple[str, ...]:
+    @override
+    def _uuid_services() -> tuple[str, ...]:
         """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("6e6f736a-4643-4d44-8fa9-0fafd005e455"),)
 
     @staticmethod
-    def uuid_rx() -> str:
+    @override
+    def _uuid_rx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "49535458-8341-43f4-a9d4-ec0e34729bb3"
 
     @staticmethod
-    def uuid_tx() -> str:
+    @override
+    def _uuid_tx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "49535258-184d-4bd9-bc61-20c647249616"
 
+    @override
     async def _fetch_device_info(self) -> BMSInfo:
         """Fetch the device information via BLE."""
         await self._await_msg(BMS._CMD_PRE + BMS._CMD_BI)
@@ -85,6 +83,7 @@ class BMS(BaseBMS):
             "serial_number": str(self._msg.get("DevSN", "")),
         }
 
+    @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
 
@@ -92,7 +91,7 @@ class BMS(BaseBMS):
             self._frame.clear()
 
         try:
-            if not self._frame or self._frame[:1] == BMS._HEAD:
+            if not self._frame or self._frame[0] == BMS._HEAD[0]:
                 self._frame.extend(data)
         except BufferError:
             self._log.debug("frame buffer overflow")
@@ -109,10 +108,12 @@ class BMS(BaseBMS):
             self._msg = loads(bytes(self._frame))
         except (JSONDecodeError, UnicodeDecodeError):
             self._log.debug("JSON decode error: %s", self._frame)
+            self._frame.clear()
             return
 
         if (ver := self._msg.get("CommVer", 0)) != 1:
             self._log.debug("unknown protocol version (%s)", ver)
+            self._frame.clear()
             return
 
         self._msg_event.set()
@@ -140,13 +141,19 @@ class BMS(BaseBMS):
 
     @staticmethod
     def _conv_temp(data: dict[str, object]) -> list[TempSensor]:
-        temp_list = data.get("BtemList")
-        if not isinstance(temp_list, list) or not temp_list:
+        temp_list: object | None = data.get("BtemList")
+        if not temp_list or not isinstance(temp_list, list) or not isinstance(temp_list[0], list):
             raise BMSDataError("invalid temperature data")
+        raw_temps: list[object] = cast(list[object], temp_list[0])
+        if any(isinstance(value, bool) or not isinstance(value, (int, str)) for value in raw_temps):
+            raise BMSDataError("invalid temperature value")
         return [
-            TempSensor(temp / 10) for value in temp_list[0] if (temp := BMS._int(value)) != 0x7FFF
+            TempSensor(temperature / 10)
+            for value in raw_temps
+            if (temperature := BMS._int(str(value))) != 0x7FFF
         ]
 
+    @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
 
@@ -155,7 +162,7 @@ class BMS(BaseBMS):
         try:
             return (
                 BMS._conv_data(self._msg)
-                | {"temperature": BMS._conv_temp(self._msg)}
+                | {"temperatures": BMS._conv_temp(self._msg)}
                 | {"cell_voltages": BMS._conv_cells(self._msg)}
                 | {
                     "problem_code": BMS._int(self._msg.get("Bwarn", 0))

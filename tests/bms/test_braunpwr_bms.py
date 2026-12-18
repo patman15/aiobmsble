@@ -45,14 +45,15 @@ _RESULT_DEFS: Final[BMSSample] = {
     "design_capacity": 300,
     "power": -610.399,
     "temp_count": 4,
-    "temperature": [TS(23.0, TSKind.CELL)] * 4,
+    "temperatures": [TS(23.0, TSKind.CELL)] * 4,
     "delta_cell_voltage": 0.011,
     "cycle_energy": 13341.361,
     "battery_charging": False,
     "runtime": 78684,
     "problem_code": 0,
     "problem": False,
-    "balancer": 32385,
+    "balancing_cells": 0x7E81,
+    "balancer": True,
 }
 
 _LIMIT_DEFS: Final[dict[Limit, Threshold]] = {
@@ -147,7 +148,7 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
     patch_bleak_client(MockBraunPWRBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS
 

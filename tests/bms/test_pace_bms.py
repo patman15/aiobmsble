@@ -24,8 +24,9 @@ _RESULT_DEFS: BMSSample = {
     "battery_health": 100,
     "pack_count": 1,
     "cycles": 239,
-    "balancer": 0x1FB7,
-    "temperature": [TS(22.7, TSKind.CELL_MAX), TS(22.2, TSKind.CELL_MIN)],
+    "balancing_cells": 0x1FB7,
+    "balancer": True,
+    "temperatures": [TS(22.7, TSKind.CELL_MAX), TS(22.2, TSKind.CELL_MIN)],
     "packs": [
         {
             "current": -3.84,
@@ -54,7 +55,7 @@ _RESULT_DEFS: BMSSample = {
                 3.31,
                 3.308,
             ],
-            "temperature": [TS(t, TSKind.CELL) for t in (22.2, 22.4, 22.7, 22.4)],
+            "temperatures": [TS(t, TSKind.CELL) for t in (22.2, 22.4, 22.7, 22.4)],
             "delta_cell_voltage": 0.004,
             "cycle_energy": 3935.675,
             "power": -203.597,
@@ -196,7 +197,7 @@ async def test_update(patch_bleak_client, keep_alive_fixture) -> None:
 
     patch_bleak_client(MockPaceBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS | {"pack_count": 1}
 
@@ -320,12 +321,13 @@ async def test_pack_update(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) 
     )
     patch_bleak_client(MockPaceBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig())
+    bms = BMS(generate_ble_device(), config=BMSConfig())
 
     result: BMSSample = await bms.update()
     assert result == _RESULT_DEFS.get("packs", [])[0] | {
         "pack_count": 0,
-        "balancer": 0x1FB7,
+        "balancing_cells": 0x1FB7,
+        "balancer": True,
         "battery_charging": False,
         "cycle_energy": 3935.675,
         "power": -203.597,

@@ -6,14 +6,12 @@ License: Apache-2.0, http://www.apache.org/licenses/
 
 import asyncio
 from enum import IntEnum
-import logging
-from typing import Final
+from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.backends.device import BLEDevice
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSConfig, BMSInfo, BMSSample
+from aiobmsble import BMSInfo, BMSSample
 from aiobmsble._streamparser import StreamParser
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern
@@ -42,7 +40,7 @@ class _MsgT(IntEnum):
 class BMS(BaseBMS):
     """MyVolta BMS implementation."""
 
-    INFO: BMSInfo = {
+    INFO: ClassVar[BMSInfo] = {
         "manufacturer": "Voltagen Power Solutions",
         "model": "MyVolta BLE HW",
     }
@@ -64,40 +62,39 @@ class BMS(BaseBMS):
         | set(range(_MsgT.TEMPS3, _MsgT.TEMPS5 + 1))
     )  # set of message types that must be received for a complete update
 
-    def __init__(
-        self,
-        ble_device: BLEDevice,
-        config: BMSConfig | None = None,
-        logger: logging.Logger | None = None,
-    ) -> None:
+    @override
+    def _init_state(self) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config, logger)
         self._msg: dict[int, bytes] = {}
-        self._parser: Final[StreamParser] = StreamParser(DLE=0x05, STX=0x55, ETX=0x04)
+        self._parser: StreamParser = StreamParser(DLE=0x05, STX=0x55, ETX=0x04)
 
     @staticmethod
-    def matcher_dict_list() -> list[MatcherPattern]:
+    @override
+    def _device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
-        return [
+        return (
             {
                 "local_name": "VPS-*",
-                "service_uuid": BMS.uuid_services()[0],
+                "service_uuid": BMS._uuid_services()[0],
                 "connectable": True,
-            }
-        ]
+            },
+        )
 
     @staticmethod
-    def uuid_services() -> tuple[str, ...]:
+    @override
+    def _uuid_services() -> tuple[str, ...]:
         """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("00035b03-58e6-07dd-021a-08123a000300"),)
 
     @staticmethod
-    def uuid_rx() -> str:
+    @override
+    def _uuid_rx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "00035b03-58e6-07dd-021a-08123a000301"
 
     @staticmethod
-    def uuid_tx() -> str:
+    @override
+    def _uuid_tx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic used to send commands.
 
         Raises:
@@ -105,6 +102,7 @@ class BMS(BaseBMS):
         """
         raise NotImplementedError
 
+    @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
         self._log.debug("RX BLE data: %s", data)
@@ -133,6 +131,7 @@ class BMS(BaseBMS):
         """Calculate checksum as simple sum of all bytes modulo 256."""
         return 0xFF ^ (sum(data) % 256)
 
+    @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
         await asyncio.wait_for(self._wait_event(), timeout=BMS._TIMEOUT)
@@ -161,7 +160,7 @@ class BMS(BaseBMS):
             _MsgT.TEMPS5,
             # MsgT.TEMPS6, MsgT.TEMPS7, MsgT.TEMPS8,
         ):
-            result.setdefault("temperature", []).extend(
+            result.setdefault("temperatures", []).extend(
                 self._decode_temp(
                     self._msg[msg_type],
                     values=4,

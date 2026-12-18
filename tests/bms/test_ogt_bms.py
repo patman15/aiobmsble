@@ -20,7 +20,7 @@ _RESULT_DEFS: Final[BMSSample] = {
     "battery_level": 14,
     "cycles": 99,
     "cycle_charge": 8.0,
-    "temperature": [TS(21.75)],
+    "temperatures": [TS(21.75)],
     "cycle_energy": 365.448,
     "design_capacity": 30,
     "power": 56.188,
@@ -126,8 +126,7 @@ async def test_update(patch_bleak_client, ogt_bms_name: str, keep_alive_fixture:
     patch_bleak_client(MockOGTBleakClient)
 
     bms = BMS(
-        generate_ble_device("cc:cc:cc:cc:cc:cc", ogt_bms_name),
-        BMSConfig(keep_alive_fixture),
+        generate_ble_device("cc:cc:cc:cc:cc:cc", ogt_bms_name), config=BMSConfig(keep_alive=keep_alive_fixture)
     )
 
     result: BMSSample = await bms.update()
@@ -171,7 +170,7 @@ async def test_update_16s(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) -
     )
     patch_bleak_client(MockOGTBleakClient)
 
-    bms = BMS(generate_ble_device("cc:cc:cc:cc:cc:cc", "SmartBat-B12294"), BMSConfig(False))
+    bms = BMS(generate_ble_device("cc:cc:cc:cc:cc:cc", "SmartBat-B12294"), config=BMSConfig(keep_alive=False))
 
     # verify all sensors are reported
     assert await bms.update() == _RESULT_DEFS | {
@@ -275,7 +274,7 @@ async def test_invalid_bms_type(patch_bleak_client, local_name: str) -> None:
 
     patch_bleak_client(MockOGTBleakClient)
 
-    bms = BMS(generate_ble_device("cc:cc:cc:cc:cc:cc", local_name), BMSConfig(True))
+    bms = BMS(generate_ble_device("cc:cc:cc:cc:cc:cc", local_name), config=BMSConfig(keep_alive=True))
 
     result: BMSSample = await bms.update()
     assert not result

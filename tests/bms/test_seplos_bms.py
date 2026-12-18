@@ -37,8 +37,8 @@ _RESULT_DEFS: BMSSample = {
     "battery_health": 99.9,
     "problem_code": 0,
     "problems": [],
-    "dischrg_mosfet": True,
-    "chrg_mosfet": True,
+    "discharge_mosfet": True,
+    "charge_mosfet": True,
     "heater": False,
     "balancer": False,
     "packs": [
@@ -68,7 +68,7 @@ _RESULT_DEFS: BMSSample = {
                 3.272,
                 3.272,
             ],
-            temperature=(
+            temperatures=(
                 [TS(v, TSKind.CELL) for v in (25.0, 23.8, 23.9, 24.9)]
                 + [TS(28.1, TSKind.AMBIENT), TS(26.6, TSKind.MOSFET)]
             ),
@@ -103,7 +103,7 @@ _RESULT_DEFS: BMSSample = {
                 3.528,
                 3.529,
             ],
-            temperature=(
+            temperatures=(
                 [TS(v, TSKind.CELL) for v in (25.0, 23.8, 23.9, 24.9)]
                 + [TS(28.1, TSKind.AMBIENT), TS(26.6, TSKind.MOSFET)]
             ),
@@ -349,7 +349,7 @@ class MockRedundantMessageBleakClient(MockSeplosBleakClient):
 async def test_limits(patch_bleak_client) -> None:
     """Test that the BMS returns the protection thresholds from the SPA blocks."""
     patch_bleak_client(MockSeplosBleakClient)
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive=False))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=False))
     assert await bms.limits() == {
         Limit.PACK_OVP: Threshold(trip=57.6, release=55.0),
         Limit.PACK_UVP: Threshold(trip=43.2, release=48.0),
@@ -387,7 +387,7 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
     patch_bleak_client(MockSeplosBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS
 
