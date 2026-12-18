@@ -35,7 +35,8 @@ Run `pre-commit install` after that to enable automatic checks on each commit.
    `Final` constants are annotated `ClassVar` (e.g. `INFO: ClassVar[BMSInfo]`).
  5. Make sure that the `BMSSample` returned by `_update()` contains at minimum the values required in [How to qualify as a BMS](#how-to-qualify-as-a-bms).
  6. Add recorded BLE advertisement from a real device to `aiobmsble/test_data/my_bms.json`.
- 7. Add a test file at `tests/bms/test_my_bms.py`. Subclass `BMSBasicTests` (from `tests/test_basebms.py`) and add BMS-specific tests. Use `tests/bms/test_dummy_bms.py` as a template.
+    - Anonymize any MAC addresses added to the repository by setting their last three bytes to `00` (for example, `AA:BB:CC:00:00:00`).
+ 7. Add a test file at `tests/bms/test_my_bms.py`. Subclass `BMSBasicTests` (from `tests/test_basebms.py`) and add BMS-specific tests. Use `tests/bms/test_dummy.py` as a template.
     -  Use recorded frames from a real device to mimic exact device behaviour, do **not** artificially generate device frames.
  8. Add a documentation file at `docs/my_bms.md` describing the device and the protocol, if detailed information is available.
  9. Run linting and tests locally and confirm 100% branch coverage:
