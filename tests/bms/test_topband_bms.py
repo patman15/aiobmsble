@@ -92,7 +92,7 @@ _RESULT_DEFS: Final[dict[int, BMSSample]] = {
         "battery_level": 99,
         "cycle_charge": 9.0,
         "cycles": 1,
-        "temperature": [TS(24.05, TSKind.GENERIC)],
+        "temperatures": [TS(24.05, TSKind.GENERIC)],
         "problem_code": 0,
         "cell_voltages": [3.323, 3.328, 3.33, 3.334],
         "battery_charging": False,
@@ -112,7 +112,7 @@ _RESULT_DEFS: Final[dict[int, BMSSample]] = {
         "cell_count": 4,
         "cell_voltages": [3.39, 3.36, 3.384, 3.377],
         "delta_cell_voltage": 0.03,
-        "temperature": [TS(12.95)],
+        "temperatures": [TS(12.95)],
         "cycle_energy": 2694.492,
         "power": 0.0,
         "battery_charging": False,
@@ -129,7 +129,7 @@ _RESULT_DEFS: Final[dict[int, BMSSample]] = {
         "cell_count": 4,
         "cell_voltages": [3.339, 3.34, 3.341, 3.335],
         "delta_cell_voltage": 0.006,
-        "temperature": [TS(21.85)],
+        "temperatures": [TS(21.85)],
         "cycle_energy": 2737.241,
         "power": 0.0,
         "battery_charging": False,
@@ -146,7 +146,7 @@ _RESULT_DEFS: Final[dict[int, BMSSample]] = {
         "cell_count": 4,
         "cell_voltages": [3.35, 3.351, 3.353, 3.356],
         "delta_cell_voltage": 0.006,
-        "temperature": [TS(16.75)],
+        "temperatures": [TS(16.75)],
         "cycle_energy": 1354.41,
         "power": -5.284,
         "runtime": 922842,
@@ -166,7 +166,7 @@ _RESULT_DEFS: Final[dict[int, BMSSample]] = {
         "problem": False,
         "cycles": 125,
         "battery_level": 94,
-        "temperature": [TS(22.95)],
+        "temperatures": [TS(22.95)],
         "problem_code": 0,
         "problems": [],
         "runtime": 1604000,
@@ -179,7 +179,7 @@ _RESULT_DEFS: Final[dict[int, BMSSample]] = {
         "battery_level": 100,
         "cycle_charge": 99.89,
         "cycles": 11,
-        "temperature": [TS(23.95)],
+        "temperatures": [TS(23.95)],
         "problem_code": 0,
         "cell_voltages": [
             3.614,
@@ -201,7 +201,7 @@ _RESULT_DEFS: Final[dict[int, BMSSample]] = {
         "battery_level": 99,
         "cycle_charge": 103.0,
         "cycles": 53,
-        "temperature": [
+        "temperatures": [
             TS(24.85),
         ],
         "problem_code": 0,
@@ -268,7 +268,7 @@ async def test_update(
     monkeypatch.setattr(MockTopbandBleakClient, "_RESP", _PROTO_DEFS[0xAF])
     patch_bleak_client(MockTopbandBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS[0xAF]
 
@@ -290,7 +290,7 @@ async def test_proto_variants(
     monkeypatch.setattr(MockTopbandBleakClient, "_RESP", _PROTO_DEFS[protocol_type])
     patch_bleak_client(MockTopbandBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive=False))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=False))
 
     assert await bms.update() == _RESULT_DEFS[protocol_type]
 
@@ -302,21 +302,21 @@ async def test_proto_variants(
 
 
 async def test_tx_notimplemented(patch_bleak_client) -> None:
-    """Test Topband BMS uuid_tx not implemented for coverage."""
+    """Test Topband BMS _uuid_tx not implemented for coverage."""
 
     patch_bleak_client(MockTopbandBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(False))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=False))
 
     with pytest.raises(NotImplementedError):
-        _ret = bms.uuid_tx()
+        _ret = bms._uuid_tx()
 
 
 def test_invalid_frame_coding(caplog: pytest.LogCaptureFixture) -> None:
     """Test malformed Topband frame fragments are rejected before decoding."""
 
     with caplog.at_level(logging.DEBUG, logger="aiobmsble.bms.topband_bms"):
-        bms = BMS(generate_ble_device(), BMSConfig(False))
+        bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=False))
         bad_chunks: tuple[bytes, bytes] = (
             b"~" + b"0" * (BMS._INFO_LEN - 11),  # frame: N-10 bytes
             b"0~" + b"0" * 11 + b"\r",  # 14 bytes, 2 non-hex
@@ -452,7 +452,7 @@ async def test_problem_response(
             3.422,
         ],
         "delta_cell_voltage": 0.019,
-        "temperature": [TS(30.95)],
+        "temperatures": [TS(30.95)],
         "cycle_energy": 2669.582,
         "power": -178.1,
         "runtime": 53961,
@@ -529,7 +529,7 @@ async def test_resync(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) -> No
     monkeypatch.setattr(MockTopbandBleakClient, "_send_info", _send_chunks)
     patch_bleak_client(MockTopbandBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive=False))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=False))
 
     assert await bms.update() == {
         "voltage": 13.356,
@@ -537,7 +537,7 @@ async def test_resync(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) -> No
         "battery_level": 95,
         "cycle_charge": 204.96,
         "cycles": 4,
-        "temperature": [TS(21.85)],
+        "temperatures": [TS(21.85)],
         "problem_code": 0,
         "cell_voltages": [3.339, 3.34, 3.341, 3.336],
         "battery_charging": False,

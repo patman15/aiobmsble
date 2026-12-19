@@ -13,7 +13,7 @@ from aiobmsble.plugin import MatcherPattern
 
 
 def advertisement_matches(
-    matcher: MatcherPattern, adv_data: AdvertisementData, mac_addr: str
+    matcher: MatcherPattern, adv_data: AdvertisementData, address: str
 ) -> bool:
     """Determine whether advertisement data matches a BMS discovery pattern."""
     service_uuid: str | None = matcher.get("service_uuid")
@@ -29,7 +29,7 @@ def advertisement_matches(
             if service_data_uuid
             else not adv_data.service_data
         )
-    matched = matched and (not oui or mac_addr.lower().startswith(oui.lower()[:8]))
+    matched = matched and (not oui or address.lower().startswith(oui.lower()[:8]))
     if manufacturer_id is not None:
         matched = matched and manufacturer_id in adv_data.manufacturer_data
         if manufacturer_data_start := matcher.get("manufacturer_data_start"):

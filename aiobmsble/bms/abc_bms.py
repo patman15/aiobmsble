@@ -6,14 +6,12 @@ License: Apache-2.0, http://www.apache.org/licenses/
 
 import contextlib
 from functools import lru_cache
-import logging
-from typing import Final
+from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.backends.device import BLEDevice
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSConfig, BMSInfo, BMSSample, PrbType as PT, Severity as SV
+from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as SV
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
 from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, b2str, crc8
@@ -22,7 +20,7 @@ from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, b2str, 
 class BMS(BaseBMS):
     """ABC BMS implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "Chunguang Song", "model": "ABC-BMS"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Chunguang Song", "model": "ABC-BMS"}
     _HEAD_CMD: Final[int] = 0xEE
     _HEAD_RESP: Final[bytes] = b"\xcc"
     _INFO_LEN: Final[int] = 0x14
@@ -50,13 +48,13 @@ class BMS(BaseBMS):
             lambda x: sum(((x >> (i * 8)) & 1) << i for i in range(16)),
             0xF9,
         ),
-        BMSDp("chrg_mosfet", 2, 1, False, bool, 0xF2),
-        BMSDp("dischrg_mosfet", 3, 1, False, bool, 0xF2),
+        BMSDp("charge_mosfet", 2, 1, False, bool, 0xF2),
+        BMSDp("discharge_mosfet", 3, 1, False, bool, 0xF2),
         BMSDp("heater", 8, 1, False, bool, 0xF3),
-        BMSDp("balancer", 10, 1, False, idx=0xF3),
+        BMSDp("balancing_cells", 10, 1, False, idx=0xF3),
     )
     _RESPS: Final[set[int]] = {field.idx for field in _FIELDS} | {0xF4}  # cell voltages
-    _PROBLEMS: tuple[BMSPrbDef, ...] = (  # problem_code bit i = status flag i (0xF9 byte 2 + i)
+    _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = (  # problem_code bit i = status flag i (0xF9 byte 2 + i)
         BMSPrbDef(1 << 0, PT.CELL_OV),  # COV
         BMSPrbDef(1 << 1, PT.OTHER, SV.INFO, text="Fully charged"),  # FC
         BMSPrbDef(1 << 2, PT.OTHER, text="SOC overcharge"),  # SOCC
@@ -75,44 +73,44 @@ class BMS(BaseBMS):
         BMSPrbDef(1 << 15, PT.PACK_OV),  # OVP
     )
 
-    def __init__(
-        self,
-        ble_device: BLEDevice,
-        config: BMSConfig | None = None,
-        logger: logging.Logger | None = None,
-    ) -> None:
+    @override
+    def _init_state(self) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config, logger)
         self._msg: dict[int, bytes] = {}
         self._exp_reply: set[int] = set()
 
     @staticmethod
-    def matcher_dict_list() -> list[MatcherPattern]:
+    @override
+    def _device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
-        return [
+        return tuple(
             MatcherPattern(
                 local_name=pattern,
                 service_uuid=normalize_uuid_str("fff0"),
                 connectable=True,
             )
             for pattern in ("ABC-*", "SOK-*", "NB-*", "Hoover")
-        ]
+        )
 
     @staticmethod
-    def uuid_services() -> tuple[str, ...]:
+    @override
+    def _uuid_services() -> tuple[str, ...]:
         """Return the UUIDs of the services required by the BMS."""
         return (normalize_uuid_str("ffe0"),)
 
     @staticmethod
-    def uuid_rx() -> str:
+    @override
+    def _uuid_rx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
         return "ffe1"
 
     @staticmethod
-    def uuid_tx() -> str:
+    @override
+    def _uuid_tx() -> str:
         """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
         return "ffe2"
 
+    @override
     async def _fetch_device_info(self) -> BMSInfo:
         """Fetch the device information via BLE."""
         info: BMSInfo = await super()._fetch_device_info()
@@ -121,6 +119,7 @@ class BMS(BaseBMS):
         info.update({"model": b2str(self._msg[0xF1][2:-1])})
         return info
 
+    @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
         self._log.debug("RX BLE data: %s", data)
@@ -158,6 +157,7 @@ class BMS(BaseBMS):
         frame = bytes([BMS._HEAD_CMD, cmd, 0x00, 0x00, 0x00])
         return frame + crc8(frame).to_bytes(1)
 
+    @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
         self._msg.clear()
@@ -181,7 +181,7 @@ class BMS(BaseBMS):
                 byteorder="little",
                 size=2,
             )[::2],
-            "temperature": BMS._decode_temp(
+            "temperatures": BMS._decode_temp(
                 self._msg[0xF2],
                 start=5,
                 values=result.get("temp_count", 0),

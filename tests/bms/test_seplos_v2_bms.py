@@ -10,6 +10,7 @@ import pytest
 
 from aiobmsble import (
     BMSConfig,
+    BMSInfo,
     BMSProblem,
     BMSSample,
     Limit,
@@ -58,13 +59,14 @@ _RESULT_DEFS: Final[BMSSample] = {
         3.4,
         3.399,
     ],
-    "temperature": [TS(v, TSKind.CELL) for v in (23.2, 23.1, 22.9, 23.4)]
+    "temperatures": [TS(v, TSKind.CELL) for v in (23.2, 23.1, 22.9, 23.4)]
     + [TS(29.3, TSKind.AMBIENT), TS(24.5, TSKind.MOSFET)],
     "delta_cell_voltage": 0.022,
     "pack_count": 1,
-    "balancer": 2,
-    "chrg_mosfet": True,
-    "dischrg_mosfet": True,
+    "balancing_cells": 2,
+    "balancer": True,
+    "charge_mosfet": True,
+    "discharge_mosfet": True,
     "heater": False,
     "problem": False,
     "problem_code": 0,
@@ -160,7 +162,7 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
     patch_bleak_client(MockSeplosv2BleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS
 
@@ -184,7 +186,7 @@ async def test_device_info(patch_bleak_client) -> None:
 async def test_limits(patch_bleak_client) -> None:
     """Test that the BMS returns the protection thresholds from the 0x47 frame."""
     patch_bleak_client(MockSeplosv2BleakClient)
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive=False))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=False))
     assert await bms.limits() == {
         Limit.CELL_OVP: Threshold(trip=3.65, release=3.4),
         Limit.CELL_UVP: Threshold(trip=2.7, release=3.1),
@@ -220,7 +222,7 @@ async def test_short_message(monkeypatch: pytest.MonkeyPatch, patch_bleak_client
 
     patch_bleak_client(MockSeplosv2BleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(False))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=False))
 
     result: BMSSample = {}
     with pytest.raises(ValueError, match="BMS data incomplete"):
@@ -252,7 +254,7 @@ async def test_short_frame(
     patch_bleak_client,
     cmd: bytes,
     length: int,
-    operation: Callable[[BMS], Awaitable],
+    operation: Callable[[BMS], Awaitable[BMSSample] | Awaitable[BMSInfo]],
 ) -> None:
     """Reject valid but too short Seplos V2 response frames."""
 

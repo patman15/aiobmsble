@@ -20,7 +20,7 @@ _RESULT_DEFS: Final[BMSSample] = {
     "battery_health": 100,
     "voltage": 53.21,
     "current": 0,
-    "temperature": [TS(27.0)],
+    "temperatures": [TS(27.0)],
     "pack_count": 2,
     "design_capacity": 60,
     "packs": [
@@ -49,7 +49,7 @@ _RESULT_DEFS: Final[BMSSample] = {
                 3.326,
             ],
             "cell_count": 16,
-            "temperature": [TS(27.0)] * 4,
+            "temperatures": [TS(27.0)] * 4,
             "delta_cell_voltage": 0.002,
             "power": 0.0,
         },
@@ -78,7 +78,7 @@ _RESULT_DEFS: Final[BMSSample] = {
                 3.327,
             ],
             "cell_count": 16,
-            "temperature": [TS(27.0)] * 4,
+            "temperatures": [TS(27.0)] * 4,
             "delta_cell_voltage": 0.003,
             "power": 0.0,
         },
@@ -168,7 +168,8 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
     patch_bleak_client(MockEpochProBleakClient)
 
     bms = BMS(
-        generate_ble_device("cc:cc:cc:cc:cc:cc", "MockBLEdevice"), BMSConfig(keep_alive_fixture)
+        generate_ble_device("cc:cc:cc:cc:cc:cc", "MockBLEdevice"),
+        config=BMSConfig(keep_alive=keep_alive_fixture),
     )
 
     assert await bms.update() == _RESULT_DEFS

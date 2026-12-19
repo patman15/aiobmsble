@@ -8,7 +8,6 @@ from uuid import UUID
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.service import BleakGATTService, BleakGATTServiceCollection
-from bleak.exc import BleakError
 from bleak.uuids import normalize_uuid_str
 import pytest
 
@@ -24,6 +23,7 @@ from aiobmsble import (
     TSKind,
 )
 from aiobmsble.bms.jikong_bms import BMS
+from aiobmsble.exceptions import BMSUnsupportedError
 from aiobmsble.plugin import crc_sum, lstr2int
 from tests.bluetooth import generate_ble_device
 from tests.conftest import DefGATTChar, MockBleakClient
@@ -232,11 +232,6 @@ _PROTO_DEFS: Final[dict[str, dict[str, bytes]]] = {
 }
 
 
-def _mutable_frames(frames: dict[str, bytes]) -> dict[str, bytearray]:
-    """Return a mutable copy of a set of protocol frames."""
-    return {key: bytearray(frame) for key, frame in frames.items()}
-
-
 _RESULT_DEFS: Final[dict[str, BMSSample]] = {
     "JK02_24S": {
         "cell_count": 16,
@@ -272,14 +267,14 @@ _RESULT_DEFS: Final[dict[str, BMSSample]] = {
         "heater_current": 0.0,
         "power": 123.369,
         "battery_charging": True,
-        "temperature": [TS(18.1), TS(18.6), TS(22.8, TSKind.MOSFET)],
+        "temperatures": [TS(18.1), TS(18.6), TS(22.8, TSKind.MOSFET)],
         "temp_count": 7,
         "problem": False,
         "problem_code": 0,
         "problems": [],
         "balancer": False,
-        "chrg_mosfet": True,
-        "dischrg_mosfet": True,
+        "charge_mosfet": True,
+        "discharge_mosfet": True,
     },
     "JK02_32S": {
         "cell_count": 8,
@@ -297,7 +292,7 @@ _RESULT_DEFS: Final[dict[str, BMSSample]] = {
         "temp_count": 255,
         "problem_code": 0,
         "problems": [],
-        "temperature": [
+        "temperatures": [
             TS(31.0, TSKind.MOSFET),
             TS(28.4),
             TS(29.2),
@@ -310,8 +305,8 @@ _RESULT_DEFS: Final[dict[str, BMSSample]] = {
         "runtime": 72613,
         "problem": False,
         "balancer": False,
-        "chrg_mosfet": True,
-        "dischrg_mosfet": True,
+        "charge_mosfet": True,
+        "discharge_mosfet": True,
     },
     "JK02_32S_v15": {
         "cell_count": 16,
@@ -329,7 +324,7 @@ _RESULT_DEFS: Final[dict[str, BMSSample]] = {
         "balance_current": 0.0,
         "temp_count": 255,
         "problem_code": 0,
-        "temperature": [
+        "temperatures": [
             TS(12.9, TSKind.MOSFET),
             TS(13.4),
             TS(12.8),
@@ -361,8 +356,8 @@ _RESULT_DEFS: Final[dict[str, BMSSample]] = {
         "problem": False,
         "problems": [],
         "balancer": False,
-        "chrg_mosfet": True,
-        "dischrg_mosfet": True,
+        "charge_mosfet": True,
+        "discharge_mosfet": True,
     },
     "JK02_32S_v19.05": {
         "cell_count": 16,
@@ -380,7 +375,7 @@ _RESULT_DEFS: Final[dict[str, BMSSample]] = {
         "balance_current": 0.0,
         "temp_count": 255,
         "problem_code": 0,
-        "temperature": [
+        "temperatures": [
             TS(12.9, TSKind.MOSFET),
             TS(13.4),
             TS(12.8),
@@ -412,8 +407,8 @@ _RESULT_DEFS: Final[dict[str, BMSSample]] = {
         "problem": False,
         "problems": [],
         "balancer": False,
-        "chrg_mosfet": True,
-        "dischrg_mosfet": True,
+        "charge_mosfet": True,
+        "discharge_mosfet": True,
     },
     "JK02_32S_v19.27": {
         "voltage": 26.481,
@@ -428,13 +423,13 @@ _RESULT_DEFS: Final[dict[str, BMSSample]] = {
         "heater_current": 0.0,
         "cycles": 15,
         "battery_health": 100,
-        "chrg_mosfet": True,
-        "dischrg_mosfet": True,
+        "charge_mosfet": True,
+        "discharge_mosfet": True,
         "temp_count": 255,
         "cell_count": 8,
         "delta_cell_voltage": 0.005,
         "battery_mode": BMSMode.BULK,
-        "temperature": [
+        "temperatures": [
             TS(26.2, TSKind.MOSFET),
             TS(23.3),
             TS(23.6),
@@ -512,30 +507,32 @@ class TestBasicBMS(BMSBasicTests):
 class MockJikongBleakClient(MockBleakClient):
     """Emulate a Jikong BMS BleakClient."""
 
-    HEAD_CMD: Final = b"\xaa\x55\x90\xeb"
-    CMD_INFO: Final = b"\x96"
-    DEV_INFO: Final = b"\x97"
+    HEAD_CMD: Final[bytes] = b"\xaa\x55\x90\xeb"
+    CMD_INFO: Final[bytes] = b"\x96"
+    DEV_INFO: Final[bytes] = b"\x97"
+    ACK_DELAY: Final[float | None] = None
     _FRAME: dict[str, bytes] = _PROTO_DEFS["JK02_32S"]
-
+    _ready: bool = False
     _task: asyncio.Task[None] | None = None
 
     def _response(
         self, char_specifier: BleakGATTCharacteristic | int | str | UUID, data: Buffer
-    ) -> bytearray:
-        frame: Final[bytearray] = bytearray(data)
+    ) -> bytes:
+        frame: Final[bytes] = bytes(data)
         if char_specifier != 3 or crc_sum(frame[:-1]) != frame[19]:
-            return bytearray()
+            return b""
 
         if frame.startswith(self.HEAD_CMD + self.CMD_INFO):
-            return bytearray(b"\x41\x54\x0d\x0a") + self._FRAME["cell"]  # added AT\r\n command
+            return b"\x41\x54\x0d\x0a" + self._FRAME["cell"]  # added AT\r\n command
         if frame.startswith(self.HEAD_CMD + self.DEV_INFO):
-            return bytearray(self._FRAME["dev"])
+            return self._FRAME["dev"]
 
-        return bytearray()
+        return b""
 
     async def _send_confirm(self) -> None:
         assert self._notify_callback, "send confirm called but notification not enabled"
-        await asyncio.sleep(0)
+        if self.ACK_DELAY is not None:
+            await asyncio.sleep(self.ACK_DELAY)
         self._notify_callback("MockJikongBleakClient", bytearray(self._FRAME.get("ack", b"")))
 
     async def write_gatt_char(
@@ -550,23 +547,14 @@ class MockJikongBleakClient(MockBleakClient):
         self._notify_callback(
             "MockJikongBleakClient", bytearray(b"\x41\x54\x0d\x0a")
         )  # interleaved AT\r\n command
-        resp = self._response(char_specifier, data)
+        resp: Final[bytes] = self._response(char_specifier, data)
         for notify_data in [
             resp[i : i + BT_FRAME_SIZE] for i in range(0, len(resp), BT_FRAME_SIZE)
         ]:
-            self._notify_callback("MockJikongBleakClient", notify_data)
-        if bytes(data).startswith(
-            self.HEAD_CMD + self.DEV_INFO
-        ):  # JK BMS confirms commands with a command in reply
-            self._task = asyncio.create_task(self._send_confirm(), name="send_confirm")
-            await asyncio.sleep(0)  # yield control to allow task to start
-
-    async def disconnect(self) -> None:
-        """Mock disconnect and wait for send task."""
-        if self._task is not None:
-            await asyncio.wait_for(self._task, 0.1)
-            assert self._task.done(), "send task still running!"
-        await super().disconnect()
+            self._notify_callback("MockJikongBleakClient", bytearray(notify_data))
+        if bytes(data).startswith(self.HEAD_CMD + self.DEV_INFO):
+            if self._FRAME.get("ack"):
+                self._task = asyncio.create_task(self._send_confirm(), name="send_confirm")
 
     @property
     def services(self) -> BleakGATTServiceCollection:
@@ -624,33 +612,45 @@ class MockWrongBleakClient(MockBleakClient):
         return BleakGATTServiceCollection()
 
 
-class MockInvalidBleakClient(MockJikongBleakClient):
-    """Emulate a Jikong BMS BleakClient with disconnect error."""
-
-    async def disconnect(self) -> None:
-        """Mock disconnect to raise BleakError."""
-        if self._task is not None:
-            await asyncio.wait_for(self._task, 0.1)
-            assert self._task.done(), "send task still running!"
-        raise BleakError
-
-
 class MockOversizedBleakClient(MockJikongBleakClient):
     """Emulate a Jikong BMS BleakClient returning wrong data length."""
 
     def _response(
         self, char_specifier: BleakGATTCharacteristic | int | str | UUID, data: Buffer
-    ) -> bytearray:
+    ) -> bytes:
         if char_specifier != 3:
-            return bytearray()
+            return b""
         if bytes(data)[0:5] == self.HEAD_CMD + self.CMD_INFO:
-            return (  # added AT\r\n command and oversized
-                bytearray(b"\x41\x54\x0d\x0a") + self._FRAME["cell"] + bytes(6)
-            )
+            # added AT\r\n command and oversized
+            return b"\x41\x54\x0d\x0a" + self._FRAME["cell"] + bytes(6)
         if bytes(data)[0:5] == self.HEAD_CMD + self.DEV_INFO:
-            return bytearray(self._FRAME["dev"] + bytes(6))  # oversized
+            return self._FRAME["dev"] + bytes(6)  # oversized
 
-        return bytearray()
+        return b""
+
+
+async def test_wait_for_bms_ready(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) -> None:
+    """Exercise the readiness wait during connection setup."""
+    ready_waited: list[bool] = []
+    wait_event = BMS._wait_event
+
+    monkeypatch.setattr(MockJikongBleakClient, "ACK_DELAY", 0)
+    patch_bleak_client(MockJikongBleakClient)
+
+    async def wait_for_ready(bms: BMS) -> None:
+        if bms._valid_reply == 0xC8 and not bms._bms_ready:
+            ready_waited.append(True)
+            bms._bms_ready = True
+        await wait_event(bms)
+
+    monkeypatch.setattr(BMS, "_wait_event", wait_for_ready)
+    bms = BMS(generate_ble_device())
+
+    await bms.update()
+
+    assert ready_waited == [True]
+    assert bms._bms_ready
+    await bms.disconnect()
 
 
 async def test_update(
@@ -665,7 +665,7 @@ async def test_update(
 
     patch_bleak_client(MockJikongBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS[protocol_type]
 
@@ -742,10 +742,10 @@ async def test_hide_temp_count(
     else:
         ref_result |= {"temp_count": 251}
 
-    temperature: list[TS] = ref_result.get("temperature", [])
+    temperature: list[TS] = ref_result.get("temperatures", [])
     temperature.pop(1)  # remove sensor 1
     temperature.pop(1)  # remove sensor 2
-    ref_result["temperature"] = temperature.copy()
+    ref_result["temperatures"] = temperature.copy()
 
     assert await bms.update() == ref_result
 
@@ -802,12 +802,12 @@ async def test_invalid_response(
 
     # return type 0x03 (first requested message) with incorrect CRC
     monkeypatch.setattr(
-        MockInvalidBleakClient,
+        MockJikongBleakClient,
         "_response",
         lambda _s, _c, _d: bytearray(b"\x55\xaa\xeb\x90\x03") + bytearray(295),
     )
 
-    patch_bleak_client(MockInvalidBleakClient)
+    patch_bleak_client(MockJikongBleakClient)
 
     bms = BMS(generate_ble_device())
 
@@ -827,14 +827,14 @@ async def test_invalid_frame_type(
     patch_bms_timeout()
 
     monkeypatch.setattr(
-        MockInvalidBleakClient,
+        MockJikongBleakClient,
         "_response",
         lambda _s, _c, _d: (
             bytearray(b"\x55\xaa\xeb\x90\x05") + bytearray(295)
         ),  # invalid frame type (0x5)
     )
 
-    patch_bleak_client(MockInvalidBleakClient)
+    patch_bleak_client(MockJikongBleakClient)
 
     bms = BMS(generate_ble_device())
 
@@ -1112,7 +1112,7 @@ async def test_invalid_device(patch_bleak_client) -> None:
 
     result: BMSSample = {}
 
-    with pytest.raises(ConnectionError, match=r"^Failed to detect characteristics from.*"):
+    with pytest.raises(BMSUnsupportedError, match=r"^Failed to detect characteristics from.*"):
         result = await bms.update()
 
     assert not result
@@ -1193,7 +1193,7 @@ async def test_problem_response(
 
     patch_bleak_client(MockJikongBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(False))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=False))
 
     assert await bms.update() == _RESULT_DEFS[protocol_type] | {
         "problem": True,
@@ -1227,7 +1227,7 @@ async def test_32_bit_problem_response(
     monkeypatch.setattr(MockJikongBleakClient, "_FRAME", protocol_def)
     patch_bleak_client(MockJikongBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(False))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=False))
 
     assert await bms.update() == _RESULT_DEFS["JK02_32S"] | {
         "problem": True,

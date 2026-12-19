@@ -31,12 +31,12 @@ _RESULT_DEFS: Final[BMSSample] = {
     "battery_charging": True,
     "cell_count": 4,
     "cell_voltages": [3.375, 3.370, 3.369, 3.372],
-    "temperature": [TS(19), TS(19), TS(19), TS(20)],
+    "temperatures": [TS(19), TS(19), TS(19), TS(20)],
     "delta_cell_voltage": 0.006,
     "problem": False,
     "problem_code": 0,
-    "chrg_mosfet": True,
-    "dischrg_mosfet": True,
+    "charge_mosfet": True,
+    "discharge_mosfet": True,
 }
 
 
@@ -108,7 +108,7 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
     patch_bleak_client(MockRoyPowBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS
 
@@ -119,7 +119,7 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
     await bms.disconnect()
 
 
-async def test_update_dischrg(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) -> None:
+async def test_update_discharge(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) -> None:
     """Test RoyPow BMS data update."""
 
     patch_bleak_client(MockRoyPowBleakClient)
@@ -135,7 +135,7 @@ async def test_update_dischrg(monkeypatch: pytest.MonkeyPatch, patch_bleak_clien
 
     monkeypatch.setattr(MockRoyPowBleakClient, "RESP", neg_resp)
 
-    bms = BMS(generate_ble_device(), BMSConfig(False))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=False))
 
     assert await bms.update() == _RESULT_DEFS | {
         "battery_charging": False,

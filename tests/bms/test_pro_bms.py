@@ -113,7 +113,7 @@ async def test_update_discharging(patch_bleak_client) -> None:
     assert await bms.update() == {
         "voltage": 13.08,
         "current": -2.454,  # 0x96090080: discharge
-        "temperature": [TS(22.6)],
+        "temperatures": [TS(22.6)],
         "battery_level": 51,
         "battery_charging": False,
         "cycle_charge": 65.73,
@@ -140,7 +140,7 @@ async def test_update_charging(patch_bleak_client) -> None:
     assert await bms.update() == {
         "voltage": 13.39,
         "current": 13.414,
-        "temperature": [TS(21.8)],
+        "temperatures": [TS(21.8)],
         "battery_level": 32,
         "battery_charging": True,
         "cycle_charge": 41.83,
@@ -165,7 +165,7 @@ async def test_update_with_protection(patch_bleak_client) -> None:
     assert await bms.update() == {
         "voltage": 13.08,
         "current": -2.454,  # 0x96090080: discharge
-        "temperature": [TS(22.6)],
+        "temperatures": [TS(22.6)],
         "battery_level": 51,
         "battery_charging": False,
         "cycle_charge": 65.73,
@@ -206,7 +206,7 @@ async def test_update_already_streaming(patch_bleak_client) -> None:
     mock_client.set_test_packet(RECORDED_PACKETS["data_charging"])
     patch_bleak_client(lambda *args, **kwargs: mock_client)
 
-    bms = BMS(device, BMSConfig(keep_alive=True))
+    bms = BMS(device, config=BMSConfig(keep_alive=True))
 
     # First update to initialize
     await bms.update()
@@ -215,7 +215,7 @@ async def test_update_already_streaming(patch_bleak_client) -> None:
     assert await bms.update() == {
         "voltage": 13.39,
         "current": 13.414,
-        "temperature": [TS(21.8)],
+        "temperatures": [TS(21.8)],
         "battery_level": 32,
         "battery_charging": True,
         "cycle_charge": 41.83,

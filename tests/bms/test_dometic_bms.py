@@ -380,7 +380,7 @@ _RESULT_DEFS: Final[BMSSample] = {
             "current": -2.74,
             "design_capacity": 150,
             "battery_level": 92,
-            "temperature": [TS(14.0)],
+            "temperatures": [TS(14.0)],
             "cycle_energy": 1829,
             "battery_health": 100,
             "cell_voltages": [
@@ -399,7 +399,7 @@ _RESULT_DEFS: Final[BMSSample] = {
             "current": -2.93,
             "design_capacity": 150,
             "battery_level": 92,
-            "temperature": [TS(14.0)],
+            "temperatures": [TS(14.0)],
             "cycle_energy": 1814,
             "battery_health": 100,
             "cell_voltages": [
@@ -720,7 +720,9 @@ async def test_update(
     monkeypatch.setattr(MockDBBleakClient, "_RESP", _PROTO_DEFS)
     patch_bleak_client(MockDBBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive=keep_alive_fixture, secret="123456"))
+    bms = BMS(
+        generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture, secret="123456")
+    )
 
     assert await bms.update() == _RESULT_DEFS
 
@@ -742,7 +744,7 @@ async def test_incomplete_first_update(
     )  # patch minimal set without design capacity
     patch_bleak_client(MockDBBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(secret="123456"))
+    bms = BMS(generate_ble_device(), config=BMSConfig(secret="123456"))
 
     with pytest.raises(ValueError, match="BMS data incomplete\\."):
         await bms.update()
@@ -761,7 +763,7 @@ async def test_incomplete_pack(
     )  # design capacity of a second pack, without any other data
     patch_bleak_client(MockDBBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(secret="123456"))
+    bms = BMS(generate_ble_device(), config=BMSConfig(secret="123456"))
 
     with pytest.raises(ValueError, match="BMS data incomplete\\."):
         await bms.update()
@@ -777,7 +779,7 @@ async def test_inc_update(
 
     patch_bleak_client(MockDBBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(secret="123456"))
+    bms = BMS(generate_ble_device(), config=BMSConfig(secret="123456"))
 
     monkeypatch.setattr(  # patch minimal set with design capacity
         MockDBBleakClient, "_RESP", (*_PROTO_DEFS_MIN, b"#\x85\x00\x07\x00\x00\x00\x96")
@@ -810,7 +812,7 @@ async def test_bms_disconnect(
     monkeypatch.setattr(BMS, "_GATHER_TIMEOUT", 1e-3)
     patch_bleak_client(MockDBBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(secret="123456"))
+    bms = BMS(generate_ble_device(), config=BMSConfig(secret="123456"))
 
     if complete_set:
         assert await bms.update() == _RESULT_DEFS_MIN
@@ -834,7 +836,7 @@ async def test_gather_timeout(monkeypatch: pytest.MonkeyPatch, patch_bleak_clien
     monkeypatch.setattr(BMS, "_GATHER_TIMEOUT", 1e-3)
     patch_bleak_client(MockDBBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive=False, secret="123456"))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=False, secret="123456"))
     with pytest.raises(BMSTimeoutError):
         await bms.update()
     assert bms.is_connected is False
@@ -846,7 +848,7 @@ async def test_wrong_password(patch_bms_timeout, patch_bleak_client) -> None:
     patch_bms_timeout()
     patch_bleak_client(MockDBBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(secret="654321"))
+    bms = BMS(generate_ble_device(), config=BMSConfig(secret="654321"))
     with pytest.raises(BMSAuthError):
         await bms.update()
     assert bms.is_connected is False
@@ -858,7 +860,7 @@ async def test_auth_no_reply_timeout(patch_bms_timeout, patch_bleak_client) -> N
     patch_bms_timeout()
     patch_bleak_client(MockDBBleakClientNoAuthReply)
 
-    bms = BMS(generate_ble_device(), BMSConfig(secret="123456"))
+    bms = BMS(generate_ble_device(), config=BMSConfig(secret="123456"))
     with pytest.raises(BMSTimeoutError):
         await bms.update()
     assert bms.is_connected is False
@@ -892,7 +894,7 @@ async def test_alive_loop_running(monkeypatch: pytest.MonkeyPatch, patch_bleak_c
 
     monkeypatch.setattr(MockDBBleakClient, "write_gatt_char", _watch_write)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive=True, secret="123456"))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=True, secret="123456"))
 
     assert await bms.update() == _RESULT_DEFS
     assert bms.is_connected is True
@@ -921,7 +923,7 @@ async def test_keep_alive_handler_broken_sender(
     monkeypatch.setattr(MockDBBleakClient, "_RESP", _PROTO_DEFS)
     patch_bleak_client(MockDBBleakClientBrokenSender)
 
-    bms = BMS(generate_ble_device(), BMSConfig(secret="123456"))
+    bms = BMS(generate_ble_device(), config=BMSConfig(secret="123456"))
     with caplog.at_level(DEBUG):
         await bms.update()
     assert "unknown notification sender" in caplog.text
@@ -958,7 +960,7 @@ async def test_keep_alive_handler_write_error(
     monkeypatch.setattr(MockDBBleakClient, "write_gatt_char", _mock_write_error)
     patch_bleak_client(MockDBBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive=True, secret="123456"))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=True, secret="123456"))
     with caplog.at_level(DEBUG):
         assert await bms.update() == _RESULT_DEFS
         await bms._keep_alive_handler(
@@ -984,7 +986,7 @@ async def test_update_with_preset_event(
     monkeypatch.setattr(MockDBBleakClient, "_RESP", _PROTO_DEFS)
     patch_bleak_client(MockDBBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive=True, secret="123456"))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=True, secret="123456"))
     await bms.update()
     # Yield twice so _send_info fills _data_final and sets _msg_event
     await asyncio.sleep(0)

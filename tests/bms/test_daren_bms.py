@@ -57,7 +57,7 @@ _PROTO_DEFS: Final[dict[int, dict[bytes, bytes]]] = {
     #         b"\xdd\x03\x00\x1d\x06\x18\xfe\xe1\x01\xf2\x01\xf4\x00\x2a\x2c\x7c\x00\x00\x00"
     #         b"\x00\x00\x00\x80\x64\x03\x04\x03\x0b\x8b\x0b\x8a\x0b\x84\xf8\x84\x77"
     #         b"\00\00\00\00\00\00"  # oversized response
-    #     ),  # {'voltage': 15.6, 'current': -2.87, 'battery_level': 100, 'cycle_charge': 4.98, 'cycles': 42, 'temperature': 22.133333333333347}
+    #     ),  # {'voltage': 15.6, 'current': -2.87, 'battery_level': 100, 'cycle_charge': 4.98, 'cycles': 42, 'temperatures': 22.133333333333347}
     #     CMD_CELL: (
     #         b"\xdd\x04\x00\x08\x0d\x66\x0d\x61\x0d\x68\x0d\x59\xfe\x3c\x77"
     #         b"\00\00\00\00\00\00\00\00\00\00\00\00"  # oversized response
@@ -72,16 +72,17 @@ _RESULT_DEFS: Final[dict[int, BMSSample]] = {
         "cycle_charge": 166.41,
         "design_capacity": 324,
         "cycles": 214,
-        "balancer": 0,
+        "balancing_cells": 0,
+        "balancer": False,
         "problem_code": 0,
         "problems": [],
         "battery_level": 51,
-        "chrg_mosfet": True,
-        "dischrg_mosfet": True,
+        "charge_mosfet": True,
+        "discharge_mosfet": True,
         "cell_count": 16,
         "temp_count": 6,
         "battery_health": 99,
-        "temperature": [
+        "temperatures": [
             TS(28.6, TSKind.CELL),
             TS(29.0, TSKind.CELL),
             TS(28.8, TSKind.CELL),
@@ -119,16 +120,17 @@ _RESULT_DEFS: Final[dict[int, BMSSample]] = {
         "cycle_charge": 142.4,
         "design_capacity": 300,
         "cycles": 301,
-        "balancer": 0,
+        "balancing_cells": 0,
+        "balancer": False,
         "problem_code": 0,
         "problems": [],
         "battery_level": 47,
-        "chrg_mosfet": True,
-        "dischrg_mosfet": True,
+        "charge_mosfet": True,
+        "discharge_mosfet": True,
         "cell_count": 16,
         "temp_count": 6,
         "battery_health": 99,
-        "temperature": [
+        "temperatures": [
             TS(26.7, TSKind.CELL),
             TS(26.8, TSKind.CELL),
             TS(27.0, TSKind.CELL),
@@ -277,7 +279,7 @@ async def test_update(
     monkeypatch.setattr(MockDarenBleakClient, "_RESP", _PROTO_DEFS[protocol_type].copy())
     patch_bleak_client(MockDarenBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig())
+    bms = BMS(generate_ble_device(), config=BMSConfig())
 
     assert await bms.update() == _RESULT_DEFS[protocol_type]
 
@@ -308,7 +310,7 @@ async def test_invalid_init(
     monkeypatch.setattr(MockDarenBleakClient, "ACK_MSG", wrong_init)
     patch_bleak_client(MockDarenBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(secret="000000"))
+    bms = BMS(generate_ble_device())
 
     with pytest.raises(TimeoutError):
         _result: BMSSample = await bms.update()
