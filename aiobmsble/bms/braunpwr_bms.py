@@ -11,6 +11,7 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSLimits, BMSSample, Limit, TSKind
+from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
 from aiobmsble.plugin import BMSDp, BMSValue, LimitDp, MatcherPattern, b2str
@@ -228,7 +229,7 @@ class BMS(BaseBMS):
     @staticmethod
     def _cmd(cmd: int, data: bytes = b"") -> bytes:
         """Assemble a Braun Power BMS command."""
-        assert len(data) <= 255, "data length must be a single byte."
+        raise_if(len(data) <= 255, ValueError, "data length must be a single byte")
         return bytes([*BMS._HEAD, cmd, len(data), *data, BMS._TAIL])
 
     @override

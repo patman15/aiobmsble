@@ -7,12 +7,13 @@ License: Apache-2.0, http://www.apache.org/licenses/
 import asyncio
 from collections.abc import Iterable
 from enum import IntEnum, auto
-from typing import ClassVar, Final, Literal, override
+from typing import ClassVar, Final, Literal, cast, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, PackSample, TempSensor as TS, TSKind
+from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
 from aiobmsble.plugin import BMSDp, BMSPackValue, BMSValue, MatcherPattern
@@ -219,7 +220,8 @@ class BMS(BaseBMS):
         start: int = 0,
     ) -> BMSSample:
         """Decode scalar values of a CSV stream payload using the shared field definitions."""
-        assert isinstance(data, dict)
+        raise_if(isinstance(data, dict), TypeError, "Invalid data type")
+        data = cast("dict[int, bytes]", data)
 
         result: BMSSample = {}
         lines: dict[int, list[str]] = {}

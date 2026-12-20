@@ -12,6 +12,7 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as Sv
+from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
 from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, b2str, crc8
@@ -154,7 +155,7 @@ class BMS(BaseBMS):
     @lru_cache(maxsize=32)
     def _cmd(cmd: int) -> bytes:
         """Assemble a ABC BMS command."""
-        assert 0 <= cmd <= 0xFF
+        raise_if(0 <= cmd <= 0xFF, ValueError, f"cmd must be in [0, 255], got {cmd}")
         frame = bytes([BMS._HEAD_CMD, cmd, 0x00, 0x00, 0x00])
         return frame + crc8(frame).to_bytes(1)
 

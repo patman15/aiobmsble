@@ -12,6 +12,7 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample
+from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
 from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, lrc_modbus
@@ -129,7 +130,7 @@ class BMS(BaseBMS):
     @lru_cache(maxsize=32)
     def _cmd(cmd: int, dev_id: int = 1, data: bytes = b"") -> bytes:
         """Assemble a Seplos VB series command."""
-        assert len(data) <= 0xFFF
+        raise_if(len(data) <= 0xFFF, ValueError, f"data length must be <= 4095, got {len(data)}")
         cdat: Final[bytes] = data + int.to_bytes(dev_id)
         frame = bytearray([BMS._CMD_VER, dev_id, 0x46, cmd])
         frame.extend(int.to_bytes(len(cdat) * 2 + (BMS._lencs(len(cdat) * 2) << 12), 2, "big"))

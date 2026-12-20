@@ -10,6 +10,7 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, PackSample, TempSensor as TS
+from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
 from aiobmsble.plugin import BMSDp, BMSPackValue, BMSValue, MatcherPattern, crc_modbus
@@ -124,9 +125,9 @@ class BMS(BaseBMS):
     @staticmethod
     def _cmd(device: int, start: int, count: int) -> bytes:
         """Assemble a Seplos BMS command."""
-        assert start >= 0
-        assert count > 0
-        assert start + count <= 0xFFFF
+        raise_if(start >= 0, ValueError, f"start must be >= 0, got {start}")
+        raise_if(count > 0, ValueError, f"count must be positive, got {count}")
+        raise_if(start + count <= 0xFFFF, ValueError, f"end must be <= 65535, got {start + count}")
         frame: bytearray = (
             bytearray(BMS._HEAD + BMS._PROT + BMS._CMD)
             + int.to_bytes(start, 2, byteorder="big")

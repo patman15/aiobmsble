@@ -119,7 +119,6 @@ ignore = [
     "N817",    # camelcase-imported-as-acronym
     "PLR0913", # Too many parameters (deprecated)
     "PLR2004", # magic-value-comparison (deprecated)
-    "S101",    # assert (deprecated)
 
     # Conflict with D211/D212 or with the Google section layout
     "D203",
@@ -143,6 +142,7 @@ split-on-trailing-comma = false
     "PLR0913",  # Too many parameters
     "PLR0917",  # Too many positional parameters
     "RUF012",   # Mutable default value for class attribute
+    "S101",     # assert
     "S105",     # hardcoded password assigned to argument: "secret"
     "S106",     # hardcoded password assigned to argument: "secret"
     "S311",     # suspicious non cryptographic random usage

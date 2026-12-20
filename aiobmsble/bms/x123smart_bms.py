@@ -6,12 +6,13 @@ License: Apache-2.0, http://www.apache.org/licenses/
 
 import asyncio
 from collections.abc import Iterable
-from typing import ClassVar, Final, Literal, override
+from typing import ClassVar, Final, Literal, cast, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSLimits, BMSSample, Limit, TempSensor, Threshold, TSKind
+from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSAuthError, BMSCommandRejectedError, BMSDataError
 from aiobmsble.plugin import BMSDp, BMSValue, LimitDp, MatcherPattern
@@ -255,8 +256,9 @@ class BMS(BaseBMS):
     ) -> BMSSample:
         result: BMSSample = {}
         for field in fields:
-            assert isinstance(data, dict), "Invalid data type."
-            assert field.idx in data, "Invalid field index."
+            raise_if(isinstance(data, dict), TypeError, "Invalid data type")
+            data = cast("dict[int, bytes]", data)
+            raise_if(field.idx in data, KeyError, "Invalid field index")
 
             elements: list[bytes] = data[field.idx].split(BMS._SEP)
             pos: int = start + field.pos

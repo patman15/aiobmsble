@@ -14,6 +14,7 @@ from bleak.exc import BleakError
 from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, TempSensor
+from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError, BMSError
 from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern
@@ -61,7 +62,7 @@ class BMS(BaseBMS):
     @override
     def _init_state(self) -> None:
         """Initialize private BMS members."""
-        assert self._ble_device.name is not None  # required for unlock
+        raise_if(self._ble_device.name is not None, ValueError, "BLE name is required for unlock")
         self._msg: dict[int, bytes] = {}
 
     @staticmethod

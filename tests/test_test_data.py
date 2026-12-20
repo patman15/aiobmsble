@@ -1,9 +1,16 @@
 """Test the aiobmsble test data functions."""
 
 from bleak.backends.scanner import AdvertisementData
+import pytest
 
-from aiobmsble.test_data import bms_advertisements, ignore_advertisements
+from aiobmsble.test_data import _as_json_object, bms_advertisements, ignore_advertisements
 from aiobmsble.utils import adv_dict_to_advdata
+
+
+def test_json_entry_must_be_dictionary() -> None:
+    """Reject JSON entries that are not objects."""
+    with pytest.raises(TypeError, match="advertisement entry must be a dictionary"):
+        _as_json_object(None)
 
 
 def test_test_data_availability() -> None:

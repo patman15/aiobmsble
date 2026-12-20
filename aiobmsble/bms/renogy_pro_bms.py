@@ -10,6 +10,7 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo
+from aiobmsble._validation import raise_if
 from aiobmsble.bms.renogy_bms import BMS as RENOGYBMS
 from aiobmsble.exceptions import BMSUnsupportedError
 from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern
@@ -54,7 +55,7 @@ class BMS(RENOGYBMS):
         """Initialize RX/TX characteristics and protocol state."""
         char_notify_handle: int = -1
         self._char_write_handle = -1
-        assert char_notify is None, "char_notify not used for Renogy Pro BMS"
+        raise_if(char_notify is None, ValueError, f"char_notify not used for {self.__module__}")
 
         for service in self._client.services:
             self._log.debug(

@@ -11,6 +11,7 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSLimits, BMSSample, Limit, PrbType as PT, Severity as Sv, TSKind
+from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
 from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, LimitDp, MatcherPattern, b2str, crc_xmodem
@@ -262,8 +263,8 @@ class BMS(BaseBMS):
     @staticmethod
     @lru_cache(maxsize=32)
     def _cmd(cmd: int, address: int = 0, data: bytes = b"") -> bytes:
-        """Assemble a Seplos V2 BMS command."""
-        assert cmd in (0x47, 0x51, 0x61, 0x62, 0x04)  # allow only read commands
+        """Assemble a Seplos V2 BMS (only read) command."""
+        raise_if(cmd in (0x47, 0x51, 0x61, 0x62, 0x04), ValueError, f"unsupported command: {cmd}")
         frame = bytearray([*BMS._HEAD, BMS._CMD_VER, address, 0x46, cmd])
         frame.extend(len(data).to_bytes(2, "big", signed=False) + data)
         frame.extend(int.to_bytes(crc_xmodem(frame[1:]), 2, byteorder="big") + BMS._TAIL)

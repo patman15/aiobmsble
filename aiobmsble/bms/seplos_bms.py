@@ -20,6 +20,7 @@ from aiobmsble import (
     Severity as Sv,
     TSKind,
 )
+from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
 from aiobmsble.plugin import (
@@ -276,13 +277,15 @@ class BMS(BaseBMS):
     @staticmethod
     @lru_cache(maxsize=32)
     def _cmd(device: int, cmd: int, start: int, count: int) -> bytes:
-        """Assemble a Seplos BMS command."""
-        assert device >= 0x00
-        assert device <= 0x10 or device in (0xC0, 0xE0)
-        assert cmd in (0x01, 0x04)  # allow only read commands
-        assert start >= 0
-        assert count > 0
-        assert start + count <= 0xFFFF
+        """Assemble a Seplos BMS (only read) command."""
+        raise_if(device >= 0, ValueError, f"device must be >= 0, got {device}")
+        raise_if(
+            device <= 0x10 or device in (0xC0, 0xE0), ValueError, f"unsupported device id: {device}"
+        )
+        raise_if(cmd in (0x01, 0x04), ValueError, f"unsupported command: {cmd}")
+        raise_if(start >= 0, ValueError, f"start must be >= 0, got {start}")
+        raise_if(count > 0, ValueError, f"count must be positive, got {count}")
+        raise_if(start + count <= 0xFFFF, ValueError, f"end must be <= 65535, got {start + count}")
         frame: bytearray = bytearray([device, cmd])
         frame.extend(int.to_bytes(start, 2, byteorder="big"))
         frame.extend(int.to_bytes(count * (0x10 if cmd == 0x1 else 0x1), 2, byteorder="big"))

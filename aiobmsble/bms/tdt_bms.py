@@ -12,6 +12,7 @@ from bleak.exc import BleakCharacteristicNotFoundError
 from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, TSKind
+from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError, BMSTimeoutError
 from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, b2str, crc_modbus
@@ -210,8 +211,8 @@ class BMS(BaseBMS):
     @staticmethod
     @lru_cache(maxsize=32)
     def _cmd(cmd: int, data: bytes = b"", cmd_head: int = _RSP_HEAD) -> bytes:
-        """Assemble a TDT BMS command."""
-        assert cmd in (0x8C, 0x8D, 0x92)  # allow only read commands
+        """Assemble a TDT BMS (only read) command."""
+        raise_if(cmd in (0x8C, 0x8D, 0x92), ValueError, f"unsupported command: {cmd}")
 
         frame = bytearray([cmd_head, BMS._CMD_VER, 0x1, 0x3, 0x0, cmd])
         frame.extend(len(data).to_bytes(2, "big", signed=False) + data)

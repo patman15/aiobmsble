@@ -11,6 +11,7 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as Sv, TSKind
+from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, b2str, crc_modbus
 
@@ -212,9 +213,9 @@ class BMS(BaseBMS):
     @lru_cache(maxsize=32)
     def _cmd(cmd: int, adr: int, length: int, data: bytes = b"") -> bytes:
         """Assemble an ANT BMS command."""
-        assert 0 <= cmd <= 0xFF
-        assert 0 <= adr <= 0xFFFF
-        assert 0 <= length <= 0xFF
+        raise_if(0 <= cmd <= 0xFF, ValueError, f"cmd must be in [0, 255], got {cmd}")
+        raise_if(0 <= adr <= 0xFFFF, ValueError, f"adr must be in [0, 65535], got {adr}")
+        raise_if(0 <= length <= 0xFF, ValueError, f"length must be in [0, 255], got {length}")
 
         frame: bytearray = (
             bytearray([*BMS._HEAD, cmd & 0xFF])

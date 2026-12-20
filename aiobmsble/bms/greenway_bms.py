@@ -12,6 +12,7 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample
+from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
 from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, b2str, crc_sum
@@ -162,8 +163,7 @@ class BMS(BaseBMS):
     @cache
     def _cmd(addr: int) -> bytes:
         """Assemble a Greenway BMS command."""
-        assert addr > 0
-        assert addr < 256
+        raise_if(0 < addr < 256, ValueError, f"addr must be in [1, 255], got {addr}")
         length: Final[dict[int, int]] = {
             8: 32,
             9: 4,
