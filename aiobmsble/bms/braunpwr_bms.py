@@ -79,8 +79,8 @@ class BMS(BaseBMS):
                 LimitDp(Limit.DISCHARGE_UTP, "delay", 22, scale=0.001),
             ),
         ),
-        (
-            0x07,  # charge/discharge overcurrent: 6 words, current [10 mA], trip delay [ms], recovery delay
+        (  # charge/discharge overcurrent: 6 words, current [10 mA], trip delay [ms], recovery delay
+            0x07,
             12,
             (
                 LimitDp(Limit.CHARGE_OCP, "trip", 0, scale=0.01),

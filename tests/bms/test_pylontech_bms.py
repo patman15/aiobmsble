@@ -1,11 +1,10 @@
 """Test the Pylontech RT series BMS implementation."""
 
 from collections.abc import Buffer
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 from uuid import UUID
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.backends.scanner import AdvertisementData
 from bleak.uuids import normalize_uuid_str
 import pytest
 
@@ -16,6 +15,9 @@ from aiobmsble.utils import adv_dict_to_advdata
 from tests.bluetooth import generate_ble_device
 from tests.conftest import MockBleakClient
 from tests.test_basebms import BMSBasicTests
+
+if TYPE_CHECKING:
+    from bleak.backends.scanner import AdvertisementData
 
 # Modbus request bytes (used as keys in mock response dict)
 _REQ_MAIN: Final[bytes] = b"\x01\x03\x10\x16\x00\x0d\x61\x0b"
@@ -231,8 +233,6 @@ async def test_device_info_sn_register_timeout(
         ("RT24100-000001", True, True),  # 24V variant
         ("RT48100-000001", True, True),  # 48V variant
         ("RT36050-000001", True, True),  # 36V variant
-        # ("GModule", True, True),  # Telink default full name
-        # ("GMod", True, True),  # Telink name truncated in BLE advertisement
         ("RT12100-710003", False, False),  # correct name but missing service UUID
         ("RT-fake", True, False),  # RT without digits
         ("SomeOther", True, False),  # unrelated device

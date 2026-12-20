@@ -87,7 +87,7 @@ class MockPwrXtremeBleakClient(MockBleakClient):
 
         assert self._notify_callback, "write to characteristics but notification not enabled"
 
-        reply: bytes = b""
+        reply: bytes
         match bytes(data):
             case b"<N:NA>":
                 reply = b"<N:X210-24092528>"
@@ -97,6 +97,8 @@ class MockPwrXtremeBleakClient(MockBleakClient):
                 reply = b"<B:AN>"
             case b"<H:ST>":
                 reply = b"<H:NO>"
+            case _:
+                reply = b""
         if reply:
             self._notify_callback("MockPwrXtremeBleakClient", bytearray(reply))
 

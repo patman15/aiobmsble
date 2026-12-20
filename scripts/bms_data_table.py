@@ -4,7 +4,8 @@
 Lines are BMS types (from aiobmsble/bms/*_bms.py)
 Columns are the fields in `BMSSample` directly filled from received data
 A "✓" means that the data is natively available.
-A "." means that the data is not natively available, but all required fields for its calculation are available.
+A "." means that the data is not natively available, but all required fields for its
+calculation are available.
 Empty means that the data is not available at all.
 
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
@@ -15,11 +16,14 @@ import csv
 from importlib import import_module
 from pathlib import Path
 import re
-from types import ModuleType
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final, cast
 
-from aiobmsble._sample_calc import _bms_registry
+from aiobmsble._sample_calc import bms_registry
 from aiobmsble.plugin import BMSValue
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from types import ModuleType
 
 ALWAYS_CALC: Final[frozenset[str]] = frozenset({"problem"})
 ROOT: Final[Path] = Path(__file__).parents[1]
@@ -53,7 +57,10 @@ def file_has_field(path: Path, field: str) -> bool:
                     if getattr(item, "key", None) == field:
                         return True
                     # Some modules use tuple/list with the key as first element
-                    if isinstance(item, (tuple, list)) and len(item) and item[0] == field:
+                    elements: Sequence[object] = (
+                        cast("Sequence[object]", item) if isinstance(item, (tuple, list)) else ()
+                    )
+                    if elements and elements[0] == field:
                         return True
     except ModuleNotFoundError:
         pass
@@ -65,7 +72,6 @@ def file_has_field(path: Path, field: str) -> bool:
         rf'\bdata\[\s*["\']{re.escape(field)}["\']\s*\]',  # data["field"]
         rf'["\']{re.escape(field)}["\']\s*:',  # dict literal 'field': ...
         rf'\s\("{re.escape(field)}", \d+, ',  # tuples ("field", pos, ...
-        # rf"\b{re.escape(field)}\b",  # fallback bareword
     ]
     return any(re.search(p, txt, re.MULTILINE) for p in patterns)
 
@@ -101,7 +107,7 @@ def main() -> None:
         )
 
         available_fields: list[BMSValue] = [field for field in fields if file_has_field(f, field)]
-        for calc in _bms_registry():
+        for calc in bms_registry():
             if calc.requires.issubset(available_fields):
                 # If all required fields for a calculated field are available,
                 # we consider the calculated field as available too

@@ -24,10 +24,10 @@ class BMS(BaseBMS):
     # _HEAD: Final[bytes] = b"\x55"  # beginning of frame
     # _TAIL: Final[bytes] = b"\xAA"  # end of frame
     # _FRAME_LEN: Final[int] = 10  # length of frame, including SOF and checksum
-    # _FIELDS: ClassVar[tuple[BMSDp[BMSValue], ...]] = ()  # TODO: define BMS sensor decoder definitions
+    # _FIELDS: ClassVar[tuple[BMSDp[BMSValue], ...]] = ()  # TODO: define sensor decoder
     # _LIMIT_FIELDS: ClassVar[tuple[LimitDp, ...]] = ()  # TODO: define BMS limits
     # _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = ()  # TODO: add problem code decoder definitions
-    # _SKIP_INFO_CHARS: ClassVar[bool] = False  # set True to skip information from BT default chars for BMSInfo()
+    # _SKIP_INFO_CHARS: ClassVar[bool] = False  # set True to skip BT default chars for BMSInfo()
     #
     # ACCEPT_SECRET: ClassVar[bool] = True  # if the BMS accepts a secret for authentication
     # _ALIVE_INTERVAL: ClassVar[float | None] = None  # keep-alive period in seconds; None disables

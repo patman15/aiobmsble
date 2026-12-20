@@ -45,7 +45,7 @@ from aiobmsble import (
     Threshold,
 )
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.bms.dummy_bms import BMS as DummyBMS
+from aiobmsble.bms.dummy_bms import BMS as DUMMYBMS
 from aiobmsble.exceptions import (
     BMSAuthError,
     BMSCommandRejectedError,
@@ -213,7 +213,8 @@ class AliveTestBMS(MinTestBMS):
         """Record each periodic invocation, optionally failing the loop."""
         self.alive_calls += 1
         if self.alive_raise:
-            raise RuntimeError("keep-alive failure")
+            msg = "keep-alive failure"
+            raise RuntimeError(msg)
 
 
 class OpGuardTestBMS(MinTestBMS):
@@ -227,7 +228,8 @@ class OpGuardTestBMS(MinTestBMS):
     @override
     async def _fetch_device_info(self) -> BMSInfo:
         if self._op_active:
-            raise RuntimeError("overlapping base operations")
+            msg = "overlapping base operations"
+            raise RuntimeError(msg)
 
         self._op_active = True
         try:
@@ -240,7 +242,8 @@ class OpGuardTestBMS(MinTestBMS):
     @override
     async def _update(self) -> BMSSample:
         if self._op_active:
-            raise RuntimeError("overlapping base operations")
+            msg = "overlapping base operations"
+            raise RuntimeError(msg)
 
         self._op_active = True
         try:
@@ -253,7 +256,8 @@ class OpGuardTestBMS(MinTestBMS):
     @override
     async def _fetch_limits(self) -> BMSLimits:
         if self._op_active:
-            raise RuntimeError("overlapping base operations")
+            msg = "overlapping base operations"
+            raise RuntimeError(msg)
 
         self._op_active = True
         try:
@@ -295,7 +299,7 @@ class WMTestBMS(MinTestBMS):
 class BMSBasicTests:
     """Base class for BMS tests."""
 
-    bms_class: type[BaseBMS]
+    bms_class: ClassVar[type[BaseBMS]]
     config: BMSConfig = BMSConfig()
 
     def test_bms_descr(self) -> None:
@@ -317,7 +321,7 @@ class BMSBasicTests:
                 assert manufacturer_id == manufacturer_id & 0xFFFF, f"incorrect {manufacturer_id=}"
 
             if service_uuid := matcher.get("service_uuid"):
-                assert UUID(service_uuid), f"incorrect {service_uuid=}"
+                UUID(service_uuid)  # raises ValueError if malformed
 
             if manufacturer_data_start := matcher.get("manufacturer_data_start"):
                 assert all(byte == byte & 0xFF for byte in manufacturer_data_start), (
@@ -326,7 +330,8 @@ class BMSBasicTests:
 
             if oui := matcher.get("oui"):
                 parts: list[str] = oui.split(":")
-                assert len(parts) == 3 and all(
+                assert len(parts) == 3
+                assert all(
                     len(part) == 2 and all(c in hexdigits for c in part) for part in parts
                 ), f"incorrect {oui=}"
                 await aiooui.async_load()
@@ -366,10 +371,10 @@ class BMSBasicTests:
                 f"{self.bms_class.__name__} does not define _update(), skipping result type check."
             )
 
-        module = request.module
+        module_vars: dict[str, object] = cast("dict[str, object]", vars(request.module))
         mock_client: type[BleakClient] = MockBleakClient
 
-        for obj in module.__dict__.values():
+        for obj in module_vars.values():
             if (
                 isinstance(obj, type)
                 and issubclass(obj, MockBleakClient)
@@ -411,17 +416,18 @@ def is_instance_of_type(value: Any, expected_type: Any) -> bool:
         if not isinstance(value, dict):
             result = False
         else:
+            entries = cast("dict[str, Any]", value)
             sub_hints: dict[str, Any] = get_type_hints(expected_type)
             required_keys: frozenset[str] = getattr(expected_type, "__required_keys__", frozenset())
 
-            if (not required_keys.issubset(value.keys())) or (
-                not set(value.keys()).issubset(sub_hints.keys())
+            if (not required_keys.issubset(entries.keys())) or (
+                not set(entries.keys()).issubset(sub_hints.keys())
             ):
                 result = False
             else:
                 result = all(
                     sub_key in sub_hints and is_instance_of_type(sub_value, sub_hints[sub_key])
-                    for sub_key, sub_value in value.items()
+                    for sub_key, sub_value in entries.items()
                 )
     else:
         origin: Any = get_origin(expected_type)
@@ -443,12 +449,12 @@ def is_instance_of_type(value: Any, expected_type: Any) -> bool:
 
 
 async def verify_device_info(
-    patch_bleak_client,
+    patch_bleak_client: Callable[..., None],
     bleak_client: type[BleakClient],
     bms_class: type[BaseBMS],
     result_patch: dict[str, str] | None = None,
 ) -> None:
-    """Test function for subclasses that the BMS returns device info from default characteristics."""
+    """Test for subclasses. The BMS shall return device info from default characteristics."""
     if result_patch is None:
         result_patch = {}
     patch_bleak_client(bleak_client)
@@ -1150,7 +1156,7 @@ async def test_disconnect_hook_error(
     bms: MinTestBMS = MinTestBMS(generate_ble_device())
     await bms.update()
 
-    async def fail_disconnect_hook(_reset: bool) -> None:
+    async def fail_disconnect_hook() -> None:
         raise disconnect_error
 
     monkeypatch.setattr(bms, "_disconnect", fail_disconnect_hook)
@@ -1165,14 +1171,14 @@ async def test_disconnect_hook_error(
 def test_get_bms_module() -> None:
     """Check that basebms and dummy_bms return correct module name."""
     assert BaseBMS.__module__ == "aiobmsble.basebms"
-    assert DummyBMS.__module__ == "aiobmsble.bms.dummy_bms"
+    assert DUMMYBMS.__module__ == "aiobmsble.bms.dummy_bms"
 
 
 def test_abstract_notification_handler() -> None:
     """Check that the unimplemented notification handler stub raises."""
     handler: Callable[..., Any] = BaseBMS._notification_handler
     with pytest.raises(NotImplementedError):
-        handler(object(), cast(BleakGATTCharacteristic, None), bytearray())
+        handler(object(), cast("BleakGATTCharacteristic", None), bytearray())
 
 
 def test_log_prefix_name_not_format_string(
@@ -1219,7 +1225,8 @@ async def test_init_connect_fail(
     """Check that exceptions in connect function for guarding disconnect are ignored."""
 
     async def _raise_value_error(*args: Any) -> NoReturn:
-        raise ValueError("MockValueError")
+        msg = "MockValueError"
+        raise ValueError(msg)
 
     patch_bleak_client(MockBleakClient)
     monkeypatch.setattr(MinTestBMS, "_init_connection", _raise_value_error)
@@ -1296,7 +1303,8 @@ async def test_context_mgr_connect_fail(
     """Check that a failed connect in the context manager raises BMSConnectionError."""
 
     async def _raise(*_args: Any) -> NoReturn:
-        raise BleakError("no adapter")
+        msg = "no adapter"
+        raise BleakError(msg)
 
     patch_bleak_client(MockBleakClient)
     monkeypatch.setattr(MinTestBMS, "_init_connection", _raise)
@@ -1318,7 +1326,8 @@ async def test_disconnect_never_raises(
     """Check that failures of subclass cleanup and stale-connection closing are only logged."""
 
     async def _raise(*_args: Any, **_kwargs: Any) -> NoReturn:
-        raise BleakError("mock failure")
+        msg = "mock failure"
+        raise BleakError(msg)
 
     patch_bleak_client(MockBleakClient)
     monkeypatch.setattr(MinTestBMS, "_disconnect", _raise)
@@ -1326,7 +1335,7 @@ async def test_disconnect_never_raises(
 
     bms: MinTestBMS = MinTestBMS(generate_ble_device())
     await bms._connect()
-    bms._inv_wr_mode = True
+    monkeypatch.setattr(bms, "_inv_wr_mode", True)
     await bms.disconnect(reset=True)
 
     assert not bms.is_connected
@@ -1890,7 +1899,8 @@ async def test_get_gatt_profile_error(
     await bms._client.connect()
 
     def raise_bleak_error(_self) -> NoReturn:
-        raise BleakError("mock error")
+        msg = "mock error"
+        raise BleakError(msg)
 
     # Monkeypatch services property to raise BleakError
     monkeypatch.setattr(MockGATTProfileBleakClient, "services", property(raise_bleak_error))
@@ -1907,7 +1917,8 @@ async def test_alive_loop_running(
     bms: AliveTestBMS = AliveTestBMS(generate_ble_device(), config=BMSConfig(keep_alive=True))
 
     await bms.update()
-    assert bms.is_connected is True
+    connected: bool = bms.is_connected
+    assert connected is True
 
     for _ in range(3):
         await asyncio.sleep(0)
@@ -1965,7 +1976,8 @@ async def test_reconnect_with_running_alive_task(
     bms: AliveTestBMS = AliveTestBMS(generate_ble_device(), config=BMSConfig(keep_alive=True))
     await bms.update()  # first update: keep-alive task created
     task: Final = bms._alive_task
-    assert task is not None and not task.done()
+    assert task is not None
+    assert not task.done()
 
     await bms._client.disconnect()  # silent transport drop, task keeps running
     await bms.update()  # reconnect: running task is reused, not recreated

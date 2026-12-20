@@ -24,7 +24,7 @@ class BMS(BaseBMS):
 
     ACCEPT_SECRET: ClassVar[bool] = True  # requires a 4-digit PIN for authentication
 
-    _ALIVE_INTERVAL = 1.0  # s, keep-alive poll rate (app uses 330 ms)
+    _ALIVE_INTERVAL: ClassVar[float | None] = 1.0  # s, keep-alive poll rate (app uses 330 ms)
     _CR: Final[bytes] = b"\r"
     _SEP: Final[bytes] = b"_"
     _FIELDS: tuple[BMSDp[BMSValue], ...] = (
@@ -50,7 +50,7 @@ class BMS(BaseBMS):
     _REPLIES: Final[frozenset[bytes]] = frozenset({b"OK", b"NA", b"WRONG", b"KO"})
     _RESPS: frozenset[int] = frozenset(field.idx for field in _FIELDS)
     _T_OFFS: Final[int] = 0x114  # temperature offset
-    _TAGS: set[str] = set(_MSG_FMT.keys())
+    _TAGS: Final[frozenset[str]] = frozenset(_MSG_FMT)
     _V_SCALE: Final[float] = 0.005  # voltage scale factor
     # S2@ settings reply: field index in the ASCII message (checksum excluded)
     _LIMIT_FIELDS: Final[tuple[LimitDp, ...]] = (
@@ -160,7 +160,8 @@ class BMS(BaseBMS):
             if cmd.startswith(b"PW"):
                 raise BMSAuthError(message)
             if cmd == b"E!" and not self._cfg.secret and reply:
-                raise BMSAuthError("Secret required.")
+                msg = "Secret required."
+                raise BMSAuthError(msg)
             raise BMSCommandRejectedError(message)
         self._msg.clear()
         self._msg_event.clear()
@@ -254,7 +255,8 @@ class BMS(BaseBMS):
     ) -> BMSSample:
         result: BMSSample = {}
         for field in fields:
-            assert isinstance(data, dict) and field.idx in data, "Invalid field index."
+            assert isinstance(data, dict), "Invalid data type."
+            assert field.idx in data, "Invalid field index."
 
             elements: list[bytes] = data[field.idx].split(BMS._SEP)
             pos: int = start + field.pos

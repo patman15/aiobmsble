@@ -40,7 +40,7 @@ class BMS(BaseBMS):
         BMSDp("temperatures", 18, 2, True, lambda x: [TS(x / 10)]),
         BMSDp("pack_count", 42, 2, False),
         BMSDp("design_capacity", 108, 2, False),
-        # BMSDp("problem_code", 100, 8, False), # not verified
+        # problem_code at offset 100 (8 bytes) is not verified
     )
 
     _PFIELDS: Final[tuple[BMSDp[BMSPackValue], ...]] = (
@@ -124,7 +124,9 @@ class BMS(BaseBMS):
     @staticmethod
     def _cmd(device: int, start: int, count: int) -> bytes:
         """Assemble a Seplos BMS command."""
-        assert start >= 0 and count > 0 and start + count <= 0xFFFF
+        assert start >= 0
+        assert count > 0
+        assert start + count <= 0xFFFF
         frame: bytearray = (
             bytearray(BMS._HEAD + BMS._PROT + BMS._CMD)
             + int.to_bytes(start, 2, byteorder="big")

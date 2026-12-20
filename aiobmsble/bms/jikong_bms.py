@@ -11,7 +11,7 @@ from typing import ClassVar, Final, override
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSInfo, BMSMode, BMSSample, PrbType as PT, Severity as SV, TempSensor, TSKind
+from aiobmsble import BMSInfo, BMSMode, BMSSample, PrbType as PT, Severity as Sv, TempSensor, TSKind
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSUnsupportedError
 from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, b2str, crc_sum, lstr2int
@@ -54,7 +54,7 @@ class BMS(BaseBMS):
         BMSPrbDef(1 << 0, PT.OTHER, text="Wire resistance"),
         BMSPrbDef(1 << 1, PT.FET_OT),
         BMSPrbDef(1 << 2, PT.OTHER, text="Cell count is not equal to settings"),
-        BMSPrbDef(1 << 4, PT.OTHER, SV.INFO, text="Battery is fully charged"),
+        BMSPrbDef(1 << 4, PT.OTHER, Sv.INFO, text="Battery is fully charged"),
         BMSPrbDef(1 << 5, PT.PACK_OV),
         BMSPrbDef(1 << 6, PT.CHARGE_OC),
         BMSPrbDef(1 << 7, PT.SHORT_CIRCUIT, text="Charge short circuit"),
@@ -69,16 +69,16 @@ class BMS(BaseBMS):
         BMSPrbDef(1 << 16, PT.FET_FAILURE, text="Charging MOSFET"),
         BMSPrbDef(1 << 17, PT.FET_FAILURE, text="Discharging MOSFET"),
         BMSPrbDef(1 << 18, PT.OTHER, text="GPS disconnected"),
-        BMSPrbDef(1 << 19, PT.OTHER, SV.INFO, text="Modify password in time"),
+        BMSPrbDef(1 << 19, PT.OTHER, Sv.INFO, text="Modify password in time"),
         BMSPrbDef(1 << 20, PT.OTHER, text="Discharge on failed"),
         BMSPrbDef(1 << 21, PT.SYSTEM_OT, text="Battery overtemperature"),
         BMSPrbDef(1 << 22, PT.SENSOR_FAILURE, text="Temperature sensor"),
         BMSPrbDef(1 << 23, PT.OTHER, text="PL module anomaly"),
-        BMSPrbDef(1 << 24, PT.OTHER, SV.FAULT, text="SCP release failed"),
+        BMSPrbDef(1 << 24, PT.OTHER, Sv.FAULT, text="SCP release failed"),
         BMSPrbDef(1 << 25, PT.DISCHARGE_OC, text="Discharge OCP II"),
         BMSPrbDef(1 << 26, PT.DISCHARGE_OC, text="Discharge OCP III"),
         BMSPrbDef(1 << 27, PT.DISCHARGE_UT),
-        BMSPrbDef(1 << 28, PT.FET_LOCKED, SV.PROTECT, text="GPS remote lock"),
+        BMSPrbDef(1 << 28, PT.FET_LOCKED, Sv.PROTECT, text="GPS remote lock"),
     )  # JK02 error bit definitions; undocumented bits remain UNKNOWN
 
     @override
@@ -165,7 +165,8 @@ class BMS(BaseBMS):
         )
         if char_notify_handle == -1 or self._char_write_handle == -1:
             self._log.debug("failed to detect characteristics")
-            raise BMSUnsupportedError(f"Failed to detect characteristics from {self.name}.")
+            msg = f"Failed to detect characteristics from {self.name}."
+            raise BMSUnsupportedError(msg)
 
         await super()._init_connection()
         _bms_info: BMSInfo = await self._fetch_device_info()

@@ -7,13 +7,13 @@ License: Apache-2.0, http://www.apache.org/licenses/
 from collections.abc import Callable
 from functools import lru_cache
 from math import isfinite
-from struct import error as StructError, unpack_from
+from struct import error as struct_error, unpack_from
 from typing import Any, ClassVar, Final, Literal, NamedTuple, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as SV, TempSensor, TSKind
+from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as Sv, TempSensor, TSKind
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
 from aiobmsble.plugin import BMSPrbDef, BMSValue, MatcherPattern, b2str, crc_sum
@@ -65,22 +65,22 @@ class BMS(BaseBMS):
         Dp("battery_level", 250, "<f", _rnd3),
     )
     _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = (
-        BMSPrbDef(0xFF, PT.OTHER, SV.FAULT, value=0x01, text="Wrong cell count"),
-        BMSPrbDef(0xFF, PT.OTHER, SV.FAULT, value=0x03, text="AcqLine Res exceed"),
-        BMSPrbDef(0xFF, PT.PACK_UV, SV.PROTECT, value=0x07),
-        BMSPrbDef(0xFF, PT.SYSTEM_OT, SV.PROTECT, value=0x08),
-        BMSPrbDef(0xFF, PT.COMM_FAILURE, SV.FAULT, value=0x09, text="Host fails"),
+        BMSPrbDef(0xFF, PT.OTHER, Sv.FAULT, value=0x01, text="Wrong cell count"),
+        BMSPrbDef(0xFF, PT.OTHER, Sv.FAULT, value=0x03, text="AcqLine Res exceed"),
+        BMSPrbDef(0xFF, PT.PACK_UV, Sv.PROTECT, value=0x07),
+        BMSPrbDef(0xFF, PT.SYSTEM_OT, Sv.PROTECT, value=0x08),
+        BMSPrbDef(0xFF, PT.COMM_FAILURE, Sv.FAULT, value=0x09, text="Host fails"),
         BMSPrbDef(
             0xFF,
             PT.OTHER,
-            SV.INFO,
+            Sv.INFO,
             value=0x0A,
             text="Low battery voltage - balancing stopped",
         ),
         BMSPrbDef(
             0xFF,
             PT.OTHER,
-            SV.INFO,
+            Sv.INFO,
             value=0x0B,
             text="Temperature too high - balancing stopped",
         ),
@@ -241,7 +241,7 @@ class BMS(BaseBMS):
             data["cell_voltages"] = BMS._decode_cells(
                 self._msg, cells=24, start=9, byteorder="little", size=4
             )
-        except StructError as exc:
+        except struct_error as exc:
             raise BMSDataError from exc
         finally:
             self._msg_event.clear()  # clear event for next update

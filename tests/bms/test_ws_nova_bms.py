@@ -133,7 +133,7 @@ async def test_stream_update(
     assert bms._msg_event.is_set() is False, "BMS does not request fresh data"
     assert "requesting BMS data" in caplog.text
 
-    _client: MockStreamBleakClient = cast(MockStreamBleakClient, bms._client)
+    _client: MockStreamBleakClient = cast("MockStreamBleakClient", bms._client)
     caplog.clear()
     _frame: bytearray = bytearray(_PROTO_DEFS)
     _frame[135:139] = b"2029"  # change cycles from 5 to 9

@@ -150,7 +150,7 @@ class BMS(BaseBMS):
             pass
         return result
 
-    def _notify_init_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
+    def _notify_init_handler(self, _sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new init data arrives)."""
         self._log.debug("RX BLE data: %s", data)
 
@@ -192,7 +192,8 @@ class BMS(BaseBMS):
                 raise
             if self._msg[4] != 0x00:
                 self._log.warning("incorrect secret")
-                raise BMSAuthError("Incorrect secret.")
+                msg = "Incorrect secret."
+                raise BMSAuthError(msg)
 
             await self._client.stop_notify(BMS._uuid_rx())
 

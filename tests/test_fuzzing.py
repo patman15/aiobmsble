@@ -1,18 +1,21 @@
 """Test aiobmsble library via fuzzing."""
 
-from collections.abc import Awaitable, Callable
 import inspect
 from types import ModuleType
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.service import BleakGATTService
 from hypothesis import given, strategies as st
 import pytest
 
-from aiobmsble.basebms import BaseBMS
 from tests.bluetooth import generate_ble_device
 from tests.conftest import MockBleakClient
+
+if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
+
+    from aiobmsble.basebms import BaseBMS
 
 
 @given(

@@ -1,7 +1,7 @@
 """Test the Saftkiste BMS implementation."""
 
 from collections.abc import Buffer
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Final
 from uuid import UUID
 from zlib import crc32
@@ -99,7 +99,7 @@ class MockSaftkisteBleakClient(MockBleakClient):
         if data_b.startswith(self._AUTH_PREFIX) and (
             data_b[3:9] != self._AUTH_SECRET
             or crc32(data_b[:-1]) & 0xFF != data_b[-1]
-            or not (0 < datetime.now().timestamp() - int.from_bytes(data_b[-5:-1], "little") < 1)
+            or not (0 < datetime.now(UTC).timestamp() - int.from_bytes(data_b[-5:-1], "little") < 1)
         ):
             self._notify_callback("MockSaftkisteBleakClient", self._AUTH_FAIL_MSG)
             return

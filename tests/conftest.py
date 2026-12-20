@@ -42,7 +42,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
 
 def pytest_configure(config: pytest.Config) -> None:
     """Configure pytest with custom settings."""
-    max_examples: int = cast(int, config.getoption("--max-examples"))
+    max_examples: int = cast("int", config.getoption("--max-examples"))
     settings.register_profile(
         "default",
         max_examples=max_examples,
@@ -247,7 +247,7 @@ class DefGATTChar(BleakGATTCharacteristic):
         obj: Any = None,
         properties: list[CharacteristicPropertyName] | None = None,
         max_write_without_response_size: Callable[[], int] | None = None,
-        service: BleakGATTService = BleakGATTService(None, 0, normalize_uuid_str("fff0")),
+        service: BleakGATTService | None = None,
     ) -> None:
         """Add default values for base class.
 
@@ -273,5 +273,5 @@ class DefGATTChar(BleakGATTCharacteristic):
             normalize_uuid_str(uuid),
             properties or ["read"],
             max_write_without_response_size or (lambda: 512),
-            service,
+            service or BleakGATTService(None, 0, normalize_uuid_str("fff0")),
         )

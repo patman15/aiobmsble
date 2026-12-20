@@ -114,11 +114,11 @@ class MockDPwrcoreBleakClient(MockBleakClient):
         """Issue write command to GATT."""
         data_ba = bytes(data)
         await super().write_gatt_char(char_specifier, data, response)
-        if data_ba[0] & 0x80:  # ignore ACK messages # TODO: verify those?
+        if data_ba[0] & 0x80:  # ignore ACK messages (not verified)
             return
         resp: bytearray = bytearray(self._response(char_specifier, data))
         assert self._notify_callback is not None
-        notify = cast(Callable[[Any, bytearray], Awaitable[None]], self._notify_callback)
+        notify = cast("Callable[[Any, bytearray], Awaitable[None]]", self._notify_callback)
         await notify("MockPwrcoreBleakClient", bytearray([data_ba[0] | 0x80]) + data_ba[1:])
         for pos in range(1 + int((len(resp) - 1) / self.PAGE_LEN)):
             await notify("MockPwrcoreBleakClient", resp[pos * 20 :][: self.PAGE_LEN])
@@ -195,7 +195,8 @@ async def test_update(patch_bleak_client, dev_name: str, keep_alive_fixture: boo
     patch_bleak_client(MockDPwrcoreBleakClient)
 
     bms = BMS(
-        generate_ble_device("cc:cc:cc:cc:cc:cc", dev_name), config=BMSConfig(keep_alive=keep_alive_fixture)
+        generate_ble_device("cc:cc:cc:cc:cc:cc", dev_name),
+        config=BMSConfig(keep_alive=keep_alive_fixture),
     )
 
     assert await bms.update() == _RESULT_DEFS
@@ -271,7 +272,8 @@ async def test_acknowledge_write_error(
         response: bool | None = None,
     ) -> None:
         if bytes(data)[0] & 0x80:
-            raise BleakError("acknowledge write failed")
+            msg = "acknowledge write failed"
+            raise BleakError(msg)
 
         await orig_write(self, char_specifier, data, response)
 
@@ -297,7 +299,9 @@ async def test_problem_response(patch_bleak_client, dev_name: str) -> None:
 
     patch_bleak_client(MockProblemBleakClient)
 
-    bms = BMS(generate_ble_device("cc:cc:cc:cc:cc:cc", dev_name), config=BMSConfig(keep_alive=False))
+    bms = BMS(
+        generate_ble_device("cc:cc:cc:cc:cc:cc", dev_name), config=BMSConfig(keep_alive=False)
+    )
 
     assert await bms.update() == _RESULT_DEFS | {
         "problem": True,
@@ -323,7 +327,9 @@ async def test_incomplete_msgs(monkeypatch, patch_bleak_client, dev_name: str) -
     monkeypatch.setattr(MockDPwrcoreBleakClient, "_response", _stuck_response)
     patch_bleak_client(MockDPwrcoreBleakClient)
 
-    bms = BMS(generate_ble_device("cc:cc:cc:cc:cc:cc", dev_name), config=BMSConfig(keep_alive=False))
+    bms = BMS(
+        generate_ble_device("cc:cc:cc:cc:cc:cc", dev_name), config=BMSConfig(keep_alive=False)
+    )
 
     result: BMSSample = {}
     with pytest.raises(ValueError, match="BMS data incomplete\\."):

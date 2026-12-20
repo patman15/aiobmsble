@@ -216,7 +216,8 @@ async def test_update_sf_no_crc(patch_bleak_client) -> None:
     patch_bleak_client(MockEJsfnoCRCBleakClient)
 
     bms = BMS(
-        generate_ble_device("cc:cc:cc:cc:cc:cc", "libattU_MockBLEDevice"), config=BMSConfig(keep_alive=True)
+        generate_ble_device("cc:cc:cc:cc:cc:cc", "libattU_MockBLEDevice"),
+        config=BMSConfig(keep_alive=True),
     )
 
     assert await bms.update() == MockEJsfnoCRCBleakClient.values()

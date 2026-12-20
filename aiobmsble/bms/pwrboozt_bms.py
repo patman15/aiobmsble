@@ -11,9 +11,8 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, PrbType as PT
+from aiobmsble.bms.ej_bms import BMS as EJBMS
 from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, crc_sum
-
-from .ej_bms import BMS as EJBMS
 
 
 class BMS(EJBMS):

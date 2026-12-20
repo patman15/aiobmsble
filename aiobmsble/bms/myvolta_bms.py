@@ -66,7 +66,7 @@ class BMS(BaseBMS):
     def _init_state(self) -> None:
         """Initialize private BMS members."""
         self._msg: dict[int, bytes] = {}
-        self._parser: StreamParser = StreamParser(DLE=0x05, STX=0x55, ETX=0x04)
+        self._parser: StreamParser = StreamParser(dle=0x05, stx=0x55, etx=0x04)
 
     @staticmethod
     @override

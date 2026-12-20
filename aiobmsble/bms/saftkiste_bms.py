@@ -4,7 +4,7 @@ Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
 
-from datetime import datetime
+from datetime import UTC, datetime
 from functools import cache
 from string import ascii_uppercase, digits
 from typing import ClassVar, Final, override
@@ -94,12 +94,13 @@ class BMS(BaseBMS):
             auth_cmd: bytes = (
                 BMS._cmd(0x10)
                 + self._cfg.secret[:6].encode("ASCII")
-                + int(datetime.now().timestamp()).to_bytes(4, "little")
+                + int(datetime.now(UTC).timestamp()).to_bytes(4, "little")
             )
             await self._await_msg(auth_cmd + (crc32(auth_cmd) & 0xFF).to_bytes(1))
 
             if 0x0 not in self._msg:
-                raise BMSAuthError("Incorrect secret.")
+                msg = "Incorrect secret."
+                raise BMSAuthError(msg)
         else:
             self._log.warning("no password provided")
         await self._await_msg(BMS._cmd(0x43) + b"\x01\x01\xe7\x80\x69\x96")
@@ -141,8 +142,9 @@ class BMS(BaseBMS):
             or any(c not in (ascii_uppercase + digits) for c in self._cfg.secret)
         ):
             self._log.error("Secret needs to be 6 characters, uppercase letters and digits only!")
+            msg = "Invalid secret format."
             raise BMSConfigError(
-                "Invalid secret format.",
+                msg,
                 bms_type=self.bms_type(),
                 address=self._ble_device.address,
             )

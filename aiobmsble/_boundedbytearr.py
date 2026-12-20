@@ -5,7 +5,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 from collections.abc import Callable, Iterable, Iterator
-from typing import Self, overload
+from typing import Self, overload, override
 
 
 class BoundedByteArray:
@@ -50,7 +50,8 @@ class BoundedByteArray:
             TypeError: If an argument has an invalid type.
         """
         if maxlen < 0:
-            raise ValueError("maxlen must be non-negative")
+            msg = "maxlen must be non-negative"
+            raise ValueError(msg)
 
         self.maxlen: int = maxlen
         self._data: bytearray = bytearray(initial)
@@ -58,7 +59,8 @@ class BoundedByteArray:
 
     def _check_size(self, value: bytearray) -> None:
         if len(value) > self.maxlen:
-            raise BufferError(f"maximum length is {self.maxlen}, got {len(value)}")
+            msg = f"maximum length is {self.maxlen}, got {len(value)}"
+            raise BufferError(msg)
 
     def _mutate(
         self,
@@ -260,6 +262,7 @@ class BoundedByteArray:
         """
         return self._data.decode(encoding, errors)
 
+    @override
     def __eq__(self, other: object) -> bool:
         if isinstance(other, BoundedByteArray):
             return self._data == other._data
@@ -325,6 +328,7 @@ class BoundedByteArray:
         self.extend(values)
         return self
 
+    @override
     def __repr__(self) -> str:
         """Return an unambiguous representation of the instance."""
         return f"{type(self).__name__}(maxlen={self.maxlen}, initial={bytes(self._data)!r})"

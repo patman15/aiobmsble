@@ -31,7 +31,8 @@ _PROTO_DEFS: Final[dict[int, dict[bytes, bytes]]] = {
             b"\xdd\x03\x00'\x14\x85\x00\x00A\x01~\xb9\x00\xd6\x00\x00\x00\x00\x00\x00\x00\x00\x003\x03\x10\x04\x0b\xc9\x0b\xcd\x0b\xcb\x0b\xce\x0b\xaf\x0b\xcac\x00\x00\x00\xf7Zw"
         ),
         CMD_CELL: (
-            b"\xdd\x04\x00 \x0c\xcb\x0c\xca\x0c\xca\x0c\xcb\x0c\xca\x0c\xca\x0c\xca\x0c\xcb\x0c\xcc\x0c\xcc\x0c\xcb\x0c\xca\x0c\xcb\x0c\xcb\x0c\xcc\x0c\xca\xf2tw"
+            b"\xdd\x04\x00 \x0c\xcb\x0c\xca\x0c\xca\x0c\xcb\x0c\xca\x0c\xca\x0c\xca\x0c\xcb\x0c\xcc"
+            b"\x0c\xcc\x0c\xcb\x0c\xca\x0c\xcb\x0c\xcb\x0c\xcc\x0c\xca\xf2tw"
         ),
         HW_INFO: (b"\xdd\x05\x80\x00\xff\x80w"),  # n/a
         DR_INFO: (
@@ -44,7 +45,8 @@ _PROTO_DEFS: Final[dict[int, dict[bytes, bytes]]] = {
             b"\xdd\x03\x00/\x14z\xff\xff\xff\xff\xff\xff\x01-\x00\x00\x00\x00\x00\x00\x00\x00\x00/\x0b\x10\x04\x0b\xb6\x0b\xb7\x0b\xb9\x0b\xbb\x0b\xab\x0b\xc2c\x00\x00\x00\x05\x90\x0b\xb8\xff\xff\xff|\xef\tw"
         ),  # 52.42V, -13.2A, cycles: 301
         CMD_CELL: (
-            b"\xdd\x04\x00 \x0c\xcc\x0c\xcc\x0c\xcd\x0c\xcd\x0c\xcd\x0c\xcd\x0c\xcd\x0c\xca\x0c\xcc\x0c\xcc\x0c\xcb\x0c\xcd\x0c\xcc\x0c\xcd\x0c\xcc\x0c\xcc\xf2\\w"
+            b"\xdd\x04\x00 \x0c\xcc\x0c\xcc\x0c\xcd\x0c\xcd\x0c\xcd\x0c\xcd\x0c\xcd\x0c\xca\x0c\xcc"
+            b"\x0c\xcc\x0c\xcb\x0c\xcd\x0c\xcc\x0c\xcd\x0c\xcc\x0c\xcc\xf2\\w"
         ),
         HW_INFO: (b"\xdd\x05\x80\x00\xff\x80w"),  # n/a
         DR_INFO: (
@@ -52,18 +54,6 @@ _PROTO_DEFS: Final[dict[int, dict[bytes, bytes]]] = {
         ),
         XX_INFO: b"\xdd\xff\x00\x07\x00\xba\x03$-Y\x80\xfe\x12w",
     },
-    # "oversized": {
-    #     CMD_INFO: (
-    #         b"\xdd\x03\x00\x1d\x06\x18\xfe\xe1\x01\xf2\x01\xf4\x00\x2a\x2c\x7c\x00\x00\x00"
-    #         b"\x00\x00\x00\x80\x64\x03\x04\x03\x0b\x8b\x0b\x8a\x0b\x84\xf8\x84\x77"
-    #         b"\00\00\00\00\00\00"  # oversized response
-    #     ),  # {'voltage': 15.6, 'current': -2.87, 'battery_level': 100, 'cycle_charge': 4.98, 'cycles': 42, 'temperatures': 22.133333333333347}
-    #     CMD_CELL: (
-    #         b"\xdd\x04\x00\x08\x0d\x66\x0d\x61\x0d\x68\x0d\x59\xfe\x3c\x77"
-    #         b"\00\00\00\00\00\00\00\00\00\00\00\00"  # oversized response
-    #     ),  # {'cell#0': 3.43, 'cell#1': 3.425, 'cell#2': 3.432, 'cell#3': 3.417}
-    #     HW_INFO: (b"\xdd\x05\x80\x00\xff\x80w"),  # n/a
-    # },
 }
 _RESULT_DEFS: Final[dict[int, BMSSample]] = {
     0x1: {
@@ -178,7 +168,7 @@ class MockDarenBleakClient(MockBleakClient):
     HEAD_CMD = 0xDD
     ACK_MSG = b"\xff\xaa\x15\x01\x00\x16"
     REQUIRE_PASS = False
-    UNLOCKED = False
+    _unlocked = False
     DEFAULT_SECRET = b"000000"
     _RESP: dict[bytes, bytes] = _PROTO_DEFS[0x1].copy()
 
@@ -204,9 +194,9 @@ class MockDarenBleakClient(MockBleakClient):
             isinstance(char_specifier, str)
             and normalize_uuid_str(char_specifier) == normalize_uuid_str("ff02")
             and _msg.startswith(b"\xff\xaa\x15")
-            and not self.UNLOCKED
+            and not self._unlocked
         ):
-            self.UNLOCKED = True
+            self._unlocked = True
             return (
                 MockDarenBleakClient.ACK_MSG
                 if sum(_msg[2:-1]) & 0xFF == _msg[-1] and _msg[4:-1] == self.DEFAULT_SECRET
@@ -217,7 +207,7 @@ class MockDarenBleakClient(MockBleakClient):
             isinstance(char_specifier, str)
             and normalize_uuid_str(char_specifier) == normalize_uuid_str("ff02")
             and _msg[0] == self.HEAD_CMD
-            and self.REQUIRE_PASS == self.UNLOCKED
+            and self._unlocked == self.REQUIRE_PASS
         ):
             return self._RESP.get(_msg[1:3], b"")
         return b""
@@ -254,18 +244,6 @@ class MockDarenBleakClient(MockBleakClient):
         """Mock disconnect."""
         await asyncio.gather(*self._tasks)
         await super().disconnect()
-
-
-# class MockOversizedBleakClient(MockDarenBleakClient):
-#     """Emulate a Daren BMS BleakClient returning wrong data length."""
-
-#     _RESP: dict[bytes, bytes] = _PROTO_DEFS["oversized"].copy()
-
-#     async def disconnect(self) -> None:
-#         """Mock disconnect to raise BleakError."""
-#         if self._tasks:
-#             await asyncio.wait(self._tasks)
-#         raise BleakError
 
 
 @pytest.mark.parametrize("protocol_type", _PROTO_DEFS.keys())

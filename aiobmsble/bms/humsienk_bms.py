@@ -10,7 +10,7 @@ from typing import ClassVar, Final, override
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSInfo, BMSLimits, BMSSample, Limit, PrbType as PT, Severity as SV, TSKind
+from aiobmsble import BMSInfo, BMSLimits, BMSSample, Limit, PrbType as PT, Severity as Sv, TSKind
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, LimitDp, MatcherPattern, b2str, crc_sum
 
@@ -47,29 +47,29 @@ class BMS(BaseBMS):
         BMSPrbDef(1 << 3, PT.CELL_OV),
         BMSPrbDef(1 << 4, PT.PACK_OV),
         BMSPrbDef(1 << 5, PT.AFE_FAILURE),
-        BMSPrbDef(1 << 6, PT.OTHER, SV.INFO, text="Charging stopped"),
-        BMSPrbDef(1 << 8, PT.CHARGE_OC, SV.WARN),
-        BMSPrbDef(1 << 9, PT.CHARGE_OT, SV.WARN),
-        BMSPrbDef(1 << 10, PT.CHARGE_UT, SV.WARN),
-        BMSPrbDef(1 << 11, PT.CELL_OV, SV.WARN),
-        BMSPrbDef(1 << 12, PT.PACK_OV, SV.WARN),
-        BMSPrbDef(1 << 13, PT.CELL_IMBALANCE, SV.WARN),
-        BMSPrbDef(1 << 14, PT.CELL_IMBALANCE, SV.PROTECT),
+        BMSPrbDef(1 << 6, PT.OTHER, Sv.INFO, text="Charging stopped"),
+        BMSPrbDef(1 << 8, PT.CHARGE_OC, Sv.WARN),
+        BMSPrbDef(1 << 9, PT.CHARGE_OT, Sv.WARN),
+        BMSPrbDef(1 << 10, PT.CHARGE_UT, Sv.WARN),
+        BMSPrbDef(1 << 11, PT.CELL_OV, Sv.WARN),
+        BMSPrbDef(1 << 12, PT.PACK_OV, Sv.WARN),
+        BMSPrbDef(1 << 13, PT.CELL_IMBALANCE, Sv.WARN),
+        BMSPrbDef(1 << 14, PT.CELL_IMBALANCE, Sv.PROTECT),
         BMSPrbDef(1 << 16, PT.DISCHARGE_OC),
         BMSPrbDef(1 << 17, PT.DISCHARGE_OT),
         BMSPrbDef(1 << 18, PT.DISCHARGE_UT),
         BMSPrbDef(1 << 19, PT.CELL_UV),
         BMSPrbDef(1 << 20, PT.SHORT_CIRCUIT),
         BMSPrbDef(1 << 21, PT.PACK_UV),
-        BMSPrbDef(1 << 22, PT.OTHER, SV.INFO, text="Discharging stopped"),
-        BMSPrbDef(1 << 24, PT.DISCHARGE_OC, SV.WARN),
-        BMSPrbDef(1 << 25, PT.DISCHARGE_OT, SV.WARN),
-        BMSPrbDef(1 << 26, PT.DISCHARGE_UT, SV.WARN),
-        BMSPrbDef(1 << 27, PT.CELL_UV, SV.WARN),
-        BMSPrbDef(1 << 28, PT.PACK_UV, SV.WARN),
-        BMSPrbDef(1 << 29, PT.FET_OT, SV.WARN),
+        BMSPrbDef(1 << 22, PT.OTHER, Sv.INFO, text="Discharging stopped"),
+        BMSPrbDef(1 << 24, PT.DISCHARGE_OC, Sv.WARN),
+        BMSPrbDef(1 << 25, PT.DISCHARGE_OT, Sv.WARN),
+        BMSPrbDef(1 << 26, PT.DISCHARGE_UT, Sv.WARN),
+        BMSPrbDef(1 << 27, PT.CELL_UV, Sv.WARN),
+        BMSPrbDef(1 << 28, PT.PACK_UV, Sv.WARN),
+        BMSPrbDef(1 << 29, PT.FET_OT, Sv.WARN),
         BMSPrbDef(1 << 30, PT.FET_OT),
-        BMSPrbDef(1 << 31, PT.OTHER, SV.INFO, text="Pre-discharge MOSFET on"),
+        BMSPrbDef(1 << 31, PT.OTHER, Sv.INFO, text="Pre-discharge MOSFET on"),
     )
     # offsets within the 0x58 configuration payload, temperatures in deciKelvin
     _LIMIT_FIELDS: Final[tuple[LimitDp, ...]] = (

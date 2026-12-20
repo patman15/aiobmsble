@@ -61,7 +61,7 @@ def _parse_adv_from_json(
     return (adv, address, bms_type, comments)
 
 
-@lru_cache(maxsize=32)
+@lru_cache(maxsize=32, typed=True)
 def bms_advertisements(bms_filter: str | None = None) -> tuple[BMSAdvSample, ...]:
     """Provide all available BMS advertisements from test data directory.
 

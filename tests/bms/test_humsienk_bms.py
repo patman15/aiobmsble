@@ -15,7 +15,7 @@ from aiobmsble import (
     BMSSample,
     Limit,
     PrbType as PT,
-    Severity as SV,
+    Severity as Sv,
     TempSensor as TS,
     Threshold,
     TSKind,
@@ -346,17 +346,17 @@ async def test_switch_states(
         (
             b"\x00\x00\x00\x00\x80\x00\x80\x80\x00\x00\x00\x00\x00\x00\x00\xaf\x01",
             2**31,
-            [BMSProblem(PT.OTHER, SV.INFO, "Pre-discharge MOSFET on")],
+            [BMSProblem(PT.OTHER, Sv.INFO, "Pre-discharge MOSFET on")],
         ),
         (
             b"\x00\x00\x00\x00\x81\x00\x80\x00\x00\x00\x00\x00\x00\x00\x00\x30\x01",
             0x1,
-            [BMSProblem(PT.CHARGE_OC, SV.PROTECT, "Charge overcurrent")],
+            [BMSProblem(PT.CHARGE_OC, Sv.PROTECT, "Charge overcurrent")],
         ),
         (
             b"\x00\x00\x00\x00\x80\x01\x80\x00\x00\x00\x00\x00\x00\x00\x00\x30\x01",
             0x100,
-            [BMSProblem(PT.CHARGE_OC, SV.WARN, "Charge overcurrent")],
+            [BMSProblem(PT.CHARGE_OC, Sv.WARN, "Charge overcurrent")],
         ),
     ],
     ids=["disc_highcon", "discon_low", "high", "low", "charge_ocp_warn"],
@@ -383,7 +383,7 @@ async def test_problem_response(
 
     result: BMSSample = await bms.update()
     assert result == _RESULT_DEFS[protocol_type] | {
-        "problem": problems != [BMSProblem(PT.OTHER, SV.INFO, "Pre-discharge MOSFET on")],
+        "problem": problems != [BMSProblem(PT.OTHER, Sv.INFO, "Pre-discharge MOSFET on")],
         "problem_code": expected,
         "problems": problems,
     }

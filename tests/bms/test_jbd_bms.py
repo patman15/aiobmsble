@@ -103,13 +103,14 @@ class MockJBDBleakClient(MockBleakClient):
     HW_INFO = b"\xa5\x05"
     ACK_MSG = b"\xff\xaa\x15\x01\x00\x16"
     REQUIRE_PASS = False
-    UNLOCKED = False
+    _unlocked = False
     DEFAULT_SECRET = b"000000"
     RESP: dict[bytes, bytes] = {
         CMD_INFO: (
             b"\xdd\x03\x00\x1d\x06\x18\xfe\xe1\x01\xf2\x01\xf4\x00\x2a\x2c\x7c\x00\x00\x00"
             b"\x00\x00\x00\x80\x64\x03\x04\x03\x0b\x8b\x0b\x8a\x0b\x84\xf8\x84\x77"
-        ),  # {'voltage': 15.6, 'current': -2.87, 'battery_level': 100, 'cycle_charge': 4.98, 'cycles': 42, 'temperatures': 22.133333333333347}
+        ),  # {'voltage': 15.6, 'current': -2.87, 'battery_level': 100, 'cycle_charge': 4.98,
+        # 'cycles': 42, 'temperatures': 22.133333333333347}
         CMD_CELL: (
             b"\xdd\x04\x00\x08\x0d\x66\x0d\x61\x0d\x68\x0d\x59\xfe\x3c\x77"
         ),  # {'cell#0': 3.43, 'cell#1': 3.425, 'cell#2': 3.432, 'cell#3': 3.417}
@@ -140,9 +141,9 @@ class MockJBDBleakClient(MockBleakClient):
             isinstance(char_specifier, str)
             and normalize_uuid_str(char_specifier) == normalize_uuid_str("ff02")
             and _msg.startswith(b"\xff\xaa\x15")
-            and not self.UNLOCKED
+            and not self._unlocked
         ):
-            self.UNLOCKED = True
+            self._unlocked = True
             return (
                 MockJBDBleakClient.ACK_MSG
                 if sum(_msg[2:-1]) & 0xFF == _msg[-1] and _msg[4:-1] == self.DEFAULT_SECRET
@@ -153,7 +154,7 @@ class MockJBDBleakClient(MockBleakClient):
             isinstance(char_specifier, str)
             and normalize_uuid_str(char_specifier) == normalize_uuid_str("ff02")
             and _msg[0] == self.HEAD_CMD
-            and self.REQUIRE_PASS == self.UNLOCKED
+            and self._unlocked == self.REQUIRE_PASS
         ):
             return self.RESP.get(_msg[1:3], b"")
         return b""
@@ -200,7 +201,8 @@ class MockOversizedBleakClient(MockJBDBleakClient):
             b"\xdd\x03\x00\x1d\x06\x18\xfe\xe1\x01\xf2\x01\xf4\x00\x2a\x2c\x7c\x00\x00\x00"
             b"\x00\x00\x00\x80\x64\x03\x04\x03\x0b\x8b\x0b\x8a\x0b\x84\xf8\x84\x77"
             b"\00\00\00\00\00\00"  # oversized response
-        ),  # {'voltage': 15.6, 'current': -2.87, 'battery_level': 100, 'cycle_charge': 4.98, 'cycles': 42, 'temperatures': 22.133333333333347}
+        ),  # {'voltage': 15.6, 'current': -2.87, 'battery_level': 100, 'cycle_charge': 4.98,
+        # 'cycles': 42, 'temperatures': 22.133333333333347}
         MockJBDBleakClient.CMD_CELL: (
             b"\xdd\x04\x00\x08\x0d\x66\x0d\x61\x0d\x68\x0d\x59\xfe\x3c\x77"
             b"\00\00\00\00\00\00\00\00\00\00\00\00"  # oversized response

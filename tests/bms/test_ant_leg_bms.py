@@ -12,7 +12,7 @@ from aiobmsble import (
     BMSProblem,
     BMSSample,
     PrbType as PT,
-    Severity as SV,
+    Severity as Sv,
     TempSensor as TS,
 )
 from aiobmsble.bms.ant_leg_bms import BMS
@@ -57,7 +57,7 @@ _RESULT_DEFS: Final[BMSSample] = {
     "temperatures": [TS(26), TS(29), TS(-5), TS(21)],
     "problem": True,
     "problem_code": 512,
-    "problems": [BMSProblem(PT.CELL_OV, SV.PROTECT, "Cell overvoltage")],
+    "problems": [BMSProblem(PT.CELL_OV, Sv.PROTECT, "Cell overvoltage")],
     "balancer": False,
     "charge_mosfet": False,
     "discharge_mosfet": True,
@@ -152,7 +152,8 @@ async def test_update(patch_bms_timeout, patch_bleak_client, keep_alive_fixture)
     patch_bleak_client(MockANTLEGACYBleakClient)
 
     bms = BMS(
-        generate_ble_device(BT_ADDRESS, "MockBLEdevice"), config=BMSConfig(keep_alive=keep_alive_fixture)
+        generate_ble_device(BT_ADDRESS, "MockBLEdevice"),
+        config=BMSConfig(keep_alive=keep_alive_fixture),
     )
 
     assert await bms.update() == _RESULT_DEFS
@@ -224,8 +225,8 @@ async def test_update_empty_battery(monkeypatch, patch_bms_timeout, patch_bleak_
     _expected: BMSSample = _RESULT_DEFS.copy() | {
         "battery_level": 0.0,
         "problems": [
-            BMSProblem(PT.CELL_OV, SV.PROTECT, "Cell overvoltage"),
-            BMSProblem(PT.LOW_SOC, SV.WARN, "Low state of charge"),
+            BMSProblem(PT.CELL_OV, Sv.PROTECT, "Cell overvoltage"),
+            BMSProblem(PT.LOW_SOC, Sv.WARN, "Low state of charge"),
         ],
     }
     _expected.pop("design_capacity")

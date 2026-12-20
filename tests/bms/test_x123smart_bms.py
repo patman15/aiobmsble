@@ -268,7 +268,7 @@ async def test_invalid_cell_line(line: bytes) -> None:
     """Test that cell lines with non-numeric index or count are ignored."""
 
     bms = BMS(generate_ble_device())
-    bms._notification_handler(cast(BleakGATTCharacteristic, None), bytearray(line))
+    bms._notification_handler(cast("BleakGATTCharacteristic", None), bytearray(line))
 
     assert not bms._msg
 

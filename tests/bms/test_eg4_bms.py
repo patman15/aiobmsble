@@ -13,7 +13,7 @@ from aiobmsble import (
     BMSProblem,
     BMSSample,
     PrbType as PT,
-    Severity as SV,
+    Severity as Sv,
     TempSensor as TS,
     TSKind,
 )
@@ -62,7 +62,7 @@ class MockEG4BleakClient(MockBleakClient):
             b"\x01\x03\x4e\x05\x2c\xff\xc2\x0c\xee\x0c\xf1\x0c\xed\x0c\xf1\x00\x00\x00\x00\x00\x00"
             b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x11\x00"
             b"\x11\x00\x11\x00\x00\x02\xee\x00\x64\x00\x30\x00\x02\x00\x00\x00\x00\x00\x00\x00\x00"
-            b"\x00\x01\x00\x00\x00\x00\x11\xc8\x00\x00\x00\x00\x00\x04\x00\x00\x00\x00\x95\xa4"  # \xc4\x34"
+            b"\x00\x01\x00\x00\x00\x00\x11\xc8\x00\x00\x00\x00\x00\x04\x00\x00\x00\x00\x95\xa4"
         ),  # 13.24V, -6.2A, 17°C, 48%, discharge, ver 1.5(7), 3.309V, 3.314V, 3.309V, 3.312V
         CMD_INFO: (
             b"\x01\x03\x2e\x32\x34\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x30"
@@ -110,7 +110,7 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
     # query again to check already connected state
     await bms.update()
-    assert bms._client and bms._client.is_connected is keep_alive_fixture
+    assert bms._client.is_connected is keep_alive_fixture
 
     await bms.disconnect()
 
@@ -189,9 +189,9 @@ async def test_problem_response(
         "problem": True,
         "problem_code": (1 if request.node.callspec.id == "first_bit" else 2**47),
         "problems": (
-            [BMSProblem(PT.OTHER, SV.FAULT, "Voltage")]
+            [BMSProblem(PT.OTHER, Sv.FAULT, "Voltage")]
             if request.node.callspec.id == "first_bit"
-            else [BMSProblem(PT.UNKNOWN, SV.WARN, "Unknown problem bit 47")]
+            else [BMSProblem(PT.UNKNOWN, Sv.WARN, "Unknown problem bit 47")]
         ),
     }
 

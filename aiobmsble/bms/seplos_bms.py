@@ -17,7 +17,7 @@ from aiobmsble import (
     Limit,
     PackSample,
     PrbType as PT,
-    Severity as SV,
+    Severity as Sv,
     TSKind,
 )
 from aiobmsble.basebms import BaseBMS
@@ -53,44 +53,44 @@ class BMS(BaseBMS):
     _PRB_MASK: Final[int] = 0xFFFF00FF00FF0000FF
     _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = (
         # byte 0: voltage event code (TB02)
-        BMSPrbDef(1 << 64, PT.CELL_OV, SV.WARN),
+        BMSPrbDef(1 << 64, PT.CELL_OV, Sv.WARN),
         BMSPrbDef(1 << 65, PT.CELL_OV),
-        BMSPrbDef(1 << 66, PT.CELL_UV, SV.WARN),
+        BMSPrbDef(1 << 66, PT.CELL_UV, Sv.WARN),
         BMSPrbDef(1 << 67, PT.CELL_UV),
-        BMSPrbDef(1 << 68, PT.PACK_OV, SV.WARN),
+        BMSPrbDef(1 << 68, PT.PACK_OV, Sv.WARN),
         BMSPrbDef(1 << 69, PT.PACK_OV),
-        BMSPrbDef(1 << 70, PT.PACK_UV, SV.WARN),
+        BMSPrbDef(1 << 70, PT.PACK_UV, Sv.WARN),
         BMSPrbDef(1 << 71, PT.PACK_UV),
         # byte 1: cell temperature event code (TB03)
-        BMSPrbDef(1 << 56, PT.CHARGE_OT, SV.WARN),
+        BMSPrbDef(1 << 56, PT.CHARGE_OT, Sv.WARN),
         BMSPrbDef(1 << 57, PT.CHARGE_OT),
-        BMSPrbDef(1 << 58, PT.CHARGE_UT, SV.WARN),
+        BMSPrbDef(1 << 58, PT.CHARGE_UT, Sv.WARN),
         BMSPrbDef(1 << 59, PT.CHARGE_UT),
-        BMSPrbDef(1 << 60, PT.DISCHARGE_OT, SV.WARN),
+        BMSPrbDef(1 << 60, PT.DISCHARGE_OT, Sv.WARN),
         BMSPrbDef(1 << 61, PT.DISCHARGE_OT),
-        BMSPrbDef(1 << 62, PT.DISCHARGE_UT, SV.WARN),
+        BMSPrbDef(1 << 62, PT.DISCHARGE_UT, Sv.WARN),
         BMSPrbDef(1 << 63, PT.DISCHARGE_UT),
         # byte 3: current event code 1 (TB05)
-        BMSPrbDef(1 << 40, PT.CHARGE_OC, SV.WARN),
+        BMSPrbDef(1 << 40, PT.CHARGE_OC, Sv.WARN),
         BMSPrbDef(1 << 41, PT.CHARGE_OC),
         BMSPrbDef(1 << 42, PT.CHARGE_OC, text="Charge second level overcurrent"),
-        BMSPrbDef(1 << 43, PT.DISCHARGE_OC, SV.WARN),
+        BMSPrbDef(1 << 43, PT.DISCHARGE_OC, Sv.WARN),
         BMSPrbDef(1 << 44, PT.DISCHARGE_OC),
         BMSPrbDef(1 << 45, PT.DISCHARGE_OC, text="Discharge second level overcurrent"),
         BMSPrbDef(1 << 46, PT.SHORT_CIRCUIT),
         # byte 5: residual capacity event code (TB06)
-        BMSPrbDef(1 << 26, PT.LOW_SOC, SV.WARN),
-        BMSPrbDef(1 << 27, PT.LOW_SOC, SV.PROTECT),
-        BMSPrbDef(1 << 28, PT.CELL_IMBALANCE, SV.WARN, text="Cell difference"),
+        BMSPrbDef(1 << 26, PT.LOW_SOC, Sv.WARN),
+        BMSPrbDef(1 << 27, PT.LOW_SOC, Sv.PROTECT),
+        BMSPrbDef(1 << 28, PT.CELL_IMBALANCE, Sv.WARN, text="Cell difference"),
         # byte 8: hard fault event code (TB15)
         BMSPrbDef(1 << 0, PT.SENSOR_FAILURE, text="NTC"),
         BMSPrbDef(1 << 1, PT.AFE_FAILURE),
         BMSPrbDef(1 << 2, PT.FET_FAILURE, text="Charge MOSFET"),
         BMSPrbDef(1 << 3, PT.FET_FAILURE, text="Discharge MOSFET"),
         BMSPrbDef(1 << 4, PT.CELL_FAILURE),
-        BMSPrbDef(1 << 5, PT.OTHER, SV.FAULT, text="Break line"),
-        BMSPrbDef(1 << 6, PT.OTHER, SV.FAULT, text="Key"),
-        BMSPrbDef(1 << 7, PT.OTHER, SV.WARN, text="Aerosol"),
+        BMSPrbDef(1 << 5, PT.OTHER, Sv.FAULT, text="Break line"),
+        BMSPrbDef(1 << 6, PT.OTHER, Sv.FAULT, text="Key"),
+        BMSPrbDef(1 << 7, PT.OTHER, Sv.WARN, text="Aerosol"),
     )
     _QUERY: Final[dict[str, tuple[int, int, int]]] = {
         # name: fct, address, count
@@ -104,7 +104,7 @@ class BMS(BaseBMS):
     }
     _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (  # Protocol Seplos V3
         BMSDp("voltage", 0, 4, False, lambda x: swap32(x) / 100, _EIA_LEN),
-        BMSDp("current", 4, 4, True, lambda x: swap32(x, True) / 10, _EIA_LEN),
+        BMSDp("current", 4, 4, True, lambda x: swap32(x, signed=True) / 10, _EIA_LEN),
         BMSDp("cycle_charge", 8, 4, False, lambda x: swap32(x) / 100, _EIA_LEN),
         BMSDp("design_capacity", 20, 4, False, lambda x: swap32(x) // 100, _EIA_LEN),
         BMSDp("pack_count", 44, 2, False, idx=_EIA_LEN),
@@ -277,9 +277,12 @@ class BMS(BaseBMS):
     @lru_cache(maxsize=32)
     def _cmd(device: int, cmd: int, start: int, count: int) -> bytes:
         """Assemble a Seplos BMS command."""
-        assert device >= 0x00 and (device <= 0x10 or device in (0xC0, 0xE0))
+        assert device >= 0x00
+        assert device <= 0x10 or device in (0xC0, 0xE0)
         assert cmd in (0x01, 0x04)  # allow only read commands
-        assert start >= 0 and count > 0 and start + count <= 0xFFFF
+        assert start >= 0
+        assert count > 0
+        assert start + count <= 0xFFFF
         frame: bytearray = bytearray([device, cmd])
         frame.extend(int.to_bytes(start, 2, byteorder="big"))
         frame.extend(int.to_bytes(count * (0x10 if cmd == 0x1 else 0x1), 2, byteorder="big"))

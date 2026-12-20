@@ -7,12 +7,12 @@ License: Apache-2.0, http://www.apache.org/licenses/
 from typing import ClassVar, Final, override
 
 from aiobmsble import BMSInfo, BMSSample, TSKind
-from aiobmsble.bms.vatrer_bms import BMS as VatrerBMS
+from aiobmsble.bms.vatrer_bms import BMS as VATRERBMS
 from aiobmsble.exceptions import BMSDataError
 from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern
 
 
-class BMS(VatrerBMS):
+class BMS(VATRERBMS):
     """C4S100-family generic Modbus-over-BLE Smart BMS (derived from VatrerBMS)."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Generic", "model": "C4S100 Smart BMS (RC6621A)"}

@@ -122,7 +122,8 @@ class BMS(BaseBMS):
     def _int(value: str) -> int:
         """Convert a JSON value to an integer within the 32 bit range."""
         if abs(result := int(value)) > BMS._MAX_VAL:
-            raise BMSDataError(f"value out of range: {result}")
+            msg = f"value out of range: {result}"
+            raise BMSDataError(msg)
         return result
 
     @staticmethod
@@ -143,10 +144,12 @@ class BMS(BaseBMS):
     def _conv_temp(data: dict[str, object]) -> list[TempSensor]:
         temp_list: object | None = data.get("BtemList")
         if not temp_list or not isinstance(temp_list, list) or not isinstance(temp_list[0], list):
-            raise BMSDataError("invalid temperature data")
-        raw_temps: list[object] = cast(list[object], temp_list[0])
+            msg = "invalid temperature data"
+            raise BMSDataError(msg)
+        raw_temps: list[object] = cast("list[object]", temp_list[0])
         if any(isinstance(value, bool) or not isinstance(value, (int, str)) for value in raw_temps):
-            raise BMSDataError("invalid temperature value")
+            msg = "invalid temperature value"
+            raise BMSDataError(msg)
         return [
             TempSensor(temperature / 10)
             for value in raw_temps

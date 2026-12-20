@@ -10,7 +10,7 @@ from typing import ClassVar, Final, override
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as SV, TSKind
+from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as Sv, TSKind
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, b2str, crc_modbus
 
@@ -63,34 +63,34 @@ class BMS(BaseBMS):
         BMSPrbDef(0xFF, PT.PACK_UV, value=0x05),
         BMSPrbDef(0xFF, PT.DISCHARGE_OT, value=0x06),
         BMSPrbDef(0xFF, PT.FET_OT, value=0x07),
-        BMSPrbDef(0xFF, PT.OTHER, SV.PROTECT, value=0x08, text="Abnormal discharge current"),
-        BMSPrbDef(0xFF, PT.OTHER, SV.FAULT, value=0x09, text="Balancing wire loose"),
+        BMSPrbDef(0xFF, PT.OTHER, Sv.PROTECT, value=0x08, text="Abnormal discharge current"),
+        BMSPrbDef(0xFF, PT.OTHER, Sv.FAULT, value=0x09, text="Balancing wire loose"),
         BMSPrbDef(0xFF, PT.SYSTEM_OT, value=0x0A, text="Board overheated"),
-        BMSPrbDef(0xFF, PT.OTHER, SV.INFO, value=0x0B, text="Charger connected"),
+        BMSPrbDef(0xFF, PT.OTHER, Sv.INFO, value=0x0B, text="Charger connected"),
         BMSPrbDef(0xFF, PT.SHORT_CIRCUIT, value=0x0C),
         BMSPrbDef(0xFF, PT.FET_FAILURE, value=0x0D, text="Discharge MOSFET"),
         BMSPrbDef(0xFF, PT.FET_FAILURE, value=0x0E, text="Discharge MOSFET failed to open"),
         BMSPrbDef(0xFF, PT.FET_LOCKED, value=0x0F, text="Discharge MOSFET manually closed"),
         BMSPrbDef(0xFF, PT.PACK_UV, value=0x10, text="Undervoltage (2)"),
         BMSPrbDef(0xFF, PT.DISCHARGE_UT, value=0x11),
-        BMSPrbDef(0xFF, PT.CELL_IMBALANCE, SV.PROTECT, value=0x12),
-        BMSPrbDef(0xFF, PT.OTHER, SV.FAULT, value=0x13, text="Discharge self-test"),
+        BMSPrbDef(0xFF, PT.CELL_IMBALANCE, Sv.PROTECT, value=0x12),
+        BMSPrbDef(0xFF, PT.OTHER, Sv.FAULT, value=0x13, text="Discharge self-test"),
         BMSPrbDef(0xFF00, PT.CELL_OV, value=0x0200),
         BMSPrbDef(0xFF00, PT.CHARGE_OC, value=0x0300),
         BMSPrbDef(0xFF00, PT.PACK_OV, value=0x0500),
         BMSPrbDef(0xFF00, PT.CHARGE_OT, value=0x0600),
         BMSPrbDef(0xFF00, PT.FET_OT, value=0x0700),
-        BMSPrbDef(0xFF00, PT.OTHER, SV.PROTECT, value=0x0800, text="Charge current"),
-        BMSPrbDef(0xFF00, PT.OTHER, SV.FAULT, value=0x0900, text="Balancing wire loose"),
+        BMSPrbDef(0xFF00, PT.OTHER, Sv.PROTECT, value=0x0800, text="Charge current"),
+        BMSPrbDef(0xFF00, PT.OTHER, Sv.FAULT, value=0x0900, text="Balancing wire loose"),
         BMSPrbDef(0xFF00, PT.SYSTEM_OT, value=0x0A00, text="Board overheated"),
         BMSPrbDef(0xFF00, PT.FET_FAILURE, value=0x0B00, text="Charge MOSFET failed to open"),
         BMSPrbDef(0xFF00, PT.FET_FAILURE, value=0x0C00, text="Discharge MOSFET"),
-        BMSPrbDef(0xFF00, PT.OTHER, SV.INFO, value=0x0D00, text="Waiting"),
+        BMSPrbDef(0xFF00, PT.OTHER, Sv.INFO, value=0x0D00, text="Waiting"),
         BMSPrbDef(0xFF00, PT.FET_LOCKED, value=0x0E00, text="Charge MOSFET manually closed"),
         BMSPrbDef(0xFF00, PT.CELL_OV, value=0x0F00, text="Level-2 overvoltage"),
         BMSPrbDef(0xFF00, PT.CHARGE_UT, value=0x1000),
-        BMSPrbDef(0xFF00, PT.CELL_IMBALANCE, SV.PROTECT, value=0x1100),
-        BMSPrbDef(0xFF00, PT.OTHER, SV.FAULT, value=0x1200, text="Charge self-test"),
+        BMSPrbDef(0xFF00, PT.CELL_IMBALANCE, Sv.PROTECT, value=0x1100),
+        BMSPrbDef(0xFF00, PT.OTHER, Sv.FAULT, value=0x1200, text="Charge self-test"),
     )
     ACCEPT_SECRET: ClassVar[bool] = True
 

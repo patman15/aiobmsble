@@ -13,7 +13,7 @@ from aiobmsble import (
     BMSProblem,
     BMSSample,
     PrbType as PT,
-    Severity as SV,
+    Severity as Sv,
     TempSensor as TS,
 )
 from aiobmsble.bms.renogy_bms import BMS
@@ -68,7 +68,7 @@ class MockRenogyBleakClient(MockBleakClient):
             b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\xaa\x00"
             b"\xaa\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
             b"\x00\x00\x00\x00\x00\x00\x00\x00\x25\x74"
-        ),  # cell count (4/16), cell [0.1 V] (3.5, 3.3, 3.3, 3.3), temp count (2/16), temp [0.1°C] (17,17)
+        ),  # cell count (4/16), cell [0.1] (3.5V, 3.3V*3), temp count (2/16), temp [0.1°C] (17,17)
         b"\x30\x03\x13\xf0\x00\x1c\x44\x95": (  # Serial, name, sw-version
             b"\x30\x03\x38\x00\x00\x00\x00\x00\x06\x00\x00\x00\x00\x00\xc8\x32\x30\x32\x31\x30\x35"
             b"\x32\x36\x00\x00\x00\x00\x00\x00\x00\x00\x20\x20\x20\x20\x20\x20\x20\x20\x52\x42\x54"
@@ -231,21 +231,21 @@ async def test_problem_response(monkeypatch: pytest.MonkeyPatch, patch_bleak_cli
         "problem": True,
         "problem_code": 0xFFFFFFFFFFFFFFFFFFFFFFFFFFF100FF,
         "problems": [
-            BMSProblem(PT.SHORT_CIRCUIT, SV.PROTECT, "Short circuit"),
-            BMSProblem(PT.CHARGE_OC, SV.PROTECT, "Charge overcurrent 2"),
-            BMSProblem(PT.DISCHARGE_OC, SV.PROTECT, "Discharge overcurrent 2"),
-            BMSProblem(PT.PACK_OV, SV.PROTECT, "Pack overvoltage"),
-            BMSProblem(PT.CELL_UV, SV.PROTECT, "Cell undervoltage"),
-            BMSProblem(PT.CELL_OV, SV.PROTECT, "Cell overvoltage"),
-            BMSProblem(PT.CHARGE_OC, SV.PROTECT, "Charge overcurrent 1"),
-            BMSProblem(PT.DISCHARGE_OC, SV.PROTECT, "Discharge overcurrent 1"),
-            BMSProblem(PT.DISCHARGE_UT, SV.PROTECT, "Discharge undertemperature"),
-            BMSProblem(PT.DISCHARGE_OT, SV.PROTECT, "Discharge overtemperature"),
-            BMSProblem(PT.CHARGE_UT, SV.PROTECT, "Charge undertemperature"),
-            BMSProblem(PT.CHARGE_OT, SV.PROTECT, "Charge overtemperature"),
-            BMSProblem(PT.PACK_UV, SV.PROTECT, "Pack undervoltage"),
+            BMSProblem(PT.SHORT_CIRCUIT, Sv.PROTECT, "Short circuit"),
+            BMSProblem(PT.CHARGE_OC, Sv.PROTECT, "Charge overcurrent 2"),
+            BMSProblem(PT.DISCHARGE_OC, Sv.PROTECT, "Discharge overcurrent 2"),
+            BMSProblem(PT.PACK_OV, Sv.PROTECT, "Pack overvoltage"),
+            BMSProblem(PT.CELL_UV, Sv.PROTECT, "Cell undervoltage"),
+            BMSProblem(PT.CELL_OV, Sv.PROTECT, "Cell overvoltage"),
+            BMSProblem(PT.CHARGE_OC, Sv.PROTECT, "Charge overcurrent 1"),
+            BMSProblem(PT.DISCHARGE_OC, Sv.PROTECT, "Discharge overcurrent 1"),
+            BMSProblem(PT.DISCHARGE_UT, Sv.PROTECT, "Discharge undertemperature"),
+            BMSProblem(PT.DISCHARGE_OT, Sv.PROTECT, "Discharge overtemperature"),
+            BMSProblem(PT.CHARGE_UT, Sv.PROTECT, "Charge undertemperature"),
+            BMSProblem(PT.CHARGE_OT, Sv.PROTECT, "Charge overtemperature"),
+            BMSProblem(PT.PACK_UV, Sv.PROTECT, "Pack undervoltage"),
             *[
-                BMSProblem(PT.UNKNOWN, SV.WARN, f"Unknown problem bit {bit}")
+                BMSProblem(PT.UNKNOWN, Sv.WARN, f"Unknown problem bit {bit}")
                 for bit in range(32, 128)
             ],
         ],

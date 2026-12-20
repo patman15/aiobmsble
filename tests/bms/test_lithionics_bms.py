@@ -27,7 +27,8 @@ _PROTO_DEFS: Final[dict[str, bytes]] = {
     "fixed_stream": (
         b"1,01594,0525,048,048,0,00000,000000,080,000100\r\n"
         b"&,1,0525,0525,078,2,075845,0576,3300,FF03,0000,00,327,328,328\r\n"
-        b"#,1,1,0000,0000,4,25.4,27.1,329,337,333,0005,0102,329,331,337,325\r\n"  # TODO: record
+        b"#,1,1,0000,0000,4,25.4,27.1,329,337,333,0005,0102,329,331,337,325\r\n"
+        # # frame not recorded from a real device yet
     ),
 }
 
@@ -130,7 +131,9 @@ async def test_update(
     patch_bleak_client(MockLithionicsBleakClient)
 
     device_name = "Lithionics" if protocol_type == "stream" else "Li3-022724009"
-    bms = BMS(generate_ble_device(name=device_name), config=BMSConfig(keep_alive=keep_alive_fixture))
+    bms = BMS(
+        generate_ble_device(name=device_name), config=BMSConfig(keep_alive=keep_alive_fixture)
+    )
 
     assert await bms.update() == _RESULT_DEFS[protocol_type]
 
@@ -311,7 +314,7 @@ async def test_non_numeric_field_raises_value_error(
     patch_bleak_client,
     first_field: bytes,
 ) -> None:
-    """Test that a non-numeric or overlong (but correctly shaped) primary field raises ValueError."""
+    """Test that a non-numeric / overlong (but correctly shaped) primary field raises ValueError."""
     stream: bytes = (
         first_field
         + b",350,350,350,349,55,48,-3,99,000000\r\n&,1,319,006391,0136,2300,FF05,8700\r\n"

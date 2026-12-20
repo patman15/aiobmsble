@@ -155,9 +155,8 @@ class MockEpochProBleakClient(MockBleakClient):
         """Issue write command to GATT."""
 
         assert self._notify_callback, "write to characteristics but notification not enabled"
-        assert isinstance(char_specifier, str) and normalize_uuid_str(
-            char_specifier
-        ) == normalize_uuid_str("ffe1")
+        assert isinstance(char_specifier, str)
+        assert normalize_uuid_str(char_specifier) == normalize_uuid_str("ffe1")
 
         await self.send_frag_response(data)
 
@@ -175,7 +174,7 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
     assert await bms.update() == _RESULT_DEFS
     # query again to check already connected state
     assert await bms.update() == _RESULT_DEFS
-    assert bms._client and bms._client.is_connected is keep_alive_fixture
+    assert bms._client.is_connected is keep_alive_fixture
 
     await bms.disconnect()
 

@@ -149,14 +149,16 @@ class BMS(BaseBMS):
     def _int(value: str) -> int:
         """Convert a numeric CSV field, rejecting implausibly long values."""
         if len(value) > BMS._MAX_DIGITS:
-            raise BMSDataError(f"numeric field too long: {value}")
+            msg = f"numeric field too long: {value}"
+            raise BMSDataError(msg)
         return int(value)
 
     @staticmethod
     def _temperature(value: str) -> float:
         """Convert a CSV temperature field to Celsius (decimal values are already Celsius)."""
         if len(value) > BMS._MAX_DIGITS:
-            raise BMSDataError(f"numeric field too long: {value}")
+            msg = f"numeric field too long: {value}"
+            raise BMSDataError(msg)
         temperature: float = float(value)
         return temperature if "." in value else round((temperature - 32) * 5 / 9, 3)
 

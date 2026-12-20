@@ -1,20 +1,21 @@
 repos:
 - repo: https://github.com/astral-sh/ruff-pre-commit
-  # Ruff version.
-  rev: v0.17.6
+  # Ruff version, matches the floor in pyproject.toml (ruff>=0.17.8,<0.18.0).
+  rev: v0.17.8
   hooks:
     # Run the linter.
     - id: ruff-check
 - repo: https://github.com/pre-commit/mirrors-mypy
-  rev: v2.4.1
+  # mypy version, matches the floor in pyproject.toml (mypy>=2.5.0).
+  rev: v2.5.0
   hooks:
     - id: mypy
       additional_dependencies:
         - "bleak>=3.0.2,<4"
-        - "bleak-retry-connector>=4.6.3"
+        - "bleak-retry-connector>=4.6.3,<5"
+        - "aiooui>=0.1.11,<1"
         - "pytest"
         - "hypothesis"
-      #args: [--strict, --ignore-missing-imports]
 - repo: https://github.com/codespell-project/codespell
   rev: v2.4.3
   hooks:
@@ -25,5 +26,6 @@ repos:
   - id: pyright
     additional_dependencies:
       - "bleak>=3.0.2,<4"
-      - "bleak-retry-connector>=4.6.3"
+      - "bleak-retry-connector>=4.6.3,<5"
+      - "aiooui>=0.1.11,<1"
       - "pytest"

@@ -59,7 +59,7 @@ _RESULT_DEFS: Final[dict[int, BMSSample]] = {
         "battery_health": 100,
         "cycle_charge": 72.0,
         "design_capacity": 100,
-        #        "cycles": 8,
+        # cycles: 8 not decoded,
         "cycle_energy": 956.88,
         "power": -15.151,
         "battery_charging": False,
@@ -190,7 +190,9 @@ async def test_update(
     monkeypatch.setattr(MockECOWBleakClient, "RESP", _PROTO_DEFS[protocol_type])
     patch_bleak_client(MockECOWBleakClient)
 
-    bms = BMS(generate_ble_device("e2:e7:79:00:00:00"), config=BMSConfig(keep_alive=keep_alive_fixture))
+    bms = BMS(
+        generate_ble_device("e2:e7:79:00:00:00"), config=BMSConfig(keep_alive=keep_alive_fixture)
+    )
     assert await bms.update() == _RESULT_DEFS[protocol_type]
     await asyncio.sleep(1e-3)
     # query again to check already connected state

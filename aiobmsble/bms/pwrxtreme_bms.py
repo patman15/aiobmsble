@@ -12,20 +12,20 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample
-from aiobmsble.bms.topband_bms import BMS as TopbandBMS
+from aiobmsble.bms.topband_bms import BMS as TOPBANDBMS
 from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern
 
 
-class BMS(TopbandBMS):
+class BMS(TOPBANDBMS):
     """PowerXtreme BMS implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "PowerXtreme", "model": "smart BMS"}
     FIELDS: ClassVar[tuple[BMSDp[BMSValue], ...]] = tuple(
         BMSDp(f.key, f.pos, f.size, f.signed, lambda x: x / 10, f.idx) if f.key == "current" else f
-        for f in TopbandBMS.FIELDS
+        for f in TOPBANDBMS.FIELDS
     )
 
-    _ALIVE_INTERVAL = 3.0  # seconds
+    _ALIVE_INTERVAL: ClassVar[float | None] = 3.0  # seconds
     _ctrl_proto: bytes = b""  # parse control protocol
 
     @staticmethod

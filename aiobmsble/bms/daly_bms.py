@@ -8,15 +8,17 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import IntEnum
-from typing import ClassVar, Final, NamedTuple, override
+from typing import TYPE_CHECKING, ClassVar, Final, NamedTuple, override
 
-from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, TempSensor, TSKind
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError, BMSTimeoutError
 from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, b2str, crc_modbus
+
+if TYPE_CHECKING:
+    from bleak.backends.characteristic import BleakGATTCharacteristic
 
 
 class _Proto(IntEnum):
@@ -36,7 +38,7 @@ class BMS(BaseBMS):
     _MAX_TEMP: Final[int] = 8
     _MOSTEMP_POS: Final[int] = _HEAD_LEN + 8
 
-    class _dcmd(NamedTuple):
+    class _DCmd(NamedTuple):
         fct: int
         adr: int
         length: int
@@ -47,18 +49,18 @@ class BMS(BaseBMS):
 
         resp: int
         max_cells: int
-        cmds: tuple[BMS._dcmd, ...]
-        info: BMS._dcmd
-        mos: BMS._dcmd | None
+        cmds: tuple[BMS._DCmd, ...]
+        info: BMS._DCmd
+        mos: BMS._DCmd | None
         fields: tuple[BMSDp[BMSValue], ...]
 
     _PROTOS: Final[dict[_Proto, BMS._ProtoDef]] = {
         _Proto.D2: _ProtoDef(
             resp=0xD2,
             max_cells=32,
-            cmds=(_dcmd(_FCT_RD, 0x0, 62),),
-            info=_dcmd(_FCT_RD, 0xA9, 32),
-            mos=_dcmd(_FCT_RD, 0x3E, 0x9),
+            cmds=(_DCmd(_FCT_RD, 0x0, 62),),
+            info=_DCmd(_FCT_RD, 0xA9, 32),
+            mos=_DCmd(_FCT_RD, 0x3E, 0x9),
             fields=(
                 BMSDp("voltage", 80, 2, False, lambda x: x / 10, 62),
                 BMSDp("current", 82, 2, False, lambda x: (x - 30000) / 10, 62),
@@ -77,8 +79,8 @@ class BMS(BaseBMS):
         _Proto.X81: _ProtoDef(
             resp=0x51,
             max_cells=48,
-            cmds=(_dcmd(_FCT_RD, 0x0, 64), _dcmd(_FCT_RD, 0x41, 62)),
-            info=_dcmd(_FCT_RD, 0x178, 74),
+            cmds=(_DCmd(_FCT_RD, 0x0, 64), _DCmd(_FCT_RD, 0x41, 62)),
+            info=_DCmd(_FCT_RD, 0x178, 74),
             mos=None,
             fields=(
                 BMSDp("voltage", 112, 2, False, lambda x: x / 10, 64),

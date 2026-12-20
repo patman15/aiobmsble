@@ -9,7 +9,7 @@ from typing import ClassVar, Final, override
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as SV
+from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as Sv
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
 from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, b2str, crc_modbus
@@ -46,14 +46,14 @@ class BMS(BaseBMS):
         BMSPrbDef(1 << 29, PT.CHARGE_UT),
         BMSPrbDef(1 << 30, PT.CHARGE_OT),
         BMSPrbDef(1 << 31, PT.PACK_UV),
-        BMSPrbDef(1 << 0, PT.CELL_UV, SV.WARN),
-        BMSPrbDef(1 << 1, PT.CELL_OV, SV.WARN),
-        BMSPrbDef(1 << 2, PT.PACK_UV, SV.WARN),
-        BMSPrbDef(1 << 3, PT.PACK_OV, SV.WARN),
-        BMSPrbDef(1 << 4, PT.CHARGE_UT, SV.WARN),
-        BMSPrbDef(1 << 5, PT.CHARGE_OT, SV.WARN),
-        BMSPrbDef(1 << 6, PT.DISCHARGE_UT, SV.WARN),
-        BMSPrbDef(1 << 7, PT.DISCHARGE_OT, SV.WARN),
+        BMSPrbDef(1 << 0, PT.CELL_UV, Sv.WARN),
+        BMSPrbDef(1 << 1, PT.CELL_OV, Sv.WARN),
+        BMSPrbDef(1 << 2, PT.PACK_UV, Sv.WARN),
+        BMSPrbDef(1 << 3, PT.PACK_OV, Sv.WARN),
+        BMSPrbDef(1 << 4, PT.CHARGE_UT, Sv.WARN),
+        BMSPrbDef(1 << 5, PT.CHARGE_OT, Sv.WARN),
+        BMSPrbDef(1 << 6, PT.DISCHARGE_UT, Sv.WARN),
+        BMSPrbDef(1 << 7, PT.DISCHARGE_OT, Sv.WARN),
     )
 
     @override
@@ -127,7 +127,7 @@ class BMS(BaseBMS):
         self._msg_event.set()
 
     @staticmethod
-    def _read_int16(data: bytes, pos: int, signed: bool = False) -> int:
+    def _read_int16(data: bytes, pos: int, *, signed: bool = False) -> int:
         return int.from_bytes(data[pos : pos + 2], byteorder="big", signed=signed)
 
     @override

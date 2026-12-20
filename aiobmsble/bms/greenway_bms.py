@@ -162,7 +162,8 @@ class BMS(BaseBMS):
     @cache
     def _cmd(addr: int) -> bytes:
         """Assemble a Greenway BMS command."""
-        assert addr > 0 and addr < 256
+        assert addr > 0
+        assert addr < 256
         length: Final[dict[int, int]] = {
             8: 32,
             9: 4,

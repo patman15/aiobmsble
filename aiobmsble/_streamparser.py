@@ -12,11 +12,11 @@ class StreamParser:
 
     MAX_SIZE: Final[int] = 1024
 
-    def __init__(self, DLE: int = 0x10, STX: int = 0x02, ETX: int = 0x03) -> None:
+    def __init__(self, dle: int = 0x10, stx: int = 0x02, etx: int = 0x03) -> None:
         """Initialize parser with specified control characters."""
-        self.DLE: Final[int] = DLE
-        self.STX: Final[int] = STX
-        self.ETX: Final[int] = ETX
+        self.DLE: Final[int] = dle
+        self.STX: Final[int] = stx
+        self.ETX: Final[int] = etx
         self._in_frame: bool = False
         self._escaped: bool = False
         self._buffer: bytearray = bytearray()

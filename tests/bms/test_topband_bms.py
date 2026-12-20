@@ -323,7 +323,7 @@ def test_invalid_frame_coding(caplog: pytest.LogCaptureFixture) -> None:
         )
 
         for chunk in bad_chunks:
-            bms._notification_handler(cast(BleakGATTCharacteristic, None), bytearray(chunk))
+            bms._notification_handler(cast("BleakGATTCharacteristic", None), bytearray(chunk))
 
     assert not bms._msg
     assert not bms._msg_event.is_set()

@@ -192,7 +192,7 @@ class BMS(BaseBMS):
             self._msg[BMS._BAL_POS : BMS._BAL_POS + 2], byteorder="little"
         )
         if not result.get("pack_count"):  # zero on all packs except the master
-            result |= cast(BMSSample, pack)  # overwrite if pack is individual device
+            result |= cast("BMSSample", pack)  # overwrite if pack is individual device
         else:
             result["packs"] = [pack]
         return result

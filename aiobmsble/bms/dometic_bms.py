@@ -209,7 +209,7 @@ class BMS(BaseBMS):
             self._msg_event.clear()
 
     @staticmethod
-    def _cellV(
+    def _cell_v(
         data: dict[int, bytes],
         *,
         cells: int,
@@ -260,7 +260,7 @@ class BMS(BaseBMS):
             result: BMSSample = BMSSample(pack_count=len(self._data_final))
             for pack in sorted(self._data_final):
                 pack_result: BMSSample = self._decode_data(BMS._FIELDS, self._data_final[pack])
-                pack_result["cell_voltages"] = BMS._cellV(self._data_final[pack], cells=4)
+                pack_result["cell_voltages"] = BMS._cell_v(self._data_final[pack], cells=4)
                 result.setdefault("packs", []).append(pack_result)
         finally:
             self._data_final.clear()

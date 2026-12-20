@@ -13,7 +13,7 @@ from aiobmsble import BMSConfig, TempSensor as TS, TSKind
     [("sensitive", True), ("", False)],
     ids=["secret-set", "secret-empty"],
 )
-def test_BMSConfig_repr_hides_secret(secret: str, expected: bool) -> None:
+def test_bmsconfig_repr_hides_secret(secret: str, expected: bool) -> None:
     """Indicate whether a secret is set without exposing its value."""
     config = BMSConfig(secret=secret)
 
@@ -28,7 +28,7 @@ def test_dropped_re_exports() -> None:
     assert not hasattr(aiobmsble, "bms_identify")
 
 
-def test_TempSensor() -> None:
+def test_tempsensor() -> None:
     """Test correct behaviour of TS and with int, float."""
     # Test equality with float
     assert TS(3.14) == 3.14
@@ -77,7 +77,7 @@ def test_TempSensor() -> None:
     assert repr(TS(25, TSKind.PCB)) == "TempSensor(25, TSKind.PCB)"
 
 
-def test_TempSensor_conversion() -> None:
+def test_tempsensor_conversion() -> None:
     """Test int() and round() operate on the value of TS."""
     assert int(TS(21.6, TSKind.CELL)) == 21
     assert int(TS(-2.7)) == -2
@@ -86,7 +86,7 @@ def test_TempSensor_conversion() -> None:
     assert round(TS(21.66), 1) == 21.7
 
 
-def test_TempSensor_format() -> None:
+def test_tempsensor_format() -> None:
     """Test format() delegates to the value of TS."""
     assert f"{TS(21.66):.1f}" == "21.7"
     assert f"{TS(-2.5, TSKind.CELL):06.2f}" == "-02.50"
@@ -95,7 +95,7 @@ def test_TempSensor_format() -> None:
     assert format(TS(7.0), "") == "7.0"
 
 
-def test_TempSensor_ordering() -> None:
+def test_tempsensor_ordering() -> None:
     """Test ordering of TS by value with TS, int and float."""
     assert TS(1.0, TSKind.CELL) < TS(2.0)
     assert TS(2.0, TSKind.CELL) <= TS(2.0, TSKind.MOSFET)

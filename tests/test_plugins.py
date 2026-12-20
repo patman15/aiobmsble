@@ -1,13 +1,12 @@
 """Test the common functionality of aiobmsble library plugins."""
 
-from collections.abc import Awaitable, Callable
 import importlib
 import inspect
 from pathlib import Path
 import pkgutil
 import random
 from types import ModuleType
-from typing import Any, Final, TypeAliasType, get_args, get_type_hints
+from typing import TYPE_CHECKING, Any, Final, TypeAliasType, get_args, get_type_hints
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.service import BleakGATTService
@@ -22,6 +21,9 @@ from aiobmsble.utils import _load_bms_plugins
 from tests.bluetooth import generate_ble_device
 from tests.conftest import MockBleakClient
 from tests.test_basebms import is_instance_of_type
+
+if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
 
 _SEVERITY_WORDS: Final[frozenset[str]] = frozenset(
     {
@@ -45,7 +47,9 @@ def test_advertisements_unique() -> None:
         for bms_under_test in _load_bms_plugins():
             supported: bool = bms_under_test.BMS.matches(adv, address)
             assert supported == (f"aiobmsble.bms.{bms_real}" == bms_under_test.__name__), (
-                f"{adv} {'incorrectly matches' if supported else 'does not match'} {bms_under_test.__name__}!"
+                f"{adv} "
+                f"{'incorrectly matches' if supported else 'does not match'} "
+                f"{bms_under_test.__name__}!"
             )
 
 
@@ -61,12 +65,12 @@ def get_defined_methods(cls: type) -> list[str]:
     """Return method/property names defined directly in the class, in source order."""
 
     def first_lineno(obj: object) -> int | None:
-        """Extract the first line number from functions, staticmethods, classmethods, or properties."""
+        """Extract the first line number from a function/classmethod/staticmethod/property."""
         if inspect.isfunction(obj):
             return obj.__code__.co_firstlineno
 
         if isinstance(obj, (staticmethod, classmethod)):
-            func = obj.__func__
+            func: object = getattr(obj, "__func__", None)
             if inspect.isfunction(func):
                 return func.__code__.co_firstlineno
 
@@ -280,11 +284,12 @@ def _iter_data_points(obj: object) -> list[BMSDp[Any]]:
     """Collect all BMSDp entries from (nested) tuples, lists and dicts."""
     if isinstance(obj, BMSDp):
         return [obj]
+    entries: list[object] = []
     if isinstance(obj, dict):
-        obj = list(obj.values())
-    if isinstance(obj, (tuple, list)):
-        return [dp for item in obj for dp in _iter_data_points(item)]
-    return []
+        entries = list(obj.values())
+    elif isinstance(obj, (tuple, list)):
+        entries = list(obj)
+    return [dp for item in entries for dp in _iter_data_points(item)]
 
 
 def test_data_point_result_types() -> None:
@@ -302,8 +307,6 @@ def test_data_point_result_types() -> None:
             for dp in _iter_data_points(attr):
                 # list fields (cells, temperatures) may be converted per element or as a list
                 expected: Any = hints[dp.key]
-                # if get_origin(expected) is list:
-                #     expected = expected | get_args(expected)[0]
                 for raw in probes:
                     try:
                         value: Any = dp.fct(raw)

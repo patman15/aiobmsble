@@ -466,7 +466,8 @@ async def test_update_wo_auth(
         if isinstance(char_specifier, str) and normalize_uuid_str(
             char_specifier
         ) == normalize_uuid_str("fffa"):
-            raise BleakCharacteristicNotFoundError("MockTDTBleakClient")
+            msg = "MockTDTBleakClient"
+            raise BleakCharacteristicNotFoundError(msg)
         return False
 
     patch_bms_timeout()
@@ -612,7 +613,7 @@ async def test_invalid_response(
     await bms.disconnect()
 
 
-async def test_incorrect_CRC(
+async def test_incorrect_crc(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
     patch_bms_timeout,
@@ -625,9 +626,9 @@ async def test_incorrect_CRC(
         "RESP",
         MockTDTBleakClient.RESP
         | {
-            0x8D: b"\x7e\x04\x01\x03\x00\x8d\x00\x27\x10\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
-            b"\x00\x00\x00\x00\x00\x06\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x0e\xfe"
-            b"\x00\x00\x00\x00\x00\x00\x00\x3f\xff\x0d"
+            0x8D: b"\x7e\x04\x01\x03\x00\x8d\x00\x27\x10\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+            b"\x00\x00\x00\x00\x00\x00\x06\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x0e"
+            b"\xfe\x00\x00\x00\x00\x00\x00\x00\x3f\xff\x0d"
         },
     )
 
@@ -690,7 +691,8 @@ async def test_init_fail(
         return b"\x00"
 
     async def throw_response(*_args, **_kwargs) -> bytes:
-        raise BleakDeviceNotFoundError("MockTDTBleakClient")
+        msg = "MockTDTBleakClient"
+        raise BleakDeviceNotFoundError(msg)
 
     monkeypatch.setattr(MockTDTBleakClient, "RESP", _PROTO_DEFS["16S6Tv0.0"])
     monkeypatch.setattr(
