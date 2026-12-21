@@ -1,5 +1,6 @@
 """Module to support ECO-WORTHY BMS.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -12,7 +13,7 @@ from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, crc_modbus
+from aiobmsble.plugin import BMSDp, BMSValue, CellDp, MatcherPattern, TempDp, crc_modbus
 
 
 class BMS(BaseBMS):
@@ -132,15 +133,15 @@ class BMS(BaseBMS):
         )
 
         result["cell_voltages"] = BMS._decode_cells(
-            self._msg[0xA2],
-            cells=result.get("cell_count", 0),
-            start=BMS._CELL_POS + 2,
+            self._msg[0xA2], CellDp(values=result.get("cell_count", 0), start=BMS._CELL_POS + 2)
         )
         result["temperatures"] = BMS._decode_temp(
             self._msg[0xA2],
-            values=result.get("temp_count", 0),
-            start=BMS._TEMP_POS + 2,
-            divider=10,
+            TempDp(
+                start=BMS._TEMP_POS + 2,
+                values=result.get("temp_count", 0),
+                divider=10,
+            ),
         )
 
         self._msg.clear()

@@ -1,5 +1,6 @@
 """Module to support TianPwr BMS.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -9,10 +10,10 @@ from typing import ClassVar, Final, override
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as SV, TSKind
+from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as Sv, TSKind
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
-from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, b2str
+from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, CellDp, MatcherPattern, TempDp, b2str
 
 
 class BMS(BaseBMS):
@@ -46,17 +47,17 @@ class BMS(BaseBMS):
     # temperature status 31-16 (warnings 31-24, protections 23-16), alarms 15-0
     _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = (
         # alarms (bits 0-15)
-        BMSPrbDef(1 << 0, PT.CELL_IMBALANCE, SV.WARN),
+        BMSPrbDef(1 << 0, PT.CELL_IMBALANCE, Sv.WARN),
         BMSPrbDef(1 << 1, PT.FET_FAILURE),
-        BMSPrbDef(1 << 2, PT.OTHER, SV.FAULT, text="SD card"),
-        BMSPrbDef(1 << 3, PT.OTHER, SV.FAULT, text="SPI"),
-        BMSPrbDef(1 << 4, PT.OTHER, SV.FAULT, text="EEPROM"),
-        BMSPrbDef(1 << 5, PT.OTHER, SV.FAULT, text="LED"),
-        BMSPrbDef(1 << 6, PT.OTHER, SV.FAULT, text="Buzzer"),
+        BMSPrbDef(1 << 2, PT.OTHER, Sv.FAULT, text="SD card"),
+        BMSPrbDef(1 << 3, PT.OTHER, Sv.FAULT, text="SPI"),
+        BMSPrbDef(1 << 4, PT.OTHER, Sv.FAULT, text="EEPROM"),
+        BMSPrbDef(1 << 5, PT.OTHER, Sv.FAULT, text="LED"),
+        BMSPrbDef(1 << 6, PT.OTHER, Sv.FAULT, text="Buzzer"),
         BMSPrbDef(1 << 7, PT.LOW_SOC),
         BMSPrbDef(1 << 8, PT.FET_OT),
-        BMSPrbDef(1 << 9, PT.FET_OT, SV.WARN),
-        BMSPrbDef(1 << 10, PT.OTHER, SV.FAULT, text="Current limiter board"),
+        BMSPrbDef(1 << 9, PT.FET_OT, Sv.WARN),
+        BMSPrbDef(1 << 10, PT.OTHER, Sv.FAULT, text="Current limiter board"),
         BMSPrbDef(1 << 11, PT.SENSOR_FAILURE, text="Sampling"),
         BMSPrbDef(1 << 12, PT.CELL_FAILURE),
         BMSPrbDef(1 << 13, PT.SENSOR_FAILURE, text="NTC"),
@@ -71,32 +72,32 @@ class BMS(BaseBMS):
         BMSPrbDef(1 << 21, PT.SYSTEM_UT),
         BMSPrbDef(1 << 22, PT.FET_OT),
         BMSPrbDef(1 << 23, PT.FET_UT),
-        BMSPrbDef(1 << 24, PT.CHARGE_OT, SV.WARN),
-        BMSPrbDef(1 << 25, PT.CHARGE_UT, SV.WARN),
-        BMSPrbDef(1 << 26, PT.DISCHARGE_OT, SV.WARN),
-        BMSPrbDef(1 << 27, PT.DISCHARGE_UT, SV.WARN),
-        BMSPrbDef(1 << 28, PT.SYSTEM_OT, SV.WARN),
-        BMSPrbDef(1 << 29, PT.SYSTEM_UT, SV.WARN),
-        BMSPrbDef(1 << 30, PT.FET_OT, SV.WARN),
-        BMSPrbDef(1 << 31, PT.FET_UT, SV.WARN),
+        BMSPrbDef(1 << 24, PT.CHARGE_OT, Sv.WARN),
+        BMSPrbDef(1 << 25, PT.CHARGE_UT, Sv.WARN),
+        BMSPrbDef(1 << 26, PT.DISCHARGE_OT, Sv.WARN),
+        BMSPrbDef(1 << 27, PT.DISCHARGE_UT, Sv.WARN),
+        BMSPrbDef(1 << 28, PT.SYSTEM_OT, Sv.WARN),
+        BMSPrbDef(1 << 29, PT.SYSTEM_UT, Sv.WARN),
+        BMSPrbDef(1 << 30, PT.FET_OT, Sv.WARN),
+        BMSPrbDef(1 << 31, PT.FET_UT, Sv.WARN),
         # current status (bits 32-47), bits 32 and 33 are FET state (not a problem)
         BMSPrbDef(1 << 34, PT.CHARGE_OC),
         BMSPrbDef(1 << 35, PT.SHORT_CIRCUIT),
-        BMSPrbDef(1 << 36, PT.DISCHARGE_OC, SV.PROTECT, text="Discharge overcurrent 1"),
-        BMSPrbDef(1 << 37, PT.DISCHARGE_OC, SV.PROTECT, text="Discharge overcurrent 2"),
-        BMSPrbDef(1 << 38, PT.CHARGE_OC, SV.WARN, text="Charge current"),
-        BMSPrbDef(1 << 39, PT.DISCHARGE_OC, SV.WARN, text="Discharge current"),
-        BMSPrbDef(1 << 46, PT.FET_LOCKED, SV.PROTECT, text="Anti-theft lock"),
+        BMSPrbDef(1 << 36, PT.DISCHARGE_OC, Sv.PROTECT, text="Discharge overcurrent 1"),
+        BMSPrbDef(1 << 37, PT.DISCHARGE_OC, Sv.PROTECT, text="Discharge overcurrent 2"),
+        BMSPrbDef(1 << 38, PT.CHARGE_OC, Sv.WARN, text="Charge current"),
+        BMSPrbDef(1 << 39, PT.DISCHARGE_OC, Sv.WARN, text="Discharge current"),
+        BMSPrbDef(1 << 46, PT.FET_LOCKED, Sv.PROTECT, text="Anti-theft lock"),
         # voltage status (bits 48-63), bit 63 is sleep (not a problem)
         BMSPrbDef(1 << 48, PT.CELL_OV),
         BMSPrbDef(1 << 49, PT.CELL_UV),
         BMSPrbDef(1 << 50, PT.PACK_OV),
         BMSPrbDef(1 << 51, PT.PACK_UV),
-        BMSPrbDef(1 << 52, PT.CELL_OV, SV.WARN),
-        BMSPrbDef(1 << 53, PT.CELL_UV, SV.WARN),
-        BMSPrbDef(1 << 54, PT.PACK_OV, SV.WARN),
-        BMSPrbDef(1 << 55, PT.PACK_UV, SV.WARN),
-        BMSPrbDef(1 << 56, PT.CELL_IMBALANCE, SV.WARN),
+        BMSPrbDef(1 << 52, PT.CELL_OV, Sv.WARN),
+        BMSPrbDef(1 << 53, PT.CELL_UV, Sv.WARN),
+        BMSPrbDef(1 << 54, PT.PACK_OV, Sv.WARN),
+        BMSPrbDef(1 << 55, PT.PACK_UV, Sv.WARN),
+        BMSPrbDef(1 << 56, PT.CELL_IMBALANCE, Sv.WARN),
     )
     _CMDS: Final = frozenset(field.idx for field in _FIELDS) | set({0x87})
 
@@ -182,19 +183,21 @@ class BMS(BaseBMS):
         for cmd in range(0x88, 0x89 + min(result.get("cell_count", 0), BMS._MAX_CELLS) // 8):
             await self._await_msg(BMS._cmd(cmd))
             result["cell_voltages"] = result.setdefault("cell_voltages", []) + BMS._decode_cells(
-                self._msg.get(cmd, b""), cells=8, start=3
+                self._msg.get(cmd, b""), CellDp(values=8, start=3)
             )
 
         result["temperatures"] = BMS._decode_temp(
             self._msg[0x87],
-            values=min(BMS._MAX_TEMP, result.get("temp_count", 0)),
-            start=3,
-            divider=10,
+            TempDp(
+                start=3,
+                values=min(BMS._MAX_TEMP, result.get("temp_count", 0)),
+                divider=10,
+            ),
         )
 
         for idx, sensor_t in ((9, TSKind.AMBIENT), (11, TSKind.MOSFET)):
             result["temperatures"] += BMS._decode_temp(
-                self._msg[0x83], start=idx, divider=10, types=(sensor_t,)
+                self._msg[0x83], TempDp(start=idx, divider=10, types=(sensor_t,))
             )
 
         return result

@@ -1,4 +1,9 @@
-"""Test the Seplos BMS implementation."""
+"""Test the Seplos BMS implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 from collections.abc import Buffer
 from uuid import UUID
@@ -257,9 +262,8 @@ class MockSeplosBleakClient(MockBleakClient):
         """Issue write command to GATT."""
 
         assert self._notify_callback, "write to characteristics but notification not enabled"
-        assert isinstance(char_specifier, str) and normalize_uuid_str(
-            char_specifier
-        ) == normalize_uuid_str("fff2")
+        assert isinstance(char_specifier, str)
+        assert normalize_uuid_str(char_specifier) == normalize_uuid_str("fff2")
 
         await self.send_frag_response(data)
 
@@ -336,12 +340,11 @@ class MockRedundantMessageBleakClient(MockSeplosBleakClient):
         device: int = req[0]
         start: int = int.from_bytes(req[2:4], byteorder="big")
 
-        if self.patch_main and device == 0x00:  # EMS device
-            if start & 0xF000 == 0x2000:
-                return self.RESP["EIA"]
-        if self.patch_pkg and device and device <= 0x10:  # BMS battery packs
-            if start & 0xF000 == 0x1000:
-                return self.RESP[f"PIA{device}"]
+        if self.patch_main and device == 0x00 and start & 0xF000 == 0x2000:  # EMS device
+            return self.RESP["EIA"]
+        # BMS battery packs
+        if self.patch_pkg and device and device <= 0x10 and start & 0xF000 == 0x1000:
+            return self.RESP[f"PIA{device}"]
 
         return super()._response(data)
 
@@ -466,7 +469,7 @@ async def test_invalid_message(patch_bleak_client, patch_bms_timeout) -> None:
 async def test_redundant_response(
     monkeypatch: pytest.MonkeyPatch, patch_bleak_client, patch_bms_timeout
 ) -> None:
-    """Test data update with BMS returning not full set of response frames, answering wrong types."""
+    """Test BMS update returning not full set of response frames, answering wrong types."""
 
     patch_bms_timeout()
     patch_bleak_client(MockRedundantMessageBleakClient)

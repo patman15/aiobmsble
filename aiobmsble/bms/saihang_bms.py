@@ -1,5 +1,6 @@
 """Module to support Saihang BMS.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -11,7 +12,7 @@ from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, TSKind
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, crc_modbus
+from aiobmsble.plugin import BMSDp, BMSValue, CellDp, MatcherPattern, TempDp, crc_modbus
 
 
 class BMS(BaseBMS):
@@ -106,22 +107,26 @@ class BMS(BaseBMS):
 
         result: BMSSample = BMS._decode_data(BMS._FIELDS, self._msg)
         result["cell_voltages"] = BMS._decode_cells(
-            self._msg, cells=result.get("cell_count", 0), start=45
+            self._msg, CellDp(values=result.get("cell_count", 0), start=45)
         )
         result["temperatures"] = BMS._decode_temp(
             self._msg,
-            values=result.get("temp_count", 0),
-            start=87,
-            offset=2730,
-            divider=10,
-            types=(TSKind.CELL,) * result.get("temp_count", 0),
+            TempDp(
+                start=87,
+                values=result.get("temp_count", 0),
+                offset=2730,
+                divider=10,
+                types=(TSKind.CELL,) * result.get("temp_count", 0),
+            ),
         ) + BMS._decode_temp(
             self._msg,
-            values=2,
-            start=107,
-            offset=2730,
-            divider=10,
-            types=(TSKind.MOSFET, TSKind.AMBIENT),
+            TempDp(
+                start=107,
+                values=2,
+                offset=2730,
+                divider=10,
+                types=(TSKind.MOSFET, TSKind.AMBIENT),
+            ),
         )
         result["temp_count"] = len(result["temperatures"])
 

@@ -1,5 +1,6 @@
 """Module to support Braun Power BMS.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -11,9 +12,10 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSLimits, BMSSample, Limit, TSKind
+from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
-from aiobmsble.plugin import BMSDp, BMSValue, LimitDp, MatcherPattern, b2str
+from aiobmsble.plugin import BMSDp, BMSValue, CellDp, LimitDp, MatcherPattern, TempDp, b2str
 
 
 class BMS(BaseBMS):
@@ -23,6 +25,7 @@ class BMS(BaseBMS):
     _HEAD: Final[bytes] = b"\x7b"  # header for responses
     _TAIL: Final[int] = 0x7D  # tail for command
     _MIN_LEN: Final[int] = 4  # minimum frame size
+    _MAX_DATA_LEN: Final[int] = 0xFF  # maximum data length (single byte)
     _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp("cell_count", 3, 1, False, idx=0x2),
         BMSDp("temp_count", 3, 1, False, idx=0x3),
@@ -79,8 +82,8 @@ class BMS(BaseBMS):
                 LimitDp(Limit.DISCHARGE_UTP, "delay", 22, scale=0.001),
             ),
         ),
-        (
-            0x07,  # charge/discharge overcurrent: 6 words, current [10 mA], trip delay [ms], recovery delay
+        (  # charge/discharge overcurrent: 6 words, current [10 mA], trip delay [ms], recovery delay
+            0x07,
             12,
             (
                 LimitDp(Limit.CHARGE_OCP, "trip", 0, scale=0.01),
@@ -228,7 +231,7 @@ class BMS(BaseBMS):
     @staticmethod
     def _cmd(cmd: int, data: bytes = b"") -> bytes:
         """Assemble a Braun Power BMS command."""
-        assert len(data) <= 255, "data length must be a single byte."
+        raise_if(len(data) <= BMS._MAX_DATA_LEN, ValueError, "data length must be a single byte")
         return bytes([*BMS._HEAD, cmd, len(data), *data, BMS._TAIL])
 
     @override
@@ -241,15 +244,17 @@ class BMS(BaseBMS):
 
         data: BMSSample = BMS._decode_data(BMS._FIELDS, self._msg)
         data["cell_voltages"] = BMS._decode_cells(
-            self._msg[0x2], cells=data.get("cell_count", 0), start=4
+            self._msg[0x2], CellDp(values=data.get("cell_count", 0), start=4)
         )
         data["temperatures"] = BMS._decode_temp(
             self._msg[0x3],
-            values=data.get("temp_count", 0),
-            start=4,
-            offset=2731,
-            divider=10,
-            types=(TSKind.CELL,) * data.get("temp_count", 0),
+            TempDp(
+                start=4,
+                values=data.get("temp_count", 0),
+                offset=2731,
+                divider=10,
+                types=(TSKind.CELL,) * data.get("temp_count", 0),
+            ),
         )
 
         return data

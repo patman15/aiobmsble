@@ -1,5 +1,6 @@
 """Plugin-author API for aiobmsble: types and helpers to implement BMS plugins.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -9,16 +10,20 @@ from dataclasses import dataclass
 from itertools import takewhile
 from typing import Any, Final, Literal, TypedDict
 
-from aiobmsble import BMSProblem, Limit, PrbType, Severity
+from aiobmsble import BMSProblem, Limit, PrbType, Severity, TSKind
 
 __all__: list[str] = [
+    "UINT8_MAX",
+    "UINT16_MAX",
     "BMSDp",
     "BMSPackValue",
     "BMSPrbDef",
     "BMSValue",
+    "CellDp",
     "CommonValue",
     "LimitDp",
     "MatcherPattern",
+    "TempDp",
     "ThresholdAttr",
     "b2str",
     "crc8",
@@ -30,6 +35,10 @@ __all__: list[str] = [
     "lstr2int",
     "swap32",
 ]
+
+# unsigned integer limits used for range checks
+UINT8_MAX: Final[int] = 0xFF
+UINT16_MAX: Final[int] = 0xFFFF
 
 type CommonValue = Literal[
     "battery_health",
@@ -98,6 +107,33 @@ class BMSDp[K: (BMSValue, BMSPackValue)]:
     signed: bool  # signed value
     fct: Callable[[int], Any] = lambda x: x  # conversion function (default do nothing)
     idx: int = -1  # array index containing the message to be parsed
+
+
+@dataclass(frozen=True, slots=True)
+class CellDp:
+    """Location and conversion of a cell voltage array in a raw frame."""
+
+    start: int  # byte offset of the first cell
+    values: int = 1  # number of cells to read
+    size: int = 2  # size in bytes per cell
+    gap: int = 0  # bytes to skip between cells
+    byteorder: Literal["little", "big"] = "big"  # byte order of the values
+    divider: int = 1000  # raw value divided by, e.g. 1000 (mV -> V)
+
+
+@dataclass(frozen=True, slots=True)
+class TempDp:
+    """Location and conversion of a temperature sensor array in a raw frame."""
+
+    start: int  # byte offset of the first sensor
+    values: int = 1  # number of sensors to read
+    size: int = 2  # size in bytes per sensor
+    gap: int = 0  # bytes to skip between sensors
+    byteorder: Literal["little", "big"] = "big"  # byte order of the values
+    signed: bool = True  # signed value
+    offset: float = 0.0  # raw value shifted by before division (e.g. Kelvin 273.15)
+    divider: int = 1  # raw value divided by, e.g. 10 (°C x 10 -> °C)
+    types: tuple[TSKind, ...] = ()  # sensor types in parsing sequence, empty: GENERIC
 
 
 type ThresholdAttr = Literal["trip", "release", "delay"]
@@ -211,7 +247,7 @@ def lstr2int(string: str) -> int:
     return int("".join(takewhile(str.isdigit, string)))
 
 
-def swap32(value: int, signed: bool = False) -> int:
+def swap32(value: int, *, signed: bool = False) -> int:
     """Swap high and low 16bit in 32bit integer."""
     value = ((value >> 16) & 0xFFFF) | (value & 0xFFFF) << 16
     if signed and value & 0x80000000:

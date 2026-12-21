@@ -1,4 +1,9 @@
-"""Test the ABC BMS implementation."""
+"""Test the ABC BMS implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 import asyncio
 from collections.abc import Buffer
@@ -14,7 +19,7 @@ from aiobmsble import (
     BMSProblem,
     BMSSample,
     PrbType as PT,
-    Severity as SV,
+    Severity as Sv,
     TempSensor as TS,
     TSKind,
 )
@@ -245,9 +250,9 @@ async def test_problem_response(
     assert result.get("problem", False)  # expect a problem report
     assert result.get("problem_code", 0) == (0x1 if problem_response[1] == "first_bit" else 0x8000)
     assert result.get("problems") == (
-        [BMSProblem(PT.CELL_OV, SV.PROTECT, "Cell overvoltage")]
+        [BMSProblem(PT.CELL_OV, Sv.PROTECT, "Cell overvoltage")]
         if problem_response[1] == "first_bit"
-        else [BMSProblem(PT.PACK_OV, SV.PROTECT, "Pack overvoltage")]
+        else [BMSProblem(PT.PACK_OV, Sv.PROTECT, "Pack overvoltage")]
     )
 
     await bms.disconnect()

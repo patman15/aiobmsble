@@ -1,5 +1,6 @@
 """Module to support JBD smart BMS.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -11,9 +12,21 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, PrbType as PT, TSKind
+from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSAuthError, BMSDataError
-from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, b2str, crc_sum, swap32
+from aiobmsble.plugin import (
+    UINT8_MAX,
+    BMSDp,
+    BMSPrbDef,
+    BMSValue,
+    CellDp,
+    MatcherPattern,
+    TempDp,
+    b2str,
+    crc_sum,
+    swap32,
+)
 
 
 class BMS(BaseBMS):
@@ -26,6 +39,8 @@ class BMS(BaseBMS):
     _VALID_CMD: frozenset[int] = frozenset({0x03, 0x04, 0x05})
     _TAIL: Final[int] = 0x77  # tail for command
     _INIT_LEN: Final[int] = 5  # initialization frame size
+    _INIT_CMD: Final[int] = 0x15  # initialization command/message type
+    _INIT_SEQ: Final[int] = 0x01  # expected initialization sequence/length byte
     _INFO_LEN: Final[int] = 7  # minimum frame size
     _BASIC_INFO: Final[int] = 23  # basic info data length
     _MAX_CELL_COUNT: Final[int] = 32  # maximum number of cells supported
@@ -150,7 +165,7 @@ class BMS(BaseBMS):
             pass
         return result
 
-    def _notify_init_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
+    def _notify_init_handler(self, _sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new init data arrives)."""
         self._log.debug("RX BLE data: %s", data)
 
@@ -165,7 +180,7 @@ class BMS(BaseBMS):
         if not self._check_integrity(data, crc_sum, slice(2, -1), slice(-1, None)):
             return
 
-        if data[2] != 0x15 or data[3] != 0x01:
+        if data[2] != BMS._INIT_CMD or data[3] != BMS._INIT_SEQ:
             self._log.debug("unexpected response")
             return
 
@@ -182,17 +197,18 @@ class BMS(BaseBMS):
             try:
                 await self._await_msg(
                     BMS._HEAD_INIT
-                    + b"\x15"
+                    + BMS._INIT_CMD.to_bytes(1)
                     + len(self._cfg.secret).to_bytes(1)
                     + data
-                    + ((0x15 + len(self._cfg.secret) + sum(data)) & 0xFF).to_bytes(1)
+                    + ((BMS._INIT_CMD + len(self._cfg.secret) + sum(data)) & 0xFF).to_bytes(1)
                 )
             except TimeoutError:
                 self._log.warning("Failed to initialize connection with secret")
                 raise
             if self._msg[4] != 0x00:
                 self._log.warning("incorrect secret")
-                raise BMSAuthError("Incorrect secret.")
+                msg = "Incorrect secret."
+                raise BMSAuthError(msg)
 
             await self._client.stop_notify(BMS._uuid_rx())
 
@@ -253,8 +269,8 @@ class BMS(BaseBMS):
     @lru_cache(maxsize=32)
     def _cmd(cmd: int, data: bytes = b"") -> bytes:
         """Assemble a JBD BMS command."""
-        assert 0 <= cmd <= 0xFF
-        assert len(data) <= 0xFF
+        raise_if(0 <= cmd <= UINT8_MAX, ValueError, f"cmd must be in [0, 255], got {cmd}")
+        raise_if(len(data) <= UINT8_MAX, ValueError, f"data length must be <= 255, got {len(data)}")
         frame = bytes(BMS._HEAD_CMD + cmd.to_bytes(1) + len(data).to_bytes(1) + data)
 
         return frame + BMS._crc(frame[2:]).to_bytes(2, "big") + BMS._TAIL.to_bytes(1)
@@ -279,17 +295,19 @@ class BMS(BaseBMS):
 
         result["temperatures"] = BMS._decode_temp(
             self._msg,
-            values=result.get("temp_count", 0),
-            start=27,
-            signed=False,
-            offset=2731,
-            divider=10,
-            types=self._TEMP_TYPES,
+            TempDp(
+                start=27,
+                values=result.get("temp_count", 0),
+                signed=False,
+                offset=2731,
+                divider=10,
+                types=self._TEMP_TYPES,
+            ),
         )
 
         await self._await_cmd_resp(0x04)
         result["cell_voltages"] = BMS._decode_cells(
-            self._msg, cells=result.get("cell_count", 0), start=4, byteorder="big"
+            self._msg, CellDp(values=result.get("cell_count", 0), start=4, byteorder="big")
         )
 
         return result

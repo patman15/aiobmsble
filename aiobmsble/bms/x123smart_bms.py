@@ -1,17 +1,19 @@
 r"""Module to support 123\\SmartBMS (123electric) generation 3.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 import asyncio
 from collections.abc import Iterable
-from typing import ClassVar, Final, Literal, override
+from typing import ClassVar, Final, Literal, cast, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSLimits, BMSSample, Limit, TempSensor, Threshold, TSKind
+from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSAuthError, BMSCommandRejectedError, BMSDataError
 from aiobmsble.plugin import BMSDp, BMSValue, LimitDp, MatcherPattern
@@ -24,7 +26,7 @@ class BMS(BaseBMS):
 
     ACCEPT_SECRET: ClassVar[bool] = True  # requires a 4-digit PIN for authentication
 
-    _ALIVE_INTERVAL = 1.0  # s, keep-alive poll rate (app uses 330 ms)
+    _ALIVE_INTERVAL: ClassVar[float | None] = 1.0  # s, keep-alive poll rate (app uses 330 ms)
     _CR: Final[bytes] = b"\r"
     _SEP: Final[bytes] = b"_"
     _FIELDS: tuple[BMSDp[BMSValue], ...] = (
@@ -36,6 +38,8 @@ class BMS(BaseBMS):
     HEX_UPPER: Final[frozenset[int]] = frozenset(b"0123456789ABCDEF")
     _LMSG: Final[int] = -1  # last message index
     _MAX_HEX_LEN: Final[int] = 8  # maximum number of hex digits per value
+    _MIN_CELL_LINE_LEN: Final[int] = 7  # min cell line elements to read state2
+    _MIN_VERSION_LEN: Final[int] = 3  # minimum version string length (major, minor, build-start)
     _MSG_FMT: Final[dict[str, int]] = {
         "U": 5,
         "T": 5,
@@ -50,7 +54,7 @@ class BMS(BaseBMS):
     _REPLIES: Final[frozenset[bytes]] = frozenset({b"OK", b"NA", b"WRONG", b"KO"})
     _RESPS: frozenset[int] = frozenset(field.idx for field in _FIELDS)
     _T_OFFS: Final[int] = 0x114  # temperature offset
-    _TAGS: set[str] = set(_MSG_FMT.keys())
+    _TAGS: Final[frozenset[str]] = frozenset(_MSG_FMT)
     _V_SCALE: Final[float] = 0.005  # voltage scale factor
     # S2@ settings reply: field index in the ASCII message (checksum excluded)
     _LIMIT_FIELDS: Final[tuple[LimitDp, ...]] = (
@@ -104,7 +108,7 @@ class BMS(BaseBMS):
         await self._cmd_expect_ok(b"D!")
         await self._await_msg(b"V@" + BMS._CR)
         ver: Final[str] = self._msg.get(BMS._LMSG, b"").decode("ascii").split("_", 1)[0]
-        if len(ver) < 3:
+        if len(ver) < BMS._MIN_VERSION_LEN:
             raise BMSDataError
         build: Final[str] = ver[2:]
         await self._cmd_expect_ok(b"E!")
@@ -160,7 +164,8 @@ class BMS(BaseBMS):
             if cmd.startswith(b"PW"):
                 raise BMSAuthError(message)
             if cmd == b"E!" and not self._cfg.secret and reply:
-                raise BMSAuthError("Secret required.")
+                msg = "Secret required."
+                raise BMSAuthError(msg)
             raise BMSCommandRejectedError(message)
         self._msg.clear()
         self._msg_event.clear()
@@ -254,7 +259,9 @@ class BMS(BaseBMS):
     ) -> BMSSample:
         result: BMSSample = {}
         for field in fields:
-            assert isinstance(data, dict) and field.idx in data, "Invalid field index."
+            raise_if(isinstance(data, dict), TypeError, "Invalid data type")
+            data = cast("dict[int, bytes]", data)
+            raise_if(field.idx in data, KeyError, "Invalid field index")
 
             elements: list[bytes] = data[field.idx].split(BMS._SEP)
             pos: int = start + field.pos
@@ -283,7 +290,7 @@ class BMS(BaseBMS):
             cell_v.append(BMS._parse_int(elements[3]) * BMS._V_SCALE)
             cell_t.append(TempSensor(BMS._parse_int(elements[4]) - BMS._T_OFFS, TSKind.CELL))
             cell_s |= BMS._parse_int(elements[5])
-            if len(elements) >= 7:
+            if len(elements) >= BMS._MIN_CELL_LINE_LEN:
                 cell_s |= BMS._parse_int(elements[6]) << 8
 
         return {

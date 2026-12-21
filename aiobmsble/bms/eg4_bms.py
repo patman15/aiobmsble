@@ -1,5 +1,6 @@
 """Module to support EG4 BMS.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -9,9 +10,9 @@ from typing import ClassVar, Final, Literal, override
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as SV, TSKind
+from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as Sv, TSKind
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, crc_modbus
+from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, CellDp, MatcherPattern, TempDp, crc_modbus
 
 
 class BMS(BaseBMS):
@@ -36,20 +37,20 @@ class BMS(BaseBMS):
     )
     # problem_code contains registers 26 (warning), 27 (protection), and 28 (error code).
     _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = (
-        BMSPrbDef(1 << 32, PT.PACK_OV, SV.WARN),
-        BMSPrbDef(1 << 33, PT.CELL_OV, SV.WARN),
-        BMSPrbDef(1 << 34, PT.PACK_UV, SV.WARN),
-        BMSPrbDef(1 << 35, PT.CELL_UV, SV.WARN),
-        BMSPrbDef(1 << 36, PT.CHARGE_OC, SV.WARN),
-        BMSPrbDef(1 << 37, PT.DISCHARGE_OC, SV.WARN),
-        BMSPrbDef(1 << 38, PT.SYSTEM_OT, SV.WARN),
-        BMSPrbDef(1 << 39, PT.FET_OT, SV.WARN),
-        BMSPrbDef(1 << 40, PT.CHARGE_OT, SV.WARN),
-        BMSPrbDef(1 << 41, PT.DISCHARGE_OT, SV.WARN),
-        BMSPrbDef(1 << 42, PT.CHARGE_UT, SV.WARN),
-        BMSPrbDef(1 << 43, PT.DISCHARGE_UT, SV.WARN),
-        BMSPrbDef(1 << 44, PT.LOW_SOC, SV.WARN),
-        BMSPrbDef(1 << 45, PT.OTHER, SV.WARN, text="Float stopped"),
+        BMSPrbDef(1 << 32, PT.PACK_OV, Sv.WARN),
+        BMSPrbDef(1 << 33, PT.CELL_OV, Sv.WARN),
+        BMSPrbDef(1 << 34, PT.PACK_UV, Sv.WARN),
+        BMSPrbDef(1 << 35, PT.CELL_UV, Sv.WARN),
+        BMSPrbDef(1 << 36, PT.CHARGE_OC, Sv.WARN),
+        BMSPrbDef(1 << 37, PT.DISCHARGE_OC, Sv.WARN),
+        BMSPrbDef(1 << 38, PT.SYSTEM_OT, Sv.WARN),
+        BMSPrbDef(1 << 39, PT.FET_OT, Sv.WARN),
+        BMSPrbDef(1 << 40, PT.CHARGE_OT, Sv.WARN),
+        BMSPrbDef(1 << 41, PT.DISCHARGE_OT, Sv.WARN),
+        BMSPrbDef(1 << 42, PT.CHARGE_UT, Sv.WARN),
+        BMSPrbDef(1 << 43, PT.DISCHARGE_UT, Sv.WARN),
+        BMSPrbDef(1 << 44, PT.LOW_SOC, Sv.WARN),
+        BMSPrbDef(1 << 45, PT.OTHER, Sv.WARN, text="Float stopped"),
         BMSPrbDef(1 << 16, PT.PACK_OV),
         BMSPrbDef(1 << 17, PT.CELL_OV),
         BMSPrbDef(1 << 18, PT.PACK_UV),
@@ -62,11 +63,11 @@ class BMS(BaseBMS):
         BMSPrbDef(1 << 25, PT.DISCHARGE_OT),
         BMSPrbDef(1 << 26, PT.CHARGE_UT),
         BMSPrbDef(1 << 27, PT.DISCHARGE_UT),
-        BMSPrbDef(1 << 28, PT.LOW_SOC, SV.PROTECT),
+        BMSPrbDef(1 << 28, PT.LOW_SOC, Sv.PROTECT),
         BMSPrbDef(1 << 29, PT.SHORT_CIRCUIT),
-        BMSPrbDef(1 << 0, PT.OTHER, SV.FAULT, text="Voltage"),
-        BMSPrbDef(1 << 1, PT.OTHER, SV.FAULT, text="Temperature"),
-        BMSPrbDef(1 << 2, PT.OTHER, SV.FAULT, text="Current flow"),
+        BMSPrbDef(1 << 0, PT.OTHER, Sv.FAULT, text="Voltage"),
+        BMSPrbDef(1 << 1, PT.OTHER, Sv.FAULT, text="Temperature"),
+        BMSPrbDef(1 << 2, PT.OTHER, Sv.FAULT, text="Current flow"),
         BMSPrbDef(1 << 4, PT.CELL_IMBALANCE),
     )
     _OPT_FIELDS: Final[tuple[Literal["cycle_charge", "cycles", "design_capacity"], ...]] = (
@@ -159,15 +160,17 @@ class BMS(BaseBMS):
                 del result[field]
 
         result["cell_voltages"] = BMS._decode_cells(
-            self._msg, cells=min(result.get("cell_count", 0), BMS._MAX_CELLS), start=7
+            self._msg, CellDp(values=min(result.get("cell_count", 0), BMS._MAX_CELLS), start=7)
         )
         result["temperatures"] = BMS._decode_temp(
-            self._msg, values=1, start=39, types=(TSKind.PCB,)
+            self._msg, TempDp(start=39, values=1, types=(TSKind.PCB,))
         ) + BMS._decode_temp(
             self._msg,
-            values=BMS._MAX_TEMP,
-            start=69,
-            size=1,
-            types=(TSKind.CELL,) * BMS._MAX_TEMP,
+            TempDp(
+                start=69,
+                values=BMS._MAX_TEMP,
+                size=1,
+                types=(TSKind.CELL,) * BMS._MAX_TEMP,
+            ),
         )
         return result

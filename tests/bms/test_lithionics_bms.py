@@ -1,4 +1,9 @@
-"""Test the Lithionics BMS implementation."""
+"""Test the Lithionics BMS implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 import asyncio
 from collections.abc import Awaitable, Callable
@@ -12,6 +17,7 @@ import pytest
 from aiobmsble import BMSConfig, BMSSample, TempSensor as TS
 from aiobmsble.bms.lithionics_bms import BMS
 from aiobmsble.exceptions import BMSDataError
+from aiobmsble.plugin import TempDp
 from tests.bluetooth import generate_ble_device
 from tests.conftest import MockBleakClient
 from tests.test_basebms import BMSBasicTests
@@ -27,7 +33,8 @@ _PROTO_DEFS: Final[dict[str, bytes]] = {
     "fixed_stream": (
         b"1,01594,0525,048,048,0,00000,000000,080,000100\r\n"
         b"&,1,0525,0525,078,2,075845,0576,3300,FF03,0000,00,327,328,328\r\n"
-        b"#,1,1,0000,0000,4,25.4,27.1,329,337,333,0005,0102,329,331,337,325\r\n"  # TODO: record
+        b"#,1,1,0000,0000,4,25.4,27.1,329,337,333,0005,0102,329,331,337,325\r\n"
+        # # frame not recorded from a real device yet
     ),
 }
 
@@ -130,7 +137,9 @@ async def test_update(
     patch_bleak_client(MockLithionicsBleakClient)
 
     device_name = "Lithionics" if protocol_type == "stream" else "Li3-022724009"
-    bms = BMS(generate_ble_device(name=device_name), config=BMSConfig(keep_alive=keep_alive_fixture))
+    bms = BMS(
+        generate_ble_device(name=device_name), config=BMSConfig(keep_alive=keep_alive_fixture)
+    )
 
     assert await bms.update() == _RESULT_DEFS[protocol_type]
 
@@ -311,7 +320,7 @@ async def test_non_numeric_field_raises_value_error(
     patch_bleak_client,
     first_field: bytes,
 ) -> None:
-    """Test that a non-numeric or overlong (but correctly shaped) primary field raises ValueError."""
+    """Test that a non-numeric / overlong (but correctly shaped) primary field raises ValueError."""
     stream: bytes = (
         first_field
         + b",350,350,350,349,55,48,-3,99,000000\r\n&,1,319,006391,0136,2300,FF05,8700\r\n"
@@ -424,4 +433,4 @@ def test_decode_pack_skips_missing_fields() -> None:
 def test_decode_temp_too_long() -> None:
     """Test that an overlong temperature field is rejected."""
     with pytest.raises(BMSDataError):
-        BMS._decode_temp(b"x," + b"1" * 40, start=1)
+        BMS._decode_temp(b"x," + b"1" * 40, TempDp(start=1))

@@ -1,5 +1,6 @@
 """Module to support Redodo BMS.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -12,7 +13,7 @@ from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, crc_sum
+from aiobmsble.plugin import BMSDp, BMSValue, CellDp, MatcherPattern, TempDp, crc_sum
 
 
 class BMS(BaseBMS):
@@ -99,7 +100,7 @@ class BMS(BaseBMS):
         """Handle the RX characteristics notify event (new data arrives)."""
         self._log.debug("RX BLE data: %s", data)
 
-        if len(data) < 3 or not data.startswith(b"\x00\x00"):
+        if len(data) < BMS._HEAD_LEN or not data.startswith(b"\x00\x00"):
             self._log.debug("incorrect SOF")
             return
 
@@ -125,10 +126,10 @@ class BMS(BaseBMS):
 
         result: BMSSample = BMS._decode_data(BMS._FIELDS, self._msg, byteorder="little")
         result["cell_voltages"] = BMS._decode_cells(
-            self._msg, cells=BMS._MAX_CELLS, start=16, byteorder="little"
+            self._msg, CellDp(values=BMS._MAX_CELLS, start=16, byteorder="little")
         )
         result["temperatures"] = BMS._decode_temp(
-            self._msg, values=BMS._MAX_TEMP, start=52, byteorder="little"
+            self._msg, TempDp(start=52, values=BMS._MAX_TEMP, byteorder="little")
         )
         # Increase the sensor count when higher-index sensors report nonzero values
         with contextlib.suppress(StopIteration):
