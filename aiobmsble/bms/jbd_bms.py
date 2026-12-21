@@ -21,6 +21,7 @@ from aiobmsble.plugin import (
     BMSPrbDef,
     BMSValue,
     CellDp,
+    GattDef,
     MatcherPattern,
     TempDp,
     b2str,
@@ -33,6 +34,11 @@ class BMS(BaseBMS):
     """JBD smart BMS class implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Jiabaida", "model": "smart BMS"}
+    GATT: ClassVar[GattDef] = GattDef(
+        services=(normalize_uuid_str("ff00"),),
+        rx="ff01",
+        tx="ff02",
+    )
     _HEAD_INIT: Final[bytes] = b"\xff\xaa"  # header for initialization
     _HEAD_RSP: Final[bytes] = b"\xdd"  # header for responses
     _HEAD_CMD: Final[bytes] = b"\xdd\xa5"  # read header for commands
@@ -98,7 +104,7 @@ class BMS(BaseBMS):
         return tuple(
             MatcherPattern(
                 local_name=pattern,
-                service_uuid=BMS._uuid_services()[0],
+                service_uuid=BMS.GATT.services[0],
                 connectable=True,
             )
             for pattern in (
@@ -118,7 +124,7 @@ class BMS(BaseBMS):
                 "TZ-H*",  # CERRNSS battery
             )
         ) + tuple(
-            MatcherPattern(oui=oui, service_uuid=BMS._uuid_services()[0], connectable=True)
+            MatcherPattern(oui=oui, service_uuid=BMS.GATT.services[0], connectable=True)
             for oui in (
                 "10:A5:62",  # CHINS
                 "70:3E:97",
@@ -131,24 +137,6 @@ class BMS(BaseBMS):
                 "AA:C2:37",
             )
         )
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("ff00"),)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "ff01"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "ff02"
 
     @override
     async def _fetch_device_info(self) -> BMSInfo:
@@ -192,7 +180,7 @@ class BMS(BaseBMS):
         self, char_notify: BleakGATTCharacteristic | int | str | None = None
     ) -> None:
         if self._cfg.secret:
-            await self._client.start_notify(BMS._uuid_rx(), self._notify_init_handler)
+            await self._client.start_notify(BMS.GATT.rx, self._notify_init_handler)
             data: Final[bytes] = self._cfg.secret.encode(encoding="ASCII")
             try:
                 await self._await_msg(
@@ -210,7 +198,7 @@ class BMS(BaseBMS):
                 msg = "Incorrect secret."
                 raise BMSAuthError(msg)
 
-            await self._client.stop_notify(BMS._uuid_rx())
+            await self._client.stop_notify(BMS.GATT.rx)
 
         await super()._init_connection(char_notify)
 

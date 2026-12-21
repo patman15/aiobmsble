@@ -18,7 +18,7 @@ from aiobmsble import BMSInfo, BMSSample, TempSensor
 from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError, BMSError
-from aiobmsble.plugin import BMSDp, BMSValue, CellDp, MatcherPattern
+from aiobmsble.plugin import BMSDp, BMSValue, CellDp, GattDef, MatcherPattern
 
 
 class _Cmd(IntEnum):
@@ -38,6 +38,11 @@ class BMS(BaseBMS):
     """D-powercore smart BMS class implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "D-powercore", "model": "smart BMS"}
+    GATT: ClassVar[GattDef] = GattDef(
+        services=(normalize_uuid_str("fff0"),),
+        rx="fff4",
+        tx="fff3",
+    )
     _PAGE_LEN: Final[int] = 20
     _MIN_LEN: Final[int] = 8  # header, command, CRC, CR/LF
     _MAX_CELLS: Final[int] = 32
@@ -77,24 +82,6 @@ class BMS(BaseBMS):
             }
             for pattern in ("DXB-*", "TBA-*")
         )
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("fff0"),)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "fff4"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "fff3"
 
     @override
     async def _init_connection(

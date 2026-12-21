@@ -13,13 +13,18 @@ from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import BMSDp, BMSValue, CellDp, MatcherPattern, TempDp, crc_sum
+from aiobmsble.plugin import BMSDp, BMSValue, CellDp, GattDef, MatcherPattern, TempDp, crc_sum
 
 
 class BMS(BaseBMS):
     """Redodo BMS implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Redodo", "model": "Bluetooth battery"}
+    GATT: ClassVar[GattDef] = GattDef(
+        services=(normalize_uuid_str("ffe0"),),
+        rx="ffe1",
+        tx="ffe2",
+    )
     _HEAD_LEN: Final[int] = 3
     _MAX_CELLS: Final[int] = 16
     _MAX_TEMP: Final[int] = 5
@@ -49,7 +54,7 @@ class BMS(BaseBMS):
         return tuple(
             {  # patterns required to exclude "BT-ROCC2440"
                 "local_name": pattern,
-                "service_uuid": BMS._uuid_services()[0],
+                "service_uuid": BMS.GATT.services[0],
                 "manufacturer_id": 0x585A,
                 "connectable": True,
             }
@@ -66,6 +71,7 @@ class BMS(BaseBMS):
                 "T-24*",  # ECO-WORTHY
                 "L-12*",  # vv *** LiTime *** vv
                 "L-24*",
+                "L-36*",
                 "L-51*",
                 "LT-12???BG-A0[7-9]*",  # LiTime based on serial #
                 "LT-24???B-A00[3-9]*",
@@ -76,24 +82,6 @@ class BMS(BaseBMS):
                 "SS-*",  # Starry Sea
             )
         )
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("ffe0"),)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "ffe1"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "ffe2"
 
     @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:

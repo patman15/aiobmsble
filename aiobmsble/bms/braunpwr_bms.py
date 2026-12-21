@@ -15,13 +15,27 @@ from aiobmsble import BMSInfo, BMSLimits, BMSSample, Limit, TSKind
 from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
-from aiobmsble.plugin import BMSDp, BMSValue, CellDp, LimitDp, MatcherPattern, TempDp, b2str
+from aiobmsble.plugin import (
+    BMSDp,
+    BMSValue,
+    CellDp,
+    GattDef,
+    LimitDp,
+    MatcherPattern,
+    TempDp,
+    b2str,
+)
 
 
 class BMS(BaseBMS):
     """Braun Power BMS class implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Braun Power", "model": "smart BMS"}
+    GATT: ClassVar[GattDef] = GattDef(
+        services=(normalize_uuid_str("ff00"),),
+        rx="ff01",
+        tx="ff02",
+    )
     _HEAD: Final[bytes] = b"\x7b"  # header for responses
     _TAIL: Final[int] = 0x7D  # tail for command
     _MIN_LEN: Final[int] = 4  # minimum frame size
@@ -107,30 +121,12 @@ class BMS(BaseBMS):
         return tuple(
             MatcherPattern(
                 local_name=pattern,
-                service_uuid=BMS._uuid_services()[0],
+                service_uuid=BMS.GATT.services[0],
                 manufacturer_id=0x7B,
                 connectable=True,
             )
             for pattern in ("HSKS-*", "BL-*", "KS-*", "Vanvolt-*")
         )
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("ff00"),)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "ff01"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "ff02"
 
     @override
     async def _fetch_device_info(self) -> BMSInfo:

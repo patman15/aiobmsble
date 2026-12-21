@@ -11,13 +11,14 @@ from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo
 from aiobmsble.bms.jbd_bms import BMS as JBDBMS
-from aiobmsble.plugin import MatcherPattern
+from aiobmsble.plugin import GattDef, MatcherPattern
 
 
 class BMS(JBDBMS):
     """ACES LiPower battery BMS class implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "JBD", "model": "Aces battery"}
+    GATT: ClassVar[GattDef] = GattDef(services=(normalize_uuid_str("ffe0"),), rx="ffe1", tx="ffe1")
 
     @staticmethod
     @override
@@ -25,26 +26,6 @@ class BMS(JBDBMS):
         """Provide BluetoothMatcher definition."""
         return (
             MatcherPattern(
-                local_name="AL??V???HF*",
-                service_uuid=BMS._uuid_services()[0],
-                connectable=True,
+                local_name="AL??V???HF*", service_uuid=BMS.GATT.services[0], connectable=True
             ),
         )
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return list of 128-bit UUIDs of services required by BMS."""
-        return (normalize_uuid_str("ffe0"),)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return 16-bit UUID of characteristic that provides notifications."""
-        return "ffe1"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return 16-bit UUID of characteristic used to send commands."""
-        return "ffe1"
