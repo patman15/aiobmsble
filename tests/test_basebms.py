@@ -33,6 +33,7 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.service import BleakGATTService, BleakGATTServiceCollection
 from bleak.exc import BleakCharacteristicNotFoundError, BleakDeviceNotFoundError, BleakError
 from bleak.uuids import normalize_uuid_str
+from hypothesis import given, settings, strategies as st
 import pytest
 
 from aiobmsble import (
@@ -1427,6 +1428,43 @@ def test_crc_calculations() -> None:
     for crc_fn, expected_crc in test_fn:
         calculated_crc: int = crc_fn(data)
         assert calculated_crc == expected_crc, f"Expected {expected_crc}, got {calculated_crc}"
+
+
+def _ref_crc_modbus(data: bytes) -> int:
+    crc: int = 0xFFFF
+    for i in data:
+        crc ^= i & 0xFF
+        for _ in range(8):
+            crc = (crc >> 1) ^ 0xA001 if crc % 2 else (crc >> 1)
+    return crc & 0xFFFF
+
+
+def _ref_crc_xmodem(data: bytes) -> int:
+    crc: int = 0x0000
+    for byte in data:
+        crc ^= byte << 8
+        for _ in range(8):
+            crc = (crc << 1) ^ 0x1021 if (crc & 0x8000) else (crc << 1)
+    return crc & 0xFFFF
+
+
+def _ref_crc8(data: bytes) -> int:
+    crc: int = 0x00
+    for byte in data:
+        crc ^= byte
+        for _ in range(8):
+            crc = (crc >> 1) ^ 0x8C if crc & 0x1 else crc >> 1
+    return crc & 0xFF
+
+
+@given(data=st.binary(max_size=256))
+@settings(max_examples=10)
+def test_crc_library(data: bytes) -> None:
+    """Verify the CRC library against the internal reference implementations."""
+    assert crc_modbus(data) == _ref_crc_modbus(data)
+    assert crc_xmodem(data) == _ref_crc_xmodem(data)
+    assert crc8(data) == _ref_crc8(data)
+    assert crc_modbus(bytearray(data)) == _ref_crc_modbus(data)
 
 
 @pytest.mark.parametrize(

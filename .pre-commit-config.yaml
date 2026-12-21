@@ -14,6 +14,7 @@ repos:
         - "bleak>=3.0.2,<4"
         - "bleak-retry-connector>=4.6.3,<5"
         - "aiooui>=0.1.11,<1"
+        - "crcmod-plus>=2.3.6,<3"
         - "pytest"
         - "hypothesis"
 - repo: https://github.com/codespell-project/codespell
@@ -28,4 +29,5 @@ repos:
       - "bleak>=3.0.2,<4"
       - "bleak-retry-connector>=4.6.3,<5"
       - "aiooui>=0.1.11,<1"
+      - "crcmod-plus>=2.3.6,<3"
       - "pytest"
