@@ -12,7 +12,7 @@ from bleak.uuids import normalize_uuid_str
 from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as Sv, TSKind
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
-from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, b2str
+from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, TempDp, b2str
 
 
 class BMS(BaseBMS):
@@ -187,14 +187,16 @@ class BMS(BaseBMS):
 
         result["temperatures"] = BMS._decode_temp(
             self._msg[0x87],
-            values=min(BMS._MAX_TEMP, result.get("temp_count", 0)),
-            start=3,
-            divider=10,
+            TempDp(
+                start=3,
+                values=min(BMS._MAX_TEMP, result.get("temp_count", 0)),
+                divider=10,
+            ),
         )
 
         for idx, sensor_t in ((9, TSKind.AMBIENT), (11, TSKind.MOSFET)):
             result["temperatures"] += BMS._decode_temp(
-                self._msg[0x83], start=idx, divider=10, types=(sensor_t,)
+                self._msg[0x83], TempDp(start=idx, divider=10, types=(sensor_t,))
             )
 
         return result

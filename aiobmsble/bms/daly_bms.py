@@ -15,7 +15,7 @@ from bleak.uuids import normalize_uuid_str
 from aiobmsble import BMSInfo, BMSSample, TempSensor, TSKind
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError, BMSTimeoutError
-from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, b2str, crc_modbus
+from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, TempDp, b2str, crc_modbus
 
 if TYPE_CHECKING:
     from bleak.backends.characteristic import BleakGATTCharacteristic
@@ -253,9 +253,11 @@ class BMS(BaseBMS):
         result.setdefault("temperatures", []).extend(
             BMS._decode_temp(
                 rt1_msg,
-                values=result.get("temp_count", 0),
-                start=proto_def.max_cells * 2 + BMS._HEAD_LEN,
-                offset=40,
+                TempDp(
+                    start=proto_def.max_cells * 2 + BMS._HEAD_LEN,
+                    values=result.get("temp_count", 0),
+                    offset=40,
+                ),
             )
         )
 

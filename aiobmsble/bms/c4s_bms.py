@@ -9,7 +9,7 @@ from typing import ClassVar, Final, override
 from aiobmsble import BMSInfo, BMSSample, TSKind
 from aiobmsble.bms.vatrer_bms import BMS as VATRERBMS
 from aiobmsble.exceptions import BMSDataError
-from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern
+from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, TempDp
 
 
 class BMS(VATRERBMS):
@@ -59,9 +59,7 @@ class BMS(VATRERBMS):
         )
         result["temperatures"] = BMS._decode_temp(
             self._msg[BMS._REG_COUNT * 2],
-            start=35,
-            values=BMS._TEMPS,
-            types=(TSKind.MOSFET, TSKind.AMBIENT),
+            TempDp(start=35, values=BMS._TEMPS, types=(TSKind.MOSFET, TSKind.AMBIENT)),
         )
 
         return result

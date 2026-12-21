@@ -15,7 +15,7 @@ from bleak.uuids import normalize_uuid_str
 from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as Sv
 from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, crc_sum
+from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, TempDp, crc_sum
 
 
 class BMS(BaseBMS):
@@ -199,8 +199,6 @@ class BMS(BaseBMS):
                 )  # leads to `cycles` not available when level == 0
 
         # ANT-BMS carries 6 slots for temp sensors but only 4 looks like being connected by default
-        result["temperatures"] = BMS._decode_temp(
-            self._msg, values=4, start=91, size=2, byteorder="big", signed=True
-        )
+        result["temperatures"] = BMS._decode_temp(self._msg, TempDp(start=91, values=4))
 
         return result

@@ -63,6 +63,7 @@ from aiobmsble.plugin import (
     BMSValue,
     LimitDp,
     MatcherPattern,
+    TempDp,
     b2str,
     crc_modbus,
     decode_problems,
@@ -1083,19 +1084,7 @@ class BaseBMS(ABC):
         ]
 
     @staticmethod
-    def _decode_temp(
-        data: bytes,
-        *,
-        start: int,
-        values: int = 1,
-        size: int = 2,
-        gap: int = 0,
-        byteorder: Literal["little", "big"] = "big",
-        signed: bool = True,
-        offset: float = 0,
-        divider: int = 1,
-        types: tuple[TSKind, ...] = (),
-    ) -> list[TempSensor]:
+    def _decode_temp(data: bytes, dp: TempDp) -> list[TempSensor]:
         """Return temperature values from BMS message.
 
         If `offset` is non-zero, sensors whose raw value is 0 are omitted from the result,
@@ -1103,15 +1092,7 @@ class BaseBMS(ABC):
 
         Args:
             data: Raw data from BMS
-            start: Start position in data array
-            values: Number of values to read (default: 1)
-            size: Number of bytes per temperature value (default: 2)
-            gap: Number of bytes to skip after each temperature value (default: 0)
-            byteorder: Byte order ("big"/"little" endian, default: "big")
-            signed: Indicates whether two's complement is used to represent the integer.
-            offset: The offset read values are shifted by (for Kelvin use 273.15)
-            divider: Value to divide raw value by, defaults to 1
-            types: Tuple of sensor types in parsing sequence, defaults to "GENERIC"
+            dp: Location and conversion of the sensor array
 
         Returns:
             List of temperature sensor values
@@ -1119,20 +1100,24 @@ class BaseBMS(ABC):
         """
         return [
             TempSensor(
-                (value - offset) / divider,
-                types[idx] if idx < len(types) else TSKind.GENERIC,
+                (value - dp.offset) / dp.divider,
+                dp.types[idx] if idx < len(dp.types) else TSKind.GENERIC,
             )
-            for idx in range(values)
-            if (len(data) >= start + idx * (size + gap) + size)
+            for idx in range(dp.values)
+            if (len(data) >= dp.start + idx * (dp.size + dp.gap) + dp.size)
             and (
                 (
                     value := int.from_bytes(
-                        data[start + idx * (size + gap) : start + idx * (size + gap) + size],
-                        byteorder=byteorder,
-                        signed=signed,
+                        data[
+                            dp.start + idx * (dp.size + dp.gap) : dp.start
+                            + idx * (dp.size + dp.gap)
+                            + dp.size
+                        ],
+                        byteorder=dp.byteorder,
+                        signed=dp.signed,
                     )
                 )
-                or (offset == 0)
+                or (dp.offset == 0)
             )
         ]
 

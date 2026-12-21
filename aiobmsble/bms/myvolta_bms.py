@@ -14,7 +14,7 @@ from bleak.uuids import normalize_uuid_str
 from aiobmsble import BMSInfo, BMSSample
 from aiobmsble._streamparser import StreamParser
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern
+from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, TempDp
 
 
 class _MsgT(IntEnum):
@@ -162,11 +162,7 @@ class BMS(BaseBMS):
         ):
             result.setdefault("temperatures", []).extend(
                 self._decode_temp(
-                    self._msg[msg_type],
-                    values=4,
-                    start=7,
-                    divider=10,
-                    byteorder="little",
+                    self._msg[msg_type], TempDp(start=7, values=4, divider=10, byteorder="little")
                 )
             )
 

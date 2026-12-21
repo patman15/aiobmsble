@@ -13,11 +13,11 @@ from typing import Any, ClassVar, Final, Literal, NamedTuple, override
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as Sv, TempSensor, TSKind
+from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as Sv, TempSensor
 from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
-from aiobmsble.plugin import BMSPrbDef, BMSValue, MatcherPattern, b2str, crc_sum
+from aiobmsble.plugin import BMSPrbDef, BMSValue, MatcherPattern, TempDp, b2str, crc_sum
 
 
 class BMS(BaseBMS):
@@ -234,9 +234,9 @@ class BMS(BaseBMS):
                 (BMS._FIELDS if self._proto == "v2" else BMS._FIELDS_v1), self._msg
             )
             data["temperatures"] = (
-                BMS._decode_temp(self._msg, values=4, start=226)
+                BMS._decode_temp(self._msg, TempDp(start=226, values=4, size=4))
                 if self._proto == "v2"
-                else BMS._decode_temp(self._msg, values=2, start=221)
+                else BMS._decode_temp(self._msg, TempDp(start=221, values=2, size=4))
             )
 
             data["cell_voltages"] = BMS._decode_cells(
@@ -270,22 +270,10 @@ class BMS(BaseBMS):
 
     @staticmethod
     @override
-    def _decode_temp(
-        data: bytes,
-        *,
-        start: int,
-        values: int = 1,
-        size: int = 4,
-        gap: int = 0,
-        byteorder: Literal["little", "big"] = "little",
-        signed: bool = True,
-        offset: float = 0,
-        divider: int = 1,
-        types: tuple[TSKind, ...] = (),
-    ) -> list[TempSensor]:
+    def _decode_temp(data: bytes, dp: TempDp) -> list[TempSensor]:
         return [
-            TempSensor(round(unpack_from("<f", data, start + idx * size)[0], 2))
-            for idx in range(values)
+            TempSensor(round(unpack_from("<f", data, dp.start + idx * dp.size)[0], 2))
+            for idx in range(dp.values)
         ]
 
     @staticmethod

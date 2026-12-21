@@ -14,7 +14,7 @@ from aiobmsble import BMSInfo, BMSLimits, BMSSample, Limit, TSKind
 from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
-from aiobmsble.plugin import BMSDp, BMSValue, LimitDp, MatcherPattern, b2str
+from aiobmsble.plugin import BMSDp, BMSValue, LimitDp, MatcherPattern, TempDp, b2str
 
 
 class BMS(BaseBMS):
@@ -246,11 +246,13 @@ class BMS(BaseBMS):
         )
         data["temperatures"] = BMS._decode_temp(
             self._msg[0x3],
-            values=data.get("temp_count", 0),
-            start=4,
-            offset=2731,
-            divider=10,
-            types=(TSKind.CELL,) * data.get("temp_count", 0),
+            TempDp(
+                start=4,
+                values=data.get("temp_count", 0),
+                offset=2731,
+                divider=10,
+                types=(TSKind.CELL,) * data.get("temp_count", 0),
+            ),
         )
 
         return data

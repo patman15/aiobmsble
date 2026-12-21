@@ -15,7 +15,7 @@ from aiobmsble import BMSInfo, BMSSample
 from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
-from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, lrc_modbus
+from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, TempDp, lrc_modbus
 
 
 class BMS(BaseBMS):
@@ -155,9 +155,11 @@ class BMS(BaseBMS):
         )
         result["temperatures"] = BMS._decode_temp(
             self._msg,
-            values=result.get("temp_count", 0),
-            start=temp_pos + 1,
-            divider=10,
+            TempDp(
+                start=temp_pos + 1,
+                values=result.get("temp_count", 0),
+                divider=10,
+            ),
         )
 
         result |= BMS._decode_data(

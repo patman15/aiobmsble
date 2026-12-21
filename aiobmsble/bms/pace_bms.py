@@ -14,7 +14,15 @@ from bleak.uuids import normalize_uuid_str
 from aiobmsble import BMSInfo, BMSSample, PackSample, TSKind
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
-from aiobmsble.plugin import BMSDp, BMSPackValue, BMSValue, MatcherPattern, b2str, crc_modbus
+from aiobmsble.plugin import (
+    BMSDp,
+    BMSPackValue,
+    BMSValue,
+    MatcherPattern,
+    TempDp,
+    b2str,
+    crc_modbus,
+)
 
 
 class BMS(BaseBMS):
@@ -167,25 +175,29 @@ class BMS(BaseBMS):
         )
         pack["temperatures"] = BMS._decode_temp(
             self._msg,
-            values=6,
-            start=14,
-            gap=2,
-            signed=False,
-            offset=2731,
-            divider=10,
-            types=(TSKind.CELL,) * 4 + (TSKind.MOSFET, TSKind.AMBIENT),
+            TempDp(
+                start=14,
+                values=6,
+                gap=2,
+                signed=False,
+                offset=2731,
+                divider=10,
+                types=(TSKind.CELL,) * 4 + (TSKind.MOSFET, TSKind.AMBIENT),
+            ),
         )
         await self._await_msg(BMS._cmd(BMS._Cmd.SYS_INFO))
         result: BMSSample = BMS._decode_data(BMS._FIELDS, self._msg, start=8)
         result["temperatures"] = BMS._decode_temp(
             self._msg,
-            values=2,
-            start=BMS._SYS_TEMP_POS,
-            gap=2,
-            signed=False,
-            offset=2731,
-            divider=10,
-            types=(TSKind.CELL_MAX, TSKind.CELL_MIN),
+            TempDp(
+                start=BMS._SYS_TEMP_POS,
+                values=2,
+                gap=2,
+                signed=False,
+                offset=2731,
+                divider=10,
+                types=(TSKind.CELL_MAX, TSKind.CELL_MIN),
+            ),
         )
         await self._await_msg(BMS._cmd(BMS._Cmd.BALANCE, b"\x01\x01"))
         result["balancing_cells"] = int.from_bytes(

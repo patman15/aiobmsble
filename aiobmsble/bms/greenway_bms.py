@@ -15,7 +15,7 @@ from aiobmsble import BMSInfo, BMSSample
 from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
-from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, b2str, crc_sum
+from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, TempDp, b2str, crc_sum
 
 
 class _MsgT(IntEnum):
@@ -225,9 +225,7 @@ class BMS(BaseBMS):
         result.setdefault("temperatures", []).extend(
             self._decode_temp(
                 self._msg[_MsgT.TEMP],
-                values=7,
-                start=BMS._LEN_POS + 1,
-                size=1,
+                TempDp(start=BMS._LEN_POS + 1, values=7, size=1),
             )
         )
 

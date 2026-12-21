@@ -10,7 +10,7 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 
 from aiobmsble import BMSInfo, BMSSample, TempSensor, TSKind
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, b2str, crc_modbus
+from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, TempDp, b2str, crc_modbus
 
 
 class BMS(BaseBMS):
@@ -187,19 +187,17 @@ class BMS(BaseBMS):
 
         result["temperatures"] = BMS._decode_temp(
             self._msg,
-            values=min(result.get("temp_count", 0), BMS._MAX_TEMP),
-            start=BMS._TEMP_START,
-            signed=True,
-            divider=10,
+            TempDp(
+                start=BMS._TEMP_START,
+                values=min(result.get("temp_count", 0), BMS._MAX_TEMP),
+                divider=10,
+            ),
         )
 
         # Append MOSFET temperature if valid (0xFFFF indicates no sensor)
         fet_temp: list[TempSensor] = BMS._decode_temp(
             self._msg,
-            start=BMS._TEMP_FET_OFFSET,
-            signed=True,
-            divider=10,
-            types=(TSKind.MOSFET,),
+            TempDp(start=BMS._TEMP_FET_OFFSET, divider=10, types=(TSKind.MOSFET,)),
         )
         if fet_temp[0] != -0.1:
             result["temperatures"].append(fet_temp[0])

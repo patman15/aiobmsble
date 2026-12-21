@@ -12,7 +12,7 @@ from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, PrbType as PT
 from aiobmsble.bms.ej_bms import BMS as EJBMS
-from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, crc_sum
+from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, TempDp, crc_sum
 
 
 class BMS(EJBMS):
@@ -143,6 +143,6 @@ class BMS(EJBMS):
                 self._msg, cells=BMS._MAX_CELLS, start=BMS._CELL_POS
             ),
             "temperatures": BMS._decode_temp(
-                self._msg, start=48, values=4, size=1, signed=False, offset=40
+                self._msg, TempDp(start=48, values=4, size=1, signed=False, offset=40)
             ),
         }

@@ -15,7 +15,7 @@ from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as Sv
 from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
-from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, b2str, crc8
+from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, TempDp, b2str, crc8
 
 
 class BMS(BaseBMS):
@@ -185,8 +185,6 @@ class BMS(BaseBMS):
             )[::2],
             "temperatures": BMS._decode_temp(
                 self._msg[0xF2],
-                start=5,
-                values=result.get("temp_count", 0),
-                byteorder="little",
+                TempDp(start=5, values=result.get("temp_count", 0), byteorder="little"),
             ),
         }

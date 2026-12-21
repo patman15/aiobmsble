@@ -12,7 +12,16 @@ from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSLimits, BMSSample, Limit, PrbType as PT, Severity as Sv, TSKind
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, LimitDp, MatcherPattern, b2str, crc_sum
+from aiobmsble.plugin import (
+    BMSDp,
+    BMSPrbDef,
+    BMSValue,
+    LimitDp,
+    MatcherPattern,
+    TempDp,
+    b2str,
+    crc_sum,
+)
 
 
 class BMS(BaseBMS):
@@ -210,11 +219,13 @@ class BMS(BaseBMS):
         )
         result["temperatures"] = BMS._decode_temp(
             self._msg[0x21],
-            values=6,
-            start=23,
-            size=1,
-            byteorder="little",
-            types=(TSKind.CELL,) * 4 + (TSKind.MOSFET, TSKind.AMBIENT),
+            TempDp(
+                start=23,
+                values=6,
+                size=1,
+                byteorder="little",
+                types=(TSKind.CELL,) * 4 + (TSKind.MOSFET, TSKind.AMBIENT),
+            ),
         )
 
         # Add problem for cell disconnect bitmap

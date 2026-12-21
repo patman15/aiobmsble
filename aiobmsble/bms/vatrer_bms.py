@@ -11,7 +11,7 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 from aiobmsble import BMSInfo, BMSSample, TSKind
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
-from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, crc_modbus
+from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, TempDp, crc_modbus
 
 
 class BMS(BaseBMS):
@@ -116,9 +116,11 @@ class BMS(BaseBMS):
         )
         result["temperatures"] = BMS._decode_temp(
             self._msg[0x24],
-            values=result.get("temp_count", 0) + 2,
-            start=5,
-            types=(TSKind.GENERIC,) * (result.get("temp_count", 0) + 1) + (TSKind.MOSFET,),
+            TempDp(
+                start=5,
+                values=result.get("temp_count", 0) + 2,
+                types=(TSKind.GENERIC,) * (result.get("temp_count", 0) + 1) + (TSKind.MOSFET,),
+            ),
         )
 
         return result

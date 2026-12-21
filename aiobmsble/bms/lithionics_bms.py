@@ -12,11 +12,11 @@ from typing import ClassVar, Final, Literal, cast, override
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSInfo, BMSSample, PackSample, TempSensor as TS, TSKind
+from aiobmsble import BMSInfo, BMSSample, PackSample, TempSensor as TS
 from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
-from aiobmsble.plugin import BMSDp, BMSPackValue, BMSValue, MatcherPattern
+from aiobmsble.plugin import BMSDp, BMSPackValue, BMSValue, MatcherPattern, TempDp
 
 
 class BMS(BaseBMS):
@@ -174,7 +174,7 @@ class BMS(BaseBMS):
                 result[field.key] = (BMS._int(values[1]) - BMS._int(values[0])) / 100
             else:
                 result[field.key] = field.fct(BMS._int(values[0]))
-        result["temperatures"] = BMS._decode_temp(data, start=6, values=2)
+        result["temperatures"] = BMS._decode_temp(data, TempDp(start=6, values=2))
 
         cell_count: int = result.get("cell_count", 0)
         cell_values: list[str] = fields[13 : 13 + cell_count]
@@ -191,11 +191,11 @@ class BMS(BaseBMS):
             result: BMSSample
             if BMS._is_fixed_length(prim):
                 result = BMS._decode_data(BMS._FIELDS_FIXED, self._msg)
-                result["temperatures"] = BMS._decode_temp(prim, start=8)
+                result["temperatures"] = BMS._decode_temp(prim, TempDp(start=8))
             else:
                 result = BMS._decode_data(BMS._FIELDS, self._msg)
                 result["cell_voltages"] = BMS._decode_cells(prim, cells=4, start=1, divider=100)
-                result["temperatures"] = BMS._decode_temp(prim, start=5, values=2)
+                result["temperatures"] = BMS._decode_temp(prim, TempDp(start=5, values=2))
             result["problem_code"] = int(BMS._csv(prim)[9], 16) & BMS._PRB_MASK
             module_keys: Final[list[int]] = sorted(key for key in self._msg if key >= 0x100)
             if module_keys:
@@ -255,19 +255,7 @@ class BMS(BaseBMS):
 
     @staticmethod
     @override
-    def _decode_temp(
-        data: bytes,
-        *,
-        start: int,
-        values: int = 1,
-        size: int = 1,
-        gap: int = 0,
-        byteorder: Literal["little", "big"] = "big",
-        signed: bool = True,
-        offset: float = 0,
-        divider: int = 1,
-        types: tuple[TSKind, ...] = (),
-    ) -> list[TS]:
+    def _decode_temp(data: bytes, dp: TempDp) -> list[TS]:
         """Decode temperatures in degrees Fahrenheit from consecutive CSV fields to Celsius."""
         msg: Final[list[str]] = BMS._csv(data)
-        return [TS(BMS._temperature(value)) for value in msg[start : start + values]]
+        return [TS(BMS._temperature(value)) for value in msg[dp.start : dp.start + dp.values]]

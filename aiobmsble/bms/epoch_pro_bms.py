@@ -13,7 +13,7 @@ from aiobmsble import BMSInfo, BMSSample, PackSample, TempSensor as TS
 from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
-from aiobmsble.plugin import BMSDp, BMSPackValue, BMSValue, MatcherPattern, crc_modbus
+from aiobmsble.plugin import BMSDp, BMSPackValue, BMSValue, MatcherPattern, TempDp, crc_modbus
 
 
 class BMS(BaseBMS):
@@ -162,7 +162,8 @@ class BMS(BaseBMS):
                 pack_response, cells=pack_response[BMS._CELLNUM_POS], start=BMS._CELL_POS
             )
             pack_sample["temperatures"] = BMS._decode_temp(  # 4x cell temperature + 4 reserved
-                pack_response, values=pack_response[BMS._TEMPNUM_POS], start=BMS._TEMP_POS
+                pack_response,
+                TempDp(start=BMS._TEMP_POS, values=pack_response[BMS._TEMPNUM_POS]),
             )
             result.setdefault("packs", []).append(pack_sample)
 

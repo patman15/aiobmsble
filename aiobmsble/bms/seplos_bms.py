@@ -30,6 +30,7 @@ from aiobmsble.plugin import (
     BMSValue,
     LimitDp,
     MatcherPattern,
+    TempDp,
     crc_modbus,
     swap32,
 )
@@ -321,20 +322,24 @@ class BMS(BaseBMS):
             # add temperature sensors (4x cell temperature + 4 reserved)
             pack_sample["temperatures"] = BMS._decode_temp(
                 self._msg[pack << 8 | BMS._PIB_LEN],
-                values=4,
-                start=BMS._TEMP_START,
-                signed=False,
-                offset=2731,
-                divider=10,
-                types=(TSKind.CELL,) * 4,
+                TempDp(
+                    start=BMS._TEMP_START,
+                    values=4,
+                    signed=False,
+                    offset=2731,
+                    divider=10,
+                    types=(TSKind.CELL,) * 4,
+                ),
             ) + BMS._decode_temp(
                 self._msg[pack << 8 | BMS._PIB_LEN],
-                values=2,
-                start=BMS._TEMP_START + 16,
-                signed=False,
-                offset=2731,
-                divider=10,
-                types=(TSKind.AMBIENT, TSKind.MOSFET),
+                TempDp(
+                    start=BMS._TEMP_START + 16,
+                    values=2,
+                    signed=False,
+                    offset=2731,
+                    divider=10,
+                    types=(TSKind.AMBIENT, TSKind.MOSFET),
+                ),
             )
 
             data.setdefault("packs", []).append(pack_sample)

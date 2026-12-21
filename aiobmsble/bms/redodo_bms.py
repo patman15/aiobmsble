@@ -12,7 +12,7 @@ from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, crc_sum
+from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, TempDp, crc_sum
 
 
 class BMS(BaseBMS):
@@ -128,7 +128,7 @@ class BMS(BaseBMS):
             self._msg, cells=BMS._MAX_CELLS, start=16, byteorder="little"
         )
         result["temperatures"] = BMS._decode_temp(
-            self._msg, values=BMS._MAX_TEMP, start=52, byteorder="little"
+            self._msg, TempDp(start=52, values=BMS._MAX_TEMP, byteorder="little")
         )
         # Increase the sensor count when higher-index sensors report nonzero values
         with contextlib.suppress(StopIteration):

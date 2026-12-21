@@ -63,6 +63,7 @@ from aiobmsble.plugin import (
     BMSValue,
     LimitDp,
     MatcherPattern,
+    TempDp,
     b2str,
     crc8,
     crc_modbus,
@@ -1529,13 +1530,15 @@ def test_decode_temp(
     """Test the _decode_temp method of BaseBMS with various input parameters."""
     result: list[TempSensor] = BaseBMS._decode_temp(
         data,
-        values=values,
-        start=start,
-        size=size,
-        byteorder=byteorder,
-        signed=signed,
-        offset=offset,
-        divider=divider,
+        TempDp(
+            start=start,
+            values=values,
+            size=size,
+            byteorder=byteorder,
+            signed=signed,
+            offset=offset,
+            divider=divider,
+        ),
     )
     assert result == [TempSensor(v) for v in expected]
 

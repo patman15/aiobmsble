@@ -12,7 +12,7 @@ from bleak.uuids import normalize_uuid_str
 from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as Sv
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
-from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, b2str, crc_modbus
+from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, TempDp, b2str, crc_modbus
 
 
 class BMS(BaseBMS):
@@ -150,9 +150,11 @@ class BMS(BaseBMS):
         result["temp_count"] = BMS._read_int16(self._msg, BMS._TEMP_POS)
         result["temperatures"] = BMS._decode_temp(
             self._msg,
-            values=min(16, result.get("temp_count", 0)),
-            start=BMS._TEMP_POS + 2,
-            divider=10,
+            TempDp(
+                start=BMS._TEMP_POS + 2,
+                values=min(16, result.get("temp_count", 0)),
+                divider=10,
+            ),
         )
 
         await self._await_msg(self._cmd_modbus(dev_id=0x30, addr=0x13EC, count=0x8))

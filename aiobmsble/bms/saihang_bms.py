@@ -11,7 +11,7 @@ from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, TSKind
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, crc_modbus
+from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, TempDp, crc_modbus
 
 
 class BMS(BaseBMS):
@@ -110,18 +110,22 @@ class BMS(BaseBMS):
         )
         result["temperatures"] = BMS._decode_temp(
             self._msg,
-            values=result.get("temp_count", 0),
-            start=87,
-            offset=2730,
-            divider=10,
-            types=(TSKind.CELL,) * result.get("temp_count", 0),
+            TempDp(
+                start=87,
+                values=result.get("temp_count", 0),
+                offset=2730,
+                divider=10,
+                types=(TSKind.CELL,) * result.get("temp_count", 0),
+            ),
         ) + BMS._decode_temp(
             self._msg,
-            values=2,
-            start=107,
-            offset=2730,
-            divider=10,
-            types=(TSKind.MOSFET, TSKind.AMBIENT),
+            TempDp(
+                start=107,
+                values=2,
+                offset=2730,
+                divider=10,
+                types=(TSKind.MOSFET, TSKind.AMBIENT),
+            ),
         )
         result["temp_count"] = len(result["temperatures"])
 

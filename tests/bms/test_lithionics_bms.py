@@ -12,6 +12,7 @@ import pytest
 from aiobmsble import BMSConfig, BMSSample, TempSensor as TS
 from aiobmsble.bms.lithionics_bms import BMS
 from aiobmsble.exceptions import BMSDataError
+from aiobmsble.plugin import TempDp
 from tests.bluetooth import generate_ble_device
 from tests.conftest import MockBleakClient
 from tests.test_basebms import BMSBasicTests
@@ -427,4 +428,4 @@ def test_decode_pack_skips_missing_fields() -> None:
 def test_decode_temp_too_long() -> None:
     """Test that an overlong temperature field is rejected."""
     with pytest.raises(BMSDataError):
-        BMS._decode_temp(b"x," + b"1" * 40, start=1)
+        BMS._decode_temp(b"x," + b"1" * 40, TempDp(start=1))

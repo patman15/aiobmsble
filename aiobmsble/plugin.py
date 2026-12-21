@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from itertools import takewhile
 from typing import Any, Final, Literal, TypedDict
 
-from aiobmsble import BMSProblem, Limit, PrbType, Severity
+from aiobmsble import BMSProblem, Limit, PrbType, Severity, TSKind
 
 __all__: list[str] = [
     "BMSDp",
@@ -19,6 +19,7 @@ __all__: list[str] = [
     "CommonValue",
     "LimitDp",
     "MatcherPattern",
+    "TempDp",
     "ThresholdAttr",
     "b2str",
     "crc8",
@@ -98,6 +99,21 @@ class BMSDp[K: (BMSValue, BMSPackValue)]:
     signed: bool  # signed value
     fct: Callable[[int], Any] = lambda x: x  # conversion function (default do nothing)
     idx: int = -1  # array index containing the message to be parsed
+
+
+@dataclass(frozen=True, slots=True)
+class TempDp:
+    """Location and conversion of a temperature sensor array in a raw frame."""
+
+    start: int  # byte offset of the first sensor
+    values: int = 1  # number of sensors to read
+    size: int = 2  # size in bytes per sensor
+    gap: int = 0  # bytes to skip between sensors
+    byteorder: Literal["little", "big"] = "big"  # byte order of the values
+    signed: bool = True  # signed value
+    offset: float = 0.0  # raw value shifted by before division (e.g. Kelvin 273.15)
+    divider: int = 1  # raw value divided by, e.g. 10 (°C x 10 -> °C)
+    types: tuple[TSKind, ...] = ()  # sensor types in parsing sequence, empty: GENERIC
 
 
 type ThresholdAttr = Literal["trip", "release", "delay"]
