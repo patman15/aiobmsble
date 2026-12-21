@@ -44,6 +44,10 @@ class BMS(BaseBMS):
         "manufacturer": "Voltagen Power Solutions",
         "model": "MyVolta BLE HW",
     }
+    _CMD_ID: Final[int] = 0x01  # expected command ID in frame header
+    _PACK_ID: Final[int] = 0x02  # expected pack ID in frame header
+    _DATA_LEN: Final[int] = 0x08  # expected data length in frame header
+    _MIN_FRAME_LEN: Final[int] = 9  # minimum frame size (header + at least one payload byte + CRC)
     _PRB_MASK: Final[int] = 0xFF00FFFF  # mask to extract problem code (byte 3 unused)
     _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp("voltage", 0, 2, False, lambda x: x / 1000, _MsgT.METRICS),
@@ -110,12 +114,12 @@ class BMS(BaseBMS):
         if not (frame := self._parser.feed(data)):
             return
 
-        if len(frame) < 9:
+        if len(frame) < BMS._MIN_FRAME_LEN:
             self._log.debug("frame too short: %s", frame)
             return
 
         # check command ID and pack ID, data length
-        if frame[0] != 0x1 or frame[2] != 0x2 or frame[6] != 0x8:
+        if frame[0] != BMS._CMD_ID or frame[2] != BMS._PACK_ID or frame[6] != BMS._DATA_LEN:
             self._log.debug("incorrect frame header: %s", frame)
             return
 

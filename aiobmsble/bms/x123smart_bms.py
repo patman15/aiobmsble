@@ -37,6 +37,8 @@ class BMS(BaseBMS):
     HEX_UPPER: Final[frozenset[int]] = frozenset(b"0123456789ABCDEF")
     _LMSG: Final[int] = -1  # last message index
     _MAX_HEX_LEN: Final[int] = 8  # maximum number of hex digits per value
+    _MIN_CELL_LINE_LEN: Final[int] = 7  # min cell line elements to read state2
+    _MIN_VERSION_LEN: Final[int] = 3  # minimum version string length (major, minor, build-start)
     _MSG_FMT: Final[dict[str, int]] = {
         "U": 5,
         "T": 5,
@@ -105,7 +107,7 @@ class BMS(BaseBMS):
         await self._cmd_expect_ok(b"D!")
         await self._await_msg(b"V@" + BMS._CR)
         ver: Final[str] = self._msg.get(BMS._LMSG, b"").decode("ascii").split("_", 1)[0]
-        if len(ver) < 3:
+        if len(ver) < BMS._MIN_VERSION_LEN:
             raise BMSDataError
         build: Final[str] = ver[2:]
         await self._cmd_expect_ok(b"E!")
@@ -287,7 +289,7 @@ class BMS(BaseBMS):
             cell_v.append(BMS._parse_int(elements[3]) * BMS._V_SCALE)
             cell_t.append(TempSensor(BMS._parse_int(elements[4]) - BMS._T_OFFS, TSKind.CELL))
             cell_s |= BMS._parse_int(elements[5])
-            if len(elements) >= 7:
+            if len(elements) >= BMS._MIN_CELL_LINE_LEN:
                 cell_s |= BMS._parse_int(elements[6]) << 8
 
         return {

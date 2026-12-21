@@ -18,6 +18,8 @@ from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSAuthError, BMSDataError, BMSError
 from aiobmsble.plugin import BMSDp, BMSValue, CellDp, MatcherPattern
 
+_DESIGN_CAP_IDX: Final[int] = 0x7  # message index for design capacity
+
 
 class BMS(BaseBMS):
     """Dometic BMS implementation."""
@@ -34,6 +36,7 @@ class BMS(BaseBMS):
 
     _HEAD: Final[bytes] = b"\x23\x85"
     _FRAME_LEN: Final[int] = 8
+    _CURRENT_MAX: Final[int] = 0x7FFF  # max signed 15-bit current (in 0.01 A)
     _ALIVE_INTERVAL: ClassVar[float | None] = 24.0  # seconds
     _GATHER_TIMEOUT: Final[float] = BLEAK_TIMEOUT
     _UUID_SLC: Final[slice] = slice(4, 8)
@@ -44,16 +47,16 @@ class BMS(BaseBMS):
             6,
             2,
             False,
-            lambda x: (x if x <= 32767 else 32767 - x) / 100,
+            lambda x: (x if x <= BMS._CURRENT_MAX else BMS._CURRENT_MAX - x) / 100,
             0x2,
         ),
-        BMSDp("design_capacity", 4, 4, False, idx=0x7),
+        BMSDp("design_capacity", 4, 4, False, idx=_DESIGN_CAP_IDX),
         BMSDp("battery_level", 4, 1, False, idx=0xB),
         BMSDp("temperatures", 4, 2, False, lambda x: [TS((x - 500) / 10)], 0x0C),
         BMSDp("cycle_energy", 4, 2, False, idx=0x36),
         BMSDp("battery_health", 4, 1, False, idx=0xE),
     )
-    _CMDS: Final[set[int]] = {field.idx for field in _FIELDS if field.idx != 0x7} | {
+    _CMDS: Final[set[int]] = {field.idx for field in _FIELDS if field.idx != _DESIGN_CAP_IDX} | {
         0x56,
         0x57,
     }  # do not wait for design capacity (won't change anyway)
@@ -250,10 +253,10 @@ class BMS(BaseBMS):
                 # packs might start reporting after the data set was signalled complete
                 if (
                     not BMS._CMDS.issubset(data)
-                    or (cap_msg := data.get(0x7) or self._design_cap.get(dev)) is None
+                    or (cap_msg := data.get(_DESIGN_CAP_IDX) or self._design_cap.get(dev)) is None
                 ):
                     raise BMSDataError
-                self._design_cap[dev] = data[0x7] = cap_msg
+                self._design_cap[dev] = data[_DESIGN_CAP_IDX] = cap_msg
 
             self._known_packs |= self._data_final.keys()
 

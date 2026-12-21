@@ -29,6 +29,7 @@ class BMS(BaseBMS):
     _LEN_POS: Final[int] = 9
     _MIN_LEN: Final[int] = _LEN_POS + 3 + len(_HEAD) + len(_TAIL) + 4
     _MAX_LEN: Final[int] = 255
+    _MAX_DATA_LEN: Final[int] = 0xFFF
     _CELL_POS: Final[int] = 6
 
     _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
@@ -84,7 +85,7 @@ class BMS(BaseBMS):
             self._frame.clear()
             try:
                 length: Final[int] = int(data[BMS._LEN_POS : BMS._LEN_POS + 4], 16)
-                self._exp_len = length & 0xFFF
+                self._exp_len = length & BMS._MAX_DATA_LEN
                 if BMS._lencs(length) != length >> 12:
                     self._exp_len = 0
                     self._log.debug("incorrect length checksum")
@@ -130,7 +131,11 @@ class BMS(BaseBMS):
     @lru_cache(maxsize=32)
     def _cmd(cmd: int, dev_id: int = 1, data: bytes = b"") -> bytes:
         """Assemble a Seplos VB series command."""
-        raise_if(len(data) <= 0xFFF, ValueError, f"data length must be <= 4095, got {len(data)}")
+        raise_if(
+            len(data) <= BMS._MAX_DATA_LEN,
+            ValueError,
+            f"data length must be <= {BMS._MAX_DATA_LEN}, got {len(data)}",
+        )
         cdat: Final[bytes] = data + int.to_bytes(dev_id)
         frame = bytearray([BMS._CMD_VER, dev_id, 0x46, cmd])
         frame.extend(int.to_bytes(len(cdat) * 2 + (BMS._lencs(len(cdat) * 2) << 12), 2, "big"))

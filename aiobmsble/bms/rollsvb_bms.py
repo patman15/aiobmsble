@@ -77,7 +77,7 @@ class BMS(BaseBMS):
         """Handle the RX characteristics notify event (new data arrives)."""
         self._log.debug("RX BLE data: %s", data)
 
-        if not data.startswith(bytes([BMS._DEV_ID, 0x03])) or len(data) < 3:
+        if not data.startswith(bytes([BMS._DEV_ID, 0x03])) or len(data) < BMS._HEAD_LEN:
             self._log.debug("incorrect SOF")
             return
 

@@ -33,6 +33,8 @@ class BMS(BaseBMS):
     _INFO_BLOCK: Final[tuple[int, int]] = (0x1016, 13)
     # Contiguous block 0x1023-0x1024 = 2 registers (charge voltage / discharge cutoff)
     _LIMIT_BLOCK: Final[tuple[int, int]] = (0x1023, 2)
+    # minimum frame length: addr + func + byte count + 0 data bytes + 2 CRC bytes
+    _MIN_FRAME_LEN: Final[int] = 5
 
     _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp("voltage", 0, 2, False, lambda x: x / 100),
@@ -118,7 +120,7 @@ class BMS(BaseBMS):
         self._frame.extend(data)
         self._log.debug("RX BLE data (%s): %s", "start" if data == self._frame else "cnt.", data)
 
-        if len(self._frame) >= 5 and self._frame.startswith(b"\x01\x03"):
+        if len(self._frame) >= BMS._MIN_FRAME_LEN and self._frame.startswith(b"\x01\x03"):
             self._exp_len = 3 + self._frame[2] + 2
         else:
             self._log.debug("unexpected SOF")

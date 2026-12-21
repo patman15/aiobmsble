@@ -33,6 +33,10 @@ __all__: list[str] = [
 
 _MODULE_POSTFIX: Final[str] = "_bms"
 
+# MAC address has 6 colon-separated 2-hex-char parts
+_MAC_PARTS: Final[int] = 6
+_MAC_PART_LEN: Final[int] = 2
+
 
 def _platform_data(pdata: Sequence[Any]) -> tuple[Any, ...]:
     """Validate platform data, the first entry needs to be a MAC address."""
@@ -41,8 +45,8 @@ def _platform_data(pdata: Sequence[Any]) -> tuple[Any, ...]:
         raise BMSConfigError(msg)
     parts: Final[list[str]] = pdata[0].split(":")
     if not (
-        len(parts) == 6
-        and all(len(part) == 2 and all(c in hexdigits for c in part) for part in parts)
+        len(parts) == _MAC_PARTS
+        and all(len(part) == _MAC_PART_LEN and all(c in hexdigits for c in part) for part in parts)
     ):
         msg = "first entry of platform_data only accepts MAC addresses"
         raise BMSConfigError(msg)

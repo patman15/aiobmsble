@@ -14,6 +14,8 @@ from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as Sv, TSKind
 from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.plugin import (
+    UINT8_MAX,
+    UINT16_MAX,
     BMSDp,
     BMSPrbDef,
     BMSValue,
@@ -38,6 +40,7 @@ class BMS(BaseBMS):
     _TEMP_POS: Final[int] = 8
     _MAX_TEMPS: Final[int] = 6
     _CELL_COUNT: Final[int] = 9
+    _CHARGING_STATE: Final[int] = 0x2  # battery charging state byte
     _CELL_POS: Final[int] = 34
     _MAX_CELLS: Final[int] = 32
     _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
@@ -222,9 +225,9 @@ class BMS(BaseBMS):
     @lru_cache(maxsize=32)
     def _cmd(cmd: int, adr: int, length: int, data: bytes = b"") -> bytes:
         """Assemble an ANT BMS command."""
-        raise_if(0 <= cmd <= 0xFF, ValueError, f"cmd must be in [0, 255], got {cmd}")
-        raise_if(0 <= adr <= 0xFFFF, ValueError, f"adr must be in [0, 65535], got {adr}")
-        raise_if(0 <= length <= 0xFF, ValueError, f"length must be in [0, 255], got {length}")
+        raise_if(0 <= cmd <= UINT8_MAX, ValueError, f"cmd must be in [0, 255], got {cmd}")
+        raise_if(0 <= adr <= UINT16_MAX, ValueError, f"adr must be in [0, 65535], got {adr}")
+        raise_if(0 <= length <= UINT8_MAX, ValueError, f"length must be in [0, 255], got {length}")
 
         frame: bytearray = (
             bytearray([*BMS._HEAD, cmd & 0xFF])
@@ -255,7 +258,7 @@ class BMS(BaseBMS):
         await self._await_msg(BMS._cmd(BMS._CMD_STAT, 0, 0xBE))
 
         result: BMSSample = {}
-        result["battery_charging"] = self._msg[7] == 0x2
+        result["battery_charging"] = self._msg[7] == BMS._CHARGING_STATE
         result["cell_count"] = min(self._msg[BMS._CELL_COUNT], BMS._MAX_CELLS)
         result["cell_voltages"] = BMS._decode_cells(
             self._msg, CellDp(values=result["cell_count"], start=BMS._CELL_POS, byteorder="little")

@@ -24,6 +24,7 @@ from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
 from aiobmsble.plugin import (
+    UINT16_MAX,
     BMSDp,
     BMSPackValue,
     BMSPrbDef,
@@ -52,6 +53,7 @@ class BMS(BaseBMS):
     _SPA_LEN: Final[int] = 0x35
     _SPA_BLOCKS: Final[tuple[int, int]] = (0x1300, 0x1335)  # start registers
     _TEMP_START: Final[int] = _HEAD_LEN + 32
+    _MAX_PACKS: Final[int] = 0x10  # maximum number of battery packs
     # problem_code bytes (EIC 0x2208..0x2248): TB02, TB03, TB05, TB06, TB15 (MSB first)
     _PRB_MASK: Final[int] = 0xFFFF00FF00FF0000FF
     _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = (
@@ -282,12 +284,16 @@ class BMS(BaseBMS):
         """Assemble a Seplos BMS (only read) command."""
         raise_if(device >= 0, ValueError, f"device must be >= 0, got {device}")
         raise_if(
-            device <= 0x10 or device in (0xC0, 0xE0), ValueError, f"unsupported device id: {device}"
+            device <= BMS._MAX_PACKS or device in (0xC0, 0xE0),
+            ValueError,
+            f"unsupported device id: {device}",
         )
         raise_if(cmd in (0x01, 0x04), ValueError, f"unsupported command: {cmd}")
         raise_if(start >= 0, ValueError, f"start must be >= 0, got {start}")
         raise_if(count > 0, ValueError, f"count must be positive, got {count}")
-        raise_if(start + count <= 0xFFFF, ValueError, f"end must be <= 65535, got {start + count}")
+        raise_if(
+            start + count <= UINT16_MAX, ValueError, f"end must be <= 65535, got {start + count}"
+        )
         frame: bytearray = bytearray([device, cmd])
         frame.extend(int.to_bytes(start, 2, byteorder="big"))
         frame.extend(int.to_bytes(count * (0x10 if cmd == 0x1 else 0x1), 2, byteorder="big"))
@@ -305,7 +311,7 @@ class BMS(BaseBMS):
 
         data: BMSSample = BMS._decode_data(BMS._FIELDS, self._msg, start=BMS._HEAD_LEN)
 
-        self._pack_count = min(data.get("pack_count", 0), 0x10)
+        self._pack_count = min(data.get("pack_count", 0), BMS._MAX_PACKS)
 
         for pack in range(1, 1 + self._pack_count):
             for block in BMS._PQUERY.values():

@@ -24,6 +24,7 @@ class BMS(BaseBMS):
 
     # Frame constants
     _MIN_FRAME_LEN: Final[int] = 5  # addr + func + len + 2*crc minimum
+    _MIN_HEADER_LEN: Final[int] = 2  # header: addr + function code
     _MAX_CELLS: Final[int] = 32
     _MAX_TEMP: Final[int] = 8
 
@@ -55,6 +56,10 @@ class BMS(BaseBMS):
     _CELLV_START: Final[int] = 35
     _TEMP_START: Final[int] = 97
     _TEMP_FET_OFFSET: Final[int] = 117
+    _DEV_INFO_MIN_LEN: Final[int] = 65  # minimum frame length to decode device info
+    # (sw_version: 3:21, serial_number: 23:43, model_id: 43:63)
+    # sentinel: MOSFET temperature sensor not present (0xFFFF)
+    _FET_TEMP_INVALID: Final[float] = -0.1
 
     @override
     def _init_state(self) -> None:
@@ -105,7 +110,7 @@ class BMS(BaseBMS):
         except TimeoutError:
             return info
 
-        if len(self._msg) >= 65:
+        if len(self._msg) >= BMS._DEV_INFO_MIN_LEN:
             info.update(
                 {
                     "sw_version": b2str(self._msg[3:21]),
@@ -122,7 +127,7 @@ class BMS(BaseBMS):
         self._log.debug("RX BLE data (%s): %s", "start" if not self._frame else "cnt.", data)
 
         # Start of a new frame - check for valid Modbus response header
-        if len(data) >= 2 and data[0] == BMS._SLAVE_ADDR:
+        if len(data) >= BMS._MIN_HEADER_LEN and data[0] == BMS._SLAVE_ADDR:
             # Check if it's a valid read response or error response
             if data[1] != BMS._FUNC_READ and data[1] != (BMS._FUNC_READ | 0x80):
                 self._log.debug("unexpected function code: 0x%02X", data[1])
@@ -198,7 +203,7 @@ class BMS(BaseBMS):
             self._msg,
             TempDp(start=BMS._TEMP_FET_OFFSET, divider=10, types=(TSKind.MOSFET,)),
         )
-        if fet_temp[0] != -0.1:
+        if fet_temp[0] != BMS._FET_TEMP_INVALID:
             result["temperatures"].append(fet_temp[0])
 
         return result

@@ -116,7 +116,6 @@ ignore = [
     "D202",    # blank-line-after-function
     "FBT003",  # boolean-positional-value-in-call
     "N817",    # camelcase-imported-as-acronym
-    "PLR2004", # magic-value-comparison (deprecated)
 
     # Conflict with D211/D212 or with the Google section layout
     "D203",
@@ -139,6 +138,7 @@ split-on-trailing-comma = false
     "FBT",      # Boolean-annotated positional parameter
     "PLR0913",  # Too many parameters
     "PLR0917",  # Too many positional parameters
+    "PLR2004",  # magic-value-comparison
     "RUF012",   # Mutable default value for class attribute
     "S101",     # assert
     "S105",     # hardcoded password assigned to argument: "secret"

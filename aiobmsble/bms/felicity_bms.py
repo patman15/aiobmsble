@@ -28,6 +28,7 @@ class BMS(BaseBMS):
     _CMD_DT: Final[bytes] = b"get Date"
     _CMD_RT: Final[bytes] = b"get dev real infor"
     _MAX_VAL: Final[int] = 0xFFFFFFFF  # limit JSON numbers to 32 bit
+    _NO_TEMP: Final[int] = 0x7FFF  # sentinel temperature value (no sensor)
     _FIELDS: Final[
         list[
             tuple[
@@ -153,7 +154,7 @@ class BMS(BaseBMS):
         return [
             TempSensor(temperature / 10)
             for value in raw_temps
-            if (temperature := BMS._int(str(value))) != 0x7FFF
+            if (temperature := BMS._int(str(value))) != BMS._NO_TEMP
         ]
 
     @override

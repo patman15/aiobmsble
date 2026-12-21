@@ -91,7 +91,8 @@ class BMS(EJBMS):
 
         exp_frame_len: Final[int] = (
             min(int(self._frame[7:11], 16), BMS._MAX_MSG_LEN)
-            if len(self._frame) > 10 and all(chr(c) in hexdigits for c in self._frame[7:11])
+            if len(self._frame) > BMS._HEX_LEN_END
+            and all(chr(c) in hexdigits for c in self._frame[7:11])
             else BMS._MAX_MSG_LEN
         )
         self._frame = self._frame.replace(b"\x00", b"")

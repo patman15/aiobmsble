@@ -15,6 +15,7 @@ from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSAuthError, BMSDataError
 from aiobmsble.plugin import (
+    UINT8_MAX,
     BMSDp,
     BMSPrbDef,
     BMSValue,
@@ -37,6 +38,8 @@ class BMS(BaseBMS):
     _VALID_CMD: frozenset[int] = frozenset({0x03, 0x04, 0x05})
     _TAIL: Final[int] = 0x77  # tail for command
     _INIT_LEN: Final[int] = 5  # initialization frame size
+    _INIT_CMD: Final[int] = 0x15  # initialization command/message type
+    _INIT_SEQ: Final[int] = 0x01  # expected initialization sequence/length byte
     _INFO_LEN: Final[int] = 7  # minimum frame size
     _BASIC_INFO: Final[int] = 23  # basic info data length
     _MAX_CELL_COUNT: Final[int] = 32  # maximum number of cells supported
@@ -176,7 +179,7 @@ class BMS(BaseBMS):
         if not self._check_integrity(data, crc_sum, slice(2, -1), slice(-1, None)):
             return
 
-        if data[2] != 0x15 or data[3] != 0x01:
+        if data[2] != BMS._INIT_CMD or data[3] != BMS._INIT_SEQ:
             self._log.debug("unexpected response")
             return
 
@@ -193,10 +196,10 @@ class BMS(BaseBMS):
             try:
                 await self._await_msg(
                     BMS._HEAD_INIT
-                    + b"\x15"
+                    + BMS._INIT_CMD.to_bytes(1)
                     + len(self._cfg.secret).to_bytes(1)
                     + data
-                    + ((0x15 + len(self._cfg.secret) + sum(data)) & 0xFF).to_bytes(1)
+                    + ((BMS._INIT_CMD + len(self._cfg.secret) + sum(data)) & 0xFF).to_bytes(1)
                 )
             except TimeoutError:
                 self._log.warning("Failed to initialize connection with secret")
@@ -265,8 +268,8 @@ class BMS(BaseBMS):
     @lru_cache(maxsize=32)
     def _cmd(cmd: int, data: bytes = b"") -> bytes:
         """Assemble a JBD BMS command."""
-        raise_if(0 <= cmd <= 0xFF, ValueError, f"cmd must be in [0, 255], got {cmd}")
-        raise_if(len(data) <= 0xFF, ValueError, f"data length must be <= 255, got {len(data)}")
+        raise_if(0 <= cmd <= UINT8_MAX, ValueError, f"cmd must be in [0, 255], got {cmd}")
+        raise_if(len(data) <= UINT8_MAX, ValueError, f"data length must be <= 255, got {len(data)}")
         frame = bytes(BMS._HEAD_CMD + cmd.to_bytes(1) + len(data).to_bytes(1) + data)
 
         return frame + BMS._crc(frame[2:]).to_bytes(2, "big") + BMS._TAIL.to_bytes(1)

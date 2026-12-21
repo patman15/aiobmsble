@@ -57,6 +57,8 @@ from aiobmsble.exceptions import (
     BMSUnsupportedError,
 )
 from aiobmsble.plugin import (
+    UINT8_MAX,
+    UINT16_MAX,
     BMSDp,
     BMSPackValue,
     BMSPrbDef,
@@ -74,8 +76,10 @@ __all__: list[str] = ["BaseBMS"]
 
 # errors caused by malformed or incomplete BMS data (UnicodeDecodeError is a ValueError)
 _PARSE_ERRORS: Final = (BufferError, LookupError, OverflowError, ValueError, struct.error)
-# maximum secret length in bytes, the length is sent as a single byte by several protocols
-_SECRET_MAX_LEN: Final[int] = 0xFF
+# upper bound for percentage values (e.g. battery level, battery health)
+_MAX_PERCENT: Final[float] = 100.0
+# standard minimum battery health, see doi:10.2760/0701373
+_MIN_BATTERY_HEALTH: Final[float] = 70.0
 
 
 class BaseBMS(ABC):
@@ -516,13 +520,14 @@ class BaseBMS(ABC):
                 "Cycle charge",
             ),
             (
-                battery_level is not None and battery_level > 100,
+                battery_level is not None and battery_level > _MAX_PERCENT,
                 PrbType.SENSOR_FAILURE,
                 Severity.INFO,
                 "Battery level",
             ),
             (  # doi:10.2760/0701373
-                battery_health is not None and (battery_health < 70 or battery_health > 100),
+                battery_health is not None
+                and (battery_health < _MIN_BATTERY_HEALTH or battery_health > _MAX_PERCENT),
                 PrbType.SENSOR_FAILURE,
                 Severity.INFO,
                 "Battery health",
@@ -644,9 +649,9 @@ class BaseBMS(ABC):
                 address=self._ble_device.address,
             ) from exc
 
-        if len(encoded) > _SECRET_MAX_LEN:
-            self._log.error("Secret exceeds %i bytes.", _SECRET_MAX_LEN)
-            msg = f"Secret exceeds {_SECRET_MAX_LEN} bytes."
+        if len(encoded) > UINT8_MAX:
+            self._log.error("Secret exceeds %i bytes.", UINT8_MAX)
+            msg = f"Secret exceeds {UINT8_MAX} bytes."
             raise BMSConfigError(
                 msg,
                 bms_type=self.bms_type(),
@@ -915,15 +920,19 @@ class BaseBMS(ABC):
             Assembled MODBUS command bytes
 
         """
-        raise_if(0x00 <= dev_id <= 0xFF, ValueError, f"dev_id must be in [0, 255], got {dev_id}")
+        raise_if(
+            0x00 <= dev_id <= UINT8_MAX, ValueError, f"dev_id must be in [0, 255], got {dev_id}"
+        )
         raise_if(
             fct in (1, 2, 3, 4, 5, 6, 15, 16, 22, 23),
             ValueError,
             f"unsupported Modbus function code: {fct}",
         )
-        raise_if(0 <= addr <= 0xFFFF, ValueError, f"addr must be in [0, 65535], got {addr}")
+        raise_if(0 <= addr <= UINT16_MAX, ValueError, f"addr must be in [0, 65535], got {addr}")
         raise_if(count > 0, ValueError, f"count must be positive, got {count}")
-        raise_if(addr + count <= 0xFFFF, ValueError, f"end must be <= 65535, got {addr + count}")
+        raise_if(
+            addr + count <= UINT16_MAX, ValueError, f"end must be <= 65535, got {addr + count}"
+        )
         frame: bytes = (
             dev_id.to_bytes(1)
             + fct.to_bytes(1)

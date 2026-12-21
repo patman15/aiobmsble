@@ -36,6 +36,7 @@ class BMS(BaseBMS):
     _PRB_MASK: Final[int] = 0x68CEFD
     _MAX_DIGITS: Final[int] = 9  # maximum length of a numeric field
     _MAX_MODULE: Final[int] = 9  # maximum module ID
+    _MODULE_IDX_MIN: Final[int] = 0x100  # module/pack messages are stored as module_id << 8
 
     _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp("voltage", 0, 1, False, lambda x: x / 100, _Msg.prim),
@@ -122,7 +123,7 @@ class BMS(BaseBMS):
                 if not module_id.isdigit() or int(module_id) > BMS._MAX_MODULE:
                     self._log.debug("invalid pack ID: %s", line)
                     continue
-                self._msg[int(module_id) << 8] = line
+                self._msg[int(module_id) * BMS._MODULE_IDX_MIN] = line
             elif line.startswith(BMS._HEAD_STAT) and fields >= BMS._MIN_FIELDS_STAT:
                 self._msg[BMS._Msg.stat] = line
             elif line[:1].isdigit() and fields >= BMS._MIN_FIELDS_PRIM:
@@ -199,7 +200,9 @@ class BMS(BaseBMS):
                 )
                 result["temperatures"] = BMS._decode_temp(prim, TempDp(start=5, values=2))
             result["problem_code"] = int(BMS._csv(prim)[9], 16) & BMS._PRB_MASK
-            module_keys: Final[list[int]] = sorted(key for key in self._msg if key >= 0x100)
+            module_keys: Final[list[int]] = sorted(
+                key for key in self._msg if key >= BMS._MODULE_IDX_MIN
+            )
             if module_keys:
                 result["packs"] = [
                     BMS._decode_module(self._msg[module_key]) for module_key in module_keys

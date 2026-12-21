@@ -6,7 +6,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 
 import asyncio
 from contextlib import suppress
-from typing import ClassVar, Literal, override
+from typing import ClassVar, Final, Literal, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
@@ -27,6 +27,9 @@ class BMS(TOPBANDBMS):
 
     _ALIVE_INTERVAL: ClassVar[float | None] = 3.0  # seconds
     _ctrl_proto: bytes = b""  # parse control protocol
+    _CTRL_START: Final[int] = 0x3C  # control protocol frame start marker (<)
+    _CTRL_END: Final[int] = 0x3E  # control protocol frame end marker (>)
+    _CTRL_FRAME_MIN_LEN: Final[int] = 3  # marker + protocol byte + marker
 
     @staticmethod
     @override
@@ -98,9 +101,9 @@ class BMS(TOPBANDBMS):
         """Handle the RX characteristics notify event (new data arrives)."""
         if self._ctrl_proto:
             if (
-                len(data) >= 3
-                and data[0] == 0x3C
-                and data[-1] == 0x3E
+                len(data) >= BMS._CTRL_FRAME_MIN_LEN
+                and data[0] == BMS._CTRL_START
+                and data[-1] == BMS._CTRL_END
                 and data[1] == self._ctrl_proto[0]
             ):
                 self._log.debug("RX BLE data (ctrl): %s", data)

@@ -54,6 +54,8 @@ class BMS(BaseBMS):
     _TYPE_POS: Final[int] = 4  # frame type is right after the header
     _BALANCE: Final[int] = 0x5
     _MIN_FRAME: Final[int] = 10  # header length
+    _MAX_VALUE_LEN: Final[int] = 11  # fixed 11-byte command value area
+    _CELL_INFO_TAG: Final[int] = 0x02  # cell information message type
     _FIELDS: Final[tuple[Dp, ...]] = (
         Dp("voltage", 201, "<f", _rnd3),
         Dp("delta_cell_voltage", 209, "<f", _rnd3),
@@ -99,7 +101,7 @@ class BMS(BaseBMS):
         self._exp_len: int = BMS._MIN_FRAME
         self._msg: bytes = b""
         self._proto: str = "v1"
-        self._valid_reply: int = 0x02
+        self._valid_reply: int = BMS._CELL_INFO_TAG
 
     @staticmethod
     @override
@@ -137,7 +139,7 @@ class BMS(BaseBMS):
         """Fetch the device information via BLE."""
         self._valid_reply = 0x01
         await self._await_msg(self._cmd(b"\x01"))
-        self._valid_reply = 0x02
+        self._valid_reply = BMS._CELL_INFO_TAG
         if (model := b2str(self._msg[8:24])).startswith("EK-B"):
             self._proto = "v2"
 
@@ -154,7 +156,7 @@ class BMS(BaseBMS):
         """Initialize RX/TX characteristics and protocol state."""
         await super()._init_connection(char_notify)
         await self._fetch_device_info()
-        self._valid_reply = 0x02  # cell information
+        self._valid_reply = BMS._CELL_INFO_TAG  # cell information
 
     @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
@@ -214,17 +216,21 @@ class BMS(BaseBMS):
     def _cmd(cmd: bytes, reg: int = 0, value: list[int] | None = None) -> bytes:
         """Assemble a Neey BMS command."""
         value = [] if value is None else value
-        raise_if(len(value) <= 11, ValueError, f"value length must be <= 11, got {len(value)}")
+        raise_if(
+            len(value) <= BMS._MAX_VALUE_LEN,
+            ValueError,
+            f"value length must be <= {BMS._MAX_VALUE_LEN}, got {len(value)}",
+        )
         frame: bytearray = bytearray(  # 0x14 frame length
             [*BMS._HEAD_CMD, cmd[0], reg & 0xFF, 0x14, *value]
-        ) + bytes(11 - len(value))
+        ) + bytes(BMS._MAX_VALUE_LEN - len(value))
         frame.extend(bytes([crc_sum(frame), BMS._TAIL]))
         return bytes(frame)
 
     @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
-        if not self._msg_event.is_set() or self._msg[4] != 0x02:
+        if not self._msg_event.is_set() or self._msg[4] != BMS._CELL_INFO_TAG:
             # request cell info (only if data is not constantly published)
             self._log.debug("requesting cell info")
             await self._await_msg(data=BMS._cmd(b"\x02"))

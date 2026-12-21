@@ -12,6 +12,8 @@ from typing import Any, Final, Literal, TypedDict
 from aiobmsble import BMSProblem, Limit, PrbType, Severity, TSKind
 
 __all__: list[str] = [
+    "UINT8_MAX",
+    "UINT16_MAX",
     "BMSDp",
     "BMSPackValue",
     "BMSPrbDef",
@@ -32,6 +34,10 @@ __all__: list[str] = [
     "lstr2int",
     "swap32",
 ]
+
+# unsigned integer limits used for range checks
+UINT8_MAX: Final[int] = 0xFF
+UINT16_MAX: Final[int] = 0xFFFF
 
 type CommonValue = Literal[
     "battery_health",

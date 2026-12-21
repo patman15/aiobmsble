@@ -16,6 +16,7 @@ from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSUnsupportedError
 from aiobmsble.plugin import (
+    UINT8_MAX,
     BMSDp,
     BMSPrbDef,
     BMSValue,
@@ -43,6 +44,12 @@ class BMS(BaseBMS):
     _BT_MODULE_MSG: Final[bytes] = b"\x41\x54\x0d\x0a"  # AT\r\n from BLE module
     _TYPE_POS: Final[int] = 4  # frame type is right after the header
     _INFO_LEN: Final[int] = 300
+    _MAX_VALUE_LEN: Final[int] = 13  # fixed 14-byte command value area
+    _CELL_INFO_TAG: Final[int] = 0x02  # cell information message type
+    _V11_SW_VERSION: Final[int] = 11  # minimum software version with cell-info protocol
+    _V14_SW_VERSION: Final[int] = 14  # minimum software version with extended temp sensors
+    _V15_SW_VERSION: Final[int] = 15  # minimum software version with battery mode
+    _NO_TEMP: Final[int] = -2000  # sentinel temperature: no sensor (0.1 °C units)
     _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (  # Protocol: JK02_32S; JK02_24S has offset -32
         BMSDp("voltage", 150, 4, False, lambda x: x / 1000),
         BMSDp("current", 158, 4, True, lambda x: x / 1000),
@@ -98,7 +105,7 @@ class BMS(BaseBMS):
         self._char_write_handle: int = -1
         self._sw_version: int = 0
         self._prot_offset: int = 0
-        self._valid_reply: int = 0x02
+        self._valid_reply: int = BMS._CELL_INFO_TAG
         self._bms_ready: bool = False
 
     @staticmethod
@@ -141,7 +148,7 @@ class BMS(BaseBMS):
         try:
             await self._await_msg(self._cmd(0x97), char=self._char_write_handle)
         finally:
-            self._valid_reply = 0x02
+            self._valid_reply = BMS._CELL_INFO_TAG
         return {
             "model": b2str(self._msg[6:22]),
             "hw_version": b2str(self._msg[22:30]),
@@ -187,12 +194,12 @@ class BMS(BaseBMS):
             self._log.debug("invalid sw_version '%s', assuming 0", _bms_info.get("sw_version"))
             self._sw_version = 0
         self._log.debug("device information: %s", _bms_info)
-        self._prot_offset = -32 if self._sw_version < 11 else 0
+        self._prot_offset = -32 if self._sw_version < BMS._V11_SW_VERSION else 0
         if not self._bms_ready:
             self._msg_event.clear()
             self._valid_reply = BMS._READY_TAG  # wait for BMS ready
             await asyncio.wait_for(self._wait_event(), timeout=BMS._TIMEOUT)
-        self._valid_reply = 0x02  # cell information
+        self._valid_reply = BMS._CELL_INFO_TAG  # cell information
 
     @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
@@ -261,9 +268,18 @@ class BMS(BaseBMS):
     @lru_cache(maxsize=32)
     def _cmd(cmd: int, value: bytes = b"") -> bytes:
         """Assemble a Jikong BMS command."""
-        raise_if(len(value) <= 13, ValueError, f"value length must be <= 13, got {len(value)}")
-        raise_if(0 <= cmd <= 0xFF, ValueError, f"cmd must be in [0, 255], got {cmd}")
-        frame: bytes = BMS._HEAD_CMD + bytes([cmd, len(value)]) + value + bytes(13 - len(value))
+        raise_if(
+            len(value) <= BMS._MAX_VALUE_LEN,
+            ValueError,
+            f"value length must be <= {BMS._MAX_VALUE_LEN}, got {len(value)}",
+        )
+        raise_if(0 <= cmd <= UINT8_MAX, ValueError, f"cmd must be in [0, 255], got {cmd}")
+        frame: bytes = (
+            BMS._HEAD_CMD
+            + bytes([cmd, len(value)])
+            + value
+            + bytes(BMS._MAX_VALUE_LEN - len(value))
+        )
 
         return bytes(frame) + crc_sum(frame).to_bytes(1)
 
@@ -274,13 +290,13 @@ class BMS(BaseBMS):
             (2, 164, TSKind.GENERIC),
             (3, 254, TSKind.MOSFET),
         ]
-        if self._sw_version >= 14:
+        if self._sw_version >= BMS._V14_SW_VERSION:
             return [
                 *sensors_v11,
                 (4, 256, TSKind.GENERIC),
                 (5, 258, TSKind.GENERIC),
             ]
-        if self._sw_version >= 11:
+        if self._sw_version >= BMS._V11_SW_VERSION:
             return sensors_v11
         return [
             (0, 130, TSKind.GENERIC),
@@ -297,7 +313,7 @@ class BMS(BaseBMS):
             for idx, pos, T in temp_pos
             if mask & (1 << idx)
             and (value := int.from_bytes(data[pos : pos + 2], byteorder="little", signed=True))
-            != -2000
+            != BMS._NO_TEMP
         ]
 
     @staticmethod
@@ -313,7 +329,7 @@ class BMS(BaseBMS):
             int.from_bytes(data[76 + (offs >> 1) : 78 + (offs >> 1)], byteorder="little") / 1000
         )
 
-        if sw_majv >= 15:
+        if sw_majv >= BMS._V15_SW_VERSION:
             result["battery_mode"] = BMS._MODES.get(data[280 + offs], BMSMode.UNKNOWN)
 
         return result
@@ -321,7 +337,7 @@ class BMS(BaseBMS):
     @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
-        if not self._msg_event.is_set() or self._msg[4] != 0x02:
+        if not self._msg_event.is_set() or self._msg[4] != BMS._CELL_INFO_TAG:
             # request cell info (only if data is not constantly published)
             self._log.debug("requesting cell info")
             await self._await_msg(data=BMS._cmd(0x96), char=self._char_write_handle)

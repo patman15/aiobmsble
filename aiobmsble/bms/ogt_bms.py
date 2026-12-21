@@ -44,6 +44,10 @@ class BMS(BaseBMS):
         BMSDp("design_capacity", 0, 3, False, lambda x: x // 1000, 24),
     )
 
+    _NAME_PREFIX_LEN: Final[int] = 10  # "SmartBat-" + type char; serial starts after it
+    _MIN_RESP_LEN: Final[int] = 8  # minimum scrambled response length ("+RD," + reg + CRLF)
+    _RESP_16BIT_LEN: Final[int] = 12  # 16-bit response length; longer responses carry a multiplier
+
     class _Response(NamedTuple):
         reg: int  # 0: Err, -1: decode error
         value: int
@@ -52,7 +56,9 @@ class BMS(BaseBMS):
     def _init_state(self) -> None:
         """Initialize private BMS members."""
         self._type: str = (
-            self.name[9] if len(self.name) > 10 and set(self.name[10:]).issubset(digits) else "?"
+            self.name[9]
+            if len(self.name) > self._NAME_PREFIX_LEN and set(self.name[10:]).issubset(digits)
+            else "?"
         )
         self._key: int = (
             sum(BMS._CRY_SEQ[int(c, 16)] for c in (f"{int(self.name[10:]):0>4X}"))
@@ -140,7 +146,7 @@ class BMS(BaseBMS):
 
         self._log.debug("response: %s", msg.rstrip("\r\n"))
         # verify correct response
-        if len(msg) < 8 or not msg.startswith("+RD,"):
+        if len(msg) < self._MIN_RESP_LEN or not msg.startswith("+RD,"):
             return BMS._Response(-1, 0)
         if msg[4:7] == "Err":
             return BMS._Response(0, 0)
@@ -149,7 +155,7 @@ class BMS(BaseBMS):
 
         # 16-bit value in network order (plus optional multiplier for 24-bit values)
         # multiplier has 1 as minimum due to current value in A type battery
-        signed: bool = len(msg) > 12
+        signed: bool = len(msg) > self._RESP_16BIT_LEN
         value: int = int.from_bytes(bytes.fromhex(msg[6:10]), byteorder="little", signed=signed) * (
             max(int(msg[10:12], 16), 1) if signed else 1
         )

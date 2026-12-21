@@ -33,6 +33,7 @@ class BMS(BaseBMS):
     _TEMP_POS: Final[int] = 37
     _CELL_POS: Final[int] = 3
     _MIN_LEN: Final[int] = 5
+    _MIN_FRAME_LEN: Final[int] = 3  # minimum frame: SOF + byte count
     _PRB_MASK: Final[int] = ~((0xE << 16) | (0xFF << 8))
     _FIELDS: tuple[BMSDp[BMSValue], ...] = (
         BMSDp("voltage", 5, 2, False, lambda x: x / 10),
@@ -115,7 +116,7 @@ class BMS(BaseBMS):
         """Handle the RX characteristics notify event (new data arrives)."""
         self._log.debug("RX BLE data: %s", data)
 
-        if not data.startswith(BMS._HEAD) or len(data) < 3:
+        if not data.startswith(BMS._HEAD) or len(data) < BMS._MIN_FRAME_LEN:
             self._log.debug("incorrect SOF")
             return
 

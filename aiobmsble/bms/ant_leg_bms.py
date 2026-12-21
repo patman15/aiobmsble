@@ -15,7 +15,16 @@ from bleak.uuids import normalize_uuid_str
 from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as Sv
 from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, CellDp, MatcherPattern, TempDp, crc_sum
+from aiobmsble.plugin import (
+    UINT16_MAX,
+    BMSDp,
+    BMSPrbDef,
+    BMSValue,
+    CellDp,
+    MatcherPattern,
+    TempDp,
+    crc_sum,
+)
 
 
 class BMS(BaseBMS):
@@ -167,7 +176,7 @@ class BMS(BaseBMS):
         """Assemble a ANT BMS command."""
         raise_if(cmd in BMS.CMD, ValueError, f"unsupported command: {cmd}")
         raise_if(adr in BMS.ADR, ValueError, f"unsupported address: {adr}")
-        raise_if(0 <= value <= 0xFFFF, ValueError, f"value must be in [0, 65535], got {value}")
+        raise_if(0 <= value <= UINT16_MAX, ValueError, f"value must be in [0, 65535], got {value}")
         _frame: bytes = bytes((cmd, cmd, adr)) + value.to_bytes(2, "big")
         return bytes(_frame) + crc_sum(_frame[2:]).to_bytes(1, "big")
 

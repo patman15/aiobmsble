@@ -19,6 +19,7 @@ class BMS(BaseBMS):
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Buknuwo", "model": "smart battery"}
     _HEAD: Final[bytes] = b"\x01\x03"  # dev, read (0x03)
+    _HEAD_LEN: Final[int] = 3  # device id, function code, byte count
     _MIN_LEN: Final[int] = 5  # length of frame, including SOF and checksum
     _MAX_TEMP: Final[int] = 10  # maximum number of cell temperature
     _PRB_MASK: Final[int] = 0xFF3FFF7F007F
@@ -83,7 +84,7 @@ class BMS(BaseBMS):
         self._frame.extend(data)
         self._log.debug("RX BLE data (%s): %s", "start" if data == self._frame else "cnt.", data)
 
-        if len(self._frame) < 3 or len(self._frame) < self._frame[2] + BMS._MIN_LEN:
+        if len(self._frame) < BMS._HEAD_LEN or len(self._frame) < self._frame[2] + BMS._MIN_LEN:
             return
 
         if not self._check_integrity(

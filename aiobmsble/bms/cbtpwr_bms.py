@@ -14,7 +14,7 @@ from aiobmsble import BMSInfo, BMSSample, TempSensor as TS
 from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
-from aiobmsble.plugin import BMSDp, BMSValue, CellDp, MatcherPattern, crc_sum
+from aiobmsble.plugin import UINT8_MAX, BMSDp, BMSValue, CellDp, MatcherPattern, crc_sum
 
 
 class BMS(BaseBMS):
@@ -112,7 +112,9 @@ class BMS(BaseBMS):
     def _cmd(cmd: bytes, value: list[int] | None = None) -> bytes:
         """Assemble a CBT Power BMS command."""
         value = [] if value is None else value
-        raise_if(len(value) <= 255, ValueError, f"value length must be <= 255, got {len(value)}")
+        raise_if(
+            len(value) <= UINT8_MAX, ValueError, f"value length must be <= 255, got {len(value)}"
+        )
         frame = bytearray([*BMS._HEAD, cmd[0], len(value), *value])
         frame.append(crc_sum(frame[len(BMS._HEAD) :]))
         frame.extend(BMS._TAIL_TX)

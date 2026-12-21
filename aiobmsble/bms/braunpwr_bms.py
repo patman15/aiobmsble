@@ -24,6 +24,7 @@ class BMS(BaseBMS):
     _HEAD: Final[bytes] = b"\x7b"  # header for responses
     _TAIL: Final[int] = 0x7D  # tail for command
     _MIN_LEN: Final[int] = 4  # minimum frame size
+    _MAX_DATA_LEN: Final[int] = 0xFF  # maximum data length (single byte)
     _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp("cell_count", 3, 1, False, idx=0x2),
         BMSDp("temp_count", 3, 1, False, idx=0x3),
@@ -229,7 +230,7 @@ class BMS(BaseBMS):
     @staticmethod
     def _cmd(cmd: int, data: bytes = b"") -> bytes:
         """Assemble a Braun Power BMS command."""
-        raise_if(len(data) <= 255, ValueError, "data length must be a single byte")
+        raise_if(len(data) <= BMS._MAX_DATA_LEN, ValueError, "data length must be a single byte")
         return bytes([*BMS._HEAD, cmd, len(data), *data, BMS._TAIL])
 
     @override

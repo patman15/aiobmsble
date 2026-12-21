@@ -27,6 +27,7 @@ class BMS(BaseBMS):
     _HEAD: Final[bytes] = b"\xf0\xff"
     _MAX_CELLS: Final[int] = 4
     _MIN_LEN: Final[int] = 5  # minimum length (SOF+type+16bit)
+    _SECRET_LEN: Final[int] = 6  # secret is 6 uppercase letters or digits
     _VALID_RSP: Final[frozenset[int]] = frozenset({0x0, 0x2, 0x3, 0x10, 0x43})
     _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp("cycle_charge", 7, 4, False, lambda x: x / 1000, 0x2),
@@ -139,7 +140,7 @@ class BMS(BaseBMS):
         """Validate the secret format (6 uppercase letters or digits) before connecting."""
         super()._check_secret()
         if self._cfg.secret and (
-            len(self._cfg.secret) != 6
+            len(self._cfg.secret) != BMS._SECRET_LEN
             or any(c not in (ascii_uppercase + digits) for c in self._cfg.secret)
         ):
             self._log.error("Secret needs to be 6 characters, uppercase letters and digits only!")
