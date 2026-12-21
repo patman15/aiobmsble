@@ -1,5 +1,6 @@
 """Module to support Rolls VB-series LFP BMS (RD-RJ8S150A).
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """

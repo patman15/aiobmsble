@@ -22,6 +22,7 @@ are safety relevant, e.g. prevent battery damage, overheating, or fire.
 - `aiobmsble.test_data`: recorded advertisements for integration tests.
 - `aiobmsble.plugin`: types for plugin authors.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """

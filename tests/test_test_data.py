@@ -1,4 +1,9 @@
-"""Test the aiobmsble test data functions."""
+"""Test the aiobmsble test data functions.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 from bleak.backends.scanner import AdvertisementData
 import pytest

@@ -1,4 +1,9 @@
-"""Test the aiobmsble library utility functions."""
+"""Test the aiobmsble library utility functions.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 from collections.abc import Generator
 import json

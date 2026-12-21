@@ -1,4 +1,9 @@
-"""Test BMSSample calculation helper functions."""
+"""Test BMSSample calculation helper functions.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 from typing import TYPE_CHECKING, Final, cast
 

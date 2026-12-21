@@ -1,4 +1,9 @@
-r"""Test the 123\\SmartBMS implementation."""
+r"""Test the 123\\SmartBMS implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 import asyncio
 from collections.abc import Buffer, Callable, Iterable

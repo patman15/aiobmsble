@@ -112,7 +112,6 @@ line-length = 100
 select = ["ALL"]
 ignore = [
     "COM812",  # missing-trailing-comma
-    "CPY001",  # missing-copyright-notice
     "D202",    # blank-line-after-function
     "FBT003",  # boolean-positional-value-in-call
     "N817",    # camelcase-imported-as-acronym

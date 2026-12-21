@@ -1,4 +1,9 @@
-"""Test the Super-B v2 BMS implementation."""
+"""Test the Super-B v2 BMS implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 from collections.abc import Awaitable, Buffer, Callable
 from typing import Final
