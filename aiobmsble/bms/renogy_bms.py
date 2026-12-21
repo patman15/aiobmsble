@@ -1,5 +1,6 @@
 """Module to support Renogy BMS.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -9,10 +10,19 @@ from typing import ClassVar, Final, override
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as SV
+from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as Sv
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
-from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, b2str, crc_modbus
+from aiobmsble.plugin import (
+    BMSDp,
+    BMSPrbDef,
+    BMSValue,
+    CellDp,
+    MatcherPattern,
+    TempDp,
+    b2str,
+    crc_modbus,
+)
 
 
 class BMS(BaseBMS):
@@ -24,6 +34,7 @@ class BMS(BaseBMS):
     _TEMP_POS: Final[int] = 37
     _CELL_POS: Final[int] = 3
     _MIN_LEN: Final[int] = 5
+    _MIN_FRAME_LEN: Final[int] = 3  # minimum frame: SOF + byte count
     _PRB_MASK: Final[int] = ~((0xE << 16) | (0xFF << 8))
     _FIELDS: tuple[BMSDp[BMSValue], ...] = (
         BMSDp("voltage", 5, 2, False, lambda x: x / 10),
@@ -46,14 +57,14 @@ class BMS(BaseBMS):
         BMSPrbDef(1 << 29, PT.CHARGE_UT),
         BMSPrbDef(1 << 30, PT.CHARGE_OT),
         BMSPrbDef(1 << 31, PT.PACK_UV),
-        BMSPrbDef(1 << 0, PT.CELL_UV, SV.WARN),
-        BMSPrbDef(1 << 1, PT.CELL_OV, SV.WARN),
-        BMSPrbDef(1 << 2, PT.PACK_UV, SV.WARN),
-        BMSPrbDef(1 << 3, PT.PACK_OV, SV.WARN),
-        BMSPrbDef(1 << 4, PT.CHARGE_UT, SV.WARN),
-        BMSPrbDef(1 << 5, PT.CHARGE_OT, SV.WARN),
-        BMSPrbDef(1 << 6, PT.DISCHARGE_UT, SV.WARN),
-        BMSPrbDef(1 << 7, PT.DISCHARGE_OT, SV.WARN),
+        BMSPrbDef(1 << 0, PT.CELL_UV, Sv.WARN),
+        BMSPrbDef(1 << 1, PT.CELL_OV, Sv.WARN),
+        BMSPrbDef(1 << 2, PT.PACK_UV, Sv.WARN),
+        BMSPrbDef(1 << 3, PT.PACK_OV, Sv.WARN),
+        BMSPrbDef(1 << 4, PT.CHARGE_UT, Sv.WARN),
+        BMSPrbDef(1 << 5, PT.CHARGE_OT, Sv.WARN),
+        BMSPrbDef(1 << 6, PT.DISCHARGE_UT, Sv.WARN),
+        BMSPrbDef(1 << 7, PT.DISCHARGE_OT, Sv.WARN),
     )
 
     @override
@@ -106,7 +117,7 @@ class BMS(BaseBMS):
         """Handle the RX characteristics notify event (new data arrives)."""
         self._log.debug("RX BLE data: %s", data)
 
-        if not data.startswith(BMS._HEAD) or len(data) < 3:
+        if not data.startswith(BMS._HEAD) or len(data) < BMS._MIN_FRAME_LEN:
             self._log.debug("incorrect SOF")
             return
 
@@ -127,7 +138,7 @@ class BMS(BaseBMS):
         self._msg_event.set()
 
     @staticmethod
-    def _read_int16(data: bytes, pos: int, signed: bool = False) -> int:
+    def _read_int16(data: bytes, pos: int, *, signed: bool = False) -> int:
         return int.from_bytes(data[pos : pos + 2], byteorder="big", signed=signed)
 
     @override
@@ -141,18 +152,22 @@ class BMS(BaseBMS):
         result["cell_count"] = BMS._read_int16(self._msg, BMS._CELL_POS)
         result["cell_voltages"] = BMS._decode_cells(
             self._msg,
-            cells=min(16, result.get("cell_count", 0)),
-            start=BMS._CELL_POS + 2,
-            byteorder="big",
-            divider=10,
+            CellDp(
+                values=min(16, result.get("cell_count", 0)),
+                start=BMS._CELL_POS + 2,
+                byteorder="big",
+                divider=10,
+            ),
         )
 
         result["temp_count"] = BMS._read_int16(self._msg, BMS._TEMP_POS)
         result["temperatures"] = BMS._decode_temp(
             self._msg,
-            values=min(16, result.get("temp_count", 0)),
-            start=BMS._TEMP_POS + 2,
-            divider=10,
+            TempDp(
+                start=BMS._TEMP_POS + 2,
+                values=min(16, result.get("temp_count", 0)),
+                divider=10,
+            ),
         )
 
         await self._await_msg(self._cmd_modbus(dev_id=0x30, addr=0x13EC, count=0x8))

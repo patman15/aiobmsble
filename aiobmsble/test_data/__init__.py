@@ -1,5 +1,6 @@
 """Test advertisements for aiobmsble package.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -8,10 +9,11 @@ from collections.abc import Generator
 from functools import lru_cache
 from importlib import resources
 import json
-from typing import Any, Literal, NamedTuple
+from typing import Any, Literal, NamedTuple, cast
 
 from bleak.backends.scanner import AdvertisementData
 
+from aiobmsble._validation import raise_if
 from aiobmsble.utils import adv_dict_to_advdata
 
 __all__: list[str] = [
@@ -42,26 +44,41 @@ class IgnoredAdvSample(NamedTuple):
     comments: tuple[str, ...]
 
 
+def _as_json_object(entry: object) -> dict[str, object]:
+    """Validate and type a parsed JSON object."""
+    raise_if(isinstance(entry, dict), TypeError, "advertisement entry must be a dictionary")
+    return cast("dict[str, object]", entry)
+
+
 def _parse_adv_from_json(
-    entry: dict[str, Any], text_key: Literal["type", "reason"]
+    entry: dict[str, object], text_key: Literal["type", "reason"]
 ) -> tuple[AdvertisementData, str, str, tuple[str, ...]]:
     """Parse a JSON string into an AdvertisementData instance."""
-    assert isinstance(entry, dict)
-    assert {"advertisement", text_key, "_comments"}.issubset(entry.keys())
-    adv: AdvertisementData = adv_dict_to_advdata(entry["advertisement"])
+    raise_if(
+        {"advertisement", text_key, "_comments"}.issubset(entry),
+        ValueError,
+        f"advertisement entry must contain advertisement, {text_key}, and _comments",
+    )
+    advertisement: dict[str, object] = _as_json_object(entry["advertisement"])
+    adv: AdvertisementData = adv_dict_to_advdata(cast("dict[str, Any]", advertisement))
     address: str = adv.platform_data[0] if isinstance(adv.platform_data[0], str) else ""
-    bms_type: str = entry[text_key]
-    comments: tuple[str, ...] = tuple(entry["_comments"])
+    bms_type: object = entry[text_key]
+    raise_if(isinstance(bms_type, str), TypeError, f"{text_key} must be a string")
+    bms_type = cast("str", bms_type)
+    raw_comments: object = entry["_comments"]
+    raise_if(isinstance(raw_comments, list), TypeError, "_comments must be a list")
+    raw_comments = cast("list[object]", raw_comments)
+    comments: tuple[object, ...] = tuple(raw_comments)
+    raise_if(
+        all(isinstance(comment, str) for comment in comments),
+        TypeError,
+        "all _comments entries must be strings",
+    )
 
-    assert isinstance(adv, AdvertisementData)
-    assert isinstance(bms_type, str)
-    assert isinstance(entry["_comments"], list)
-    assert all(isinstance(c, str) for c in comments)
-
-    return (adv, address, bms_type, comments)
+    return (adv, address, bms_type, cast("tuple[str, ...]", comments))
 
 
-@lru_cache(maxsize=32)
+@lru_cache(maxsize=32, typed=True)
 def bms_advertisements(bms_filter: str | None = None) -> tuple[BMSAdvSample, ...]:
     """Provide all available BMS advertisements from test data directory.
 
@@ -85,12 +102,22 @@ def bms_advertisements(bms_filter: str | None = None) -> tuple[BMSAdvSample, ...
             if not resource.name.endswith("_bms.json"):
                 continue
             with resource.open("r", encoding="UTF-8") as f:
-                raw_data: list[dict[str, Any]] = json.load(f)
-                assert isinstance(raw_data, list)
+                raw_data: object = json.load(f)
+                raise_if(
+                    isinstance(raw_data, list),
+                    TypeError,
+                    f"{resource.name} must contain a JSON list",
+                )
+                raw_data = cast("list[object]", raw_data)
 
-                for entry in raw_data:
+                for raw_entry in raw_data:
+                    entry: dict[str, object] = _as_json_object(raw_entry)
                     adv, address, bms_type, comments = _parse_adv_from_json(entry, "type")
-                    assert resource.name == f"{bms_type}.json"
+                    raise_if(
+                        resource.name == f"{bms_type}.json",
+                        ValueError,
+                        f"resource name {resource.name} does not match BMS type {bms_type}",
+                    )
                     yield BMSAdvSample(adv, address, bms_type, comments)
 
     return tuple(generate_entries())
@@ -109,10 +136,12 @@ def ignore_advertisements() -> tuple[IgnoredAdvSample, ...]:
 
     def generate_entries() -> Generator[IgnoredAdvSample, Any, None]:
         with resources.files(__package__).joinpath("ignore.json").open("r", encoding="UTF-8") as f:
-            raw_data: list[dict[str, Any]] = json.load(f)
-            assert isinstance(raw_data, list)
+            raw_data: object = json.load(f)
+            raise_if(isinstance(raw_data, list), TypeError, "ignore.json must contain a JSON list")
+            raw_data = cast("list[object]", raw_data)
 
-            for entry in raw_data:
+            for raw_entry in raw_data:
+                entry: dict[str, object] = _as_json_object(raw_entry)
                 adv, address, reason, comments = _parse_adv_from_json(entry, "reason")
                 yield IgnoredAdvSample(adv, address, reason, comments)
 

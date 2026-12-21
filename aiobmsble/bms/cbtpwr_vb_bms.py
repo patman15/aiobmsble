@@ -1,5 +1,6 @@
 """Module to support CBT Power VB series BMS.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -12,9 +13,10 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample
+from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
-from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, lrc_modbus
+from aiobmsble.plugin import BMSDp, BMSValue, CellDp, MatcherPattern, TempDp, lrc_modbus
 
 
 class BMS(BaseBMS):
@@ -28,6 +30,7 @@ class BMS(BaseBMS):
     _LEN_POS: Final[int] = 9
     _MIN_LEN: Final[int] = _LEN_POS + 3 + len(_HEAD) + len(_TAIL) + 4
     _MAX_LEN: Final[int] = 255
+    _MAX_DATA_LEN: Final[int] = 0xFFF
     _CELL_POS: Final[int] = 6
 
     _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
@@ -83,7 +86,7 @@ class BMS(BaseBMS):
             self._frame.clear()
             try:
                 length: Final[int] = int(data[BMS._LEN_POS : BMS._LEN_POS + 4], 16)
-                self._exp_len = length & 0xFFF
+                self._exp_len = length & BMS._MAX_DATA_LEN
                 if BMS._lencs(length) != length >> 12:
                     self._exp_len = 0
                     self._log.debug("incorrect length checksum")
@@ -129,7 +132,11 @@ class BMS(BaseBMS):
     @lru_cache(maxsize=32)
     def _cmd(cmd: int, dev_id: int = 1, data: bytes = b"") -> bytes:
         """Assemble a Seplos VB series command."""
-        assert len(data) <= 0xFFF
+        raise_if(
+            len(data) <= BMS._MAX_DATA_LEN,
+            ValueError,
+            f"data length must be <= {BMS._MAX_DATA_LEN}, got {len(data)}",
+        )
         cdat: Final[bytes] = data + int.to_bytes(dev_id)
         frame = bytearray([BMS._CMD_VER, dev_id, 0x46, cmd])
         frame.extend(int.to_bytes(len(cdat) * 2 + (BMS._lencs(len(cdat) * 2) << 12), 2, "big"))
@@ -150,13 +157,15 @@ class BMS(BaseBMS):
             raise BMSDataError
         result["temp_count"] = temp_count
         result["cell_voltages"] = BMS._decode_cells(
-            self._msg, cells=result.get("cell_count", 0), start=BMS._CELL_POS + 1
+            self._msg, CellDp(values=result.get("cell_count", 0), start=BMS._CELL_POS + 1)
         )
         result["temperatures"] = BMS._decode_temp(
             self._msg,
-            values=result.get("temp_count", 0),
-            start=temp_pos + 1,
-            divider=10,
+            TempDp(
+                start=temp_pos + 1,
+                values=result.get("temp_count", 0),
+                divider=10,
+            ),
         )
 
         result |= BMS._decode_data(

@@ -1,4 +1,9 @@
-"""Test the TianPwr BMS implementation."""
+"""Test the TianPwr BMS implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 from collections.abc import Buffer
 from typing import Final
@@ -13,7 +18,7 @@ from aiobmsble import (
     BMSProblem,
     BMSSample,
     PrbType as PT,
-    Severity as SV,
+    Severity as Sv,
     TempSensor as TS,
     TSKind,
 )
@@ -235,19 +240,19 @@ async def test_missing_message(
         (
             b"\x00\x00\x00\x00\x00\x00\x00\x01",
             0x1,
-            [BMSProblem(PT.CELL_IMBALANCE, SV.WARN, "Cell voltage imbalance")],
+            [BMSProblem(PT.CELL_IMBALANCE, Sv.WARN, "Cell voltage imbalance")],
         ),
         (b"\x80\x00\x00\x00\x00\x00\x00\x00", 0x0, []),
         (
             b"\x40\x00\x00\x00\x00\x00\x00\x00",
             0x4000000000000000,
-            [BMSProblem(PT.UNKNOWN, SV.WARN, "Unknown problem bit 62")],
+            [BMSProblem(PT.UNKNOWN, Sv.WARN, "Unknown problem bit 62")],
         ),
         (b"\x00\x00\x00\x03\x00\x00\x00\x00", 0x0, []),
         (
             b"\x00\x00\x00\x04\x00\x00\x00\x00",
             0x400000000,
-            [BMSProblem(PT.CHARGE_OC, SV.PROTECT, "Charge overcurrent")],
+            [BMSProblem(PT.CHARGE_OC, Sv.PROTECT, "Charge overcurrent")],
         ),
     ],
     ids=["first_bit", "sleep_bit", "last_bit", "fet_bits", "charge_ocp"],

@@ -1,5 +1,6 @@
 """Module to support D-powercore smart BMS.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -14,9 +15,10 @@ from bleak.exc import BleakError
 from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, TempSensor
+from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError, BMSError
-from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern
+from aiobmsble.plugin import BMSDp, BMSValue, CellDp, MatcherPattern
 
 
 class _Cmd(IntEnum):
@@ -61,7 +63,7 @@ class BMS(BaseBMS):
     @override
     def _init_state(self) -> None:
         """Initialize private BMS members."""
-        assert self._ble_device.name is not None  # required for unlock
+        raise_if(self._ble_device.name is not None, ValueError, "BLE name is required for unlock")
         self._msg: dict[int, bytes] = {}
 
     @staticmethod
@@ -184,9 +186,7 @@ class BMS(BaseBMS):
 
         result: BMSSample = BMS._decode_data(BMS._FIELDS, self._msg)
         result["cell_voltages"] = BMS._decode_cells(
-            self._msg[_Cmd.CELLVOLT],
-            cells=result.get("cell_count", 0),
-            start=7,
+            self._msg[_Cmd.CELLVOLT], CellDp(values=result.get("cell_count", 0), start=7)
         )
 
         self._msg.clear()

@@ -1,4 +1,9 @@
-"""Test the C4S100-family BMS implementation (derived from VatrerBMS)."""
+"""Test the C4S100-family BMS implementation (derived from VatrerBMS).
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 from collections.abc import Buffer
 from typing import Final

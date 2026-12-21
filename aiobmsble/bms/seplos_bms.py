@@ -1,5 +1,6 @@
 """Module to support Seplos V3 smart BMS.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -17,18 +18,22 @@ from aiobmsble import (
     Limit,
     PackSample,
     PrbType as PT,
-    Severity as SV,
+    Severity as Sv,
     TSKind,
 )
+from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
 from aiobmsble.plugin import (
+    UINT16_MAX,
     BMSDp,
     BMSPackValue,
     BMSPrbDef,
     BMSValue,
+    CellDp,
     LimitDp,
     MatcherPattern,
+    TempDp,
     crc_modbus,
     swap32,
 )
@@ -49,48 +54,49 @@ class BMS(BaseBMS):
     _SPA_LEN: Final[int] = 0x35
     _SPA_BLOCKS: Final[tuple[int, int]] = (0x1300, 0x1335)  # start registers
     _TEMP_START: Final[int] = _HEAD_LEN + 32
+    _MAX_PACKS: Final[int] = 0x10  # maximum number of battery packs
     # problem_code bytes (EIC 0x2208..0x2248): TB02, TB03, TB05, TB06, TB15 (MSB first)
     _PRB_MASK: Final[int] = 0xFFFF00FF00FF0000FF
     _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = (
         # byte 0: voltage event code (TB02)
-        BMSPrbDef(1 << 64, PT.CELL_OV, SV.WARN),
+        BMSPrbDef(1 << 64, PT.CELL_OV, Sv.WARN),
         BMSPrbDef(1 << 65, PT.CELL_OV),
-        BMSPrbDef(1 << 66, PT.CELL_UV, SV.WARN),
+        BMSPrbDef(1 << 66, PT.CELL_UV, Sv.WARN),
         BMSPrbDef(1 << 67, PT.CELL_UV),
-        BMSPrbDef(1 << 68, PT.PACK_OV, SV.WARN),
+        BMSPrbDef(1 << 68, PT.PACK_OV, Sv.WARN),
         BMSPrbDef(1 << 69, PT.PACK_OV),
-        BMSPrbDef(1 << 70, PT.PACK_UV, SV.WARN),
+        BMSPrbDef(1 << 70, PT.PACK_UV, Sv.WARN),
         BMSPrbDef(1 << 71, PT.PACK_UV),
         # byte 1: cell temperature event code (TB03)
-        BMSPrbDef(1 << 56, PT.CHARGE_OT, SV.WARN),
+        BMSPrbDef(1 << 56, PT.CHARGE_OT, Sv.WARN),
         BMSPrbDef(1 << 57, PT.CHARGE_OT),
-        BMSPrbDef(1 << 58, PT.CHARGE_UT, SV.WARN),
+        BMSPrbDef(1 << 58, PT.CHARGE_UT, Sv.WARN),
         BMSPrbDef(1 << 59, PT.CHARGE_UT),
-        BMSPrbDef(1 << 60, PT.DISCHARGE_OT, SV.WARN),
+        BMSPrbDef(1 << 60, PT.DISCHARGE_OT, Sv.WARN),
         BMSPrbDef(1 << 61, PT.DISCHARGE_OT),
-        BMSPrbDef(1 << 62, PT.DISCHARGE_UT, SV.WARN),
+        BMSPrbDef(1 << 62, PT.DISCHARGE_UT, Sv.WARN),
         BMSPrbDef(1 << 63, PT.DISCHARGE_UT),
         # byte 3: current event code 1 (TB05)
-        BMSPrbDef(1 << 40, PT.CHARGE_OC, SV.WARN),
+        BMSPrbDef(1 << 40, PT.CHARGE_OC, Sv.WARN),
         BMSPrbDef(1 << 41, PT.CHARGE_OC),
         BMSPrbDef(1 << 42, PT.CHARGE_OC, text="Charge second level overcurrent"),
-        BMSPrbDef(1 << 43, PT.DISCHARGE_OC, SV.WARN),
+        BMSPrbDef(1 << 43, PT.DISCHARGE_OC, Sv.WARN),
         BMSPrbDef(1 << 44, PT.DISCHARGE_OC),
         BMSPrbDef(1 << 45, PT.DISCHARGE_OC, text="Discharge second level overcurrent"),
         BMSPrbDef(1 << 46, PT.SHORT_CIRCUIT),
         # byte 5: residual capacity event code (TB06)
-        BMSPrbDef(1 << 26, PT.LOW_SOC, SV.WARN),
-        BMSPrbDef(1 << 27, PT.LOW_SOC, SV.PROTECT),
-        BMSPrbDef(1 << 28, PT.CELL_IMBALANCE, SV.WARN, text="Cell difference"),
+        BMSPrbDef(1 << 26, PT.LOW_SOC, Sv.WARN),
+        BMSPrbDef(1 << 27, PT.LOW_SOC, Sv.PROTECT),
+        BMSPrbDef(1 << 28, PT.CELL_IMBALANCE, Sv.WARN, text="Cell difference"),
         # byte 8: hard fault event code (TB15)
         BMSPrbDef(1 << 0, PT.SENSOR_FAILURE, text="NTC"),
         BMSPrbDef(1 << 1, PT.AFE_FAILURE),
         BMSPrbDef(1 << 2, PT.FET_FAILURE, text="Charge MOSFET"),
         BMSPrbDef(1 << 3, PT.FET_FAILURE, text="Discharge MOSFET"),
         BMSPrbDef(1 << 4, PT.CELL_FAILURE),
-        BMSPrbDef(1 << 5, PT.OTHER, SV.FAULT, text="Break line"),
-        BMSPrbDef(1 << 6, PT.OTHER, SV.FAULT, text="Key"),
-        BMSPrbDef(1 << 7, PT.OTHER, SV.WARN, text="Aerosol"),
+        BMSPrbDef(1 << 5, PT.OTHER, Sv.FAULT, text="Break line"),
+        BMSPrbDef(1 << 6, PT.OTHER, Sv.FAULT, text="Key"),
+        BMSPrbDef(1 << 7, PT.OTHER, Sv.WARN, text="Aerosol"),
     )
     _QUERY: Final[dict[str, tuple[int, int, int]]] = {
         # name: fct, address, count
@@ -104,7 +110,7 @@ class BMS(BaseBMS):
     }
     _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (  # Protocol Seplos V3
         BMSDp("voltage", 0, 4, False, lambda x: swap32(x) / 100, _EIA_LEN),
-        BMSDp("current", 4, 4, True, lambda x: swap32(x, True) / 10, _EIA_LEN),
+        BMSDp("current", 4, 4, True, lambda x: swap32(x, signed=True) / 10, _EIA_LEN),
         BMSDp("cycle_charge", 8, 4, False, lambda x: swap32(x) / 100, _EIA_LEN),
         BMSDp("design_capacity", 20, 4, False, lambda x: swap32(x) // 100, _EIA_LEN),
         BMSDp("pack_count", 44, 2, False, idx=_EIA_LEN),
@@ -276,10 +282,19 @@ class BMS(BaseBMS):
     @staticmethod
     @lru_cache(maxsize=32)
     def _cmd(device: int, cmd: int, start: int, count: int) -> bytes:
-        """Assemble a Seplos BMS command."""
-        assert device >= 0x00 and (device <= 0x10 or device in (0xC0, 0xE0))
-        assert cmd in (0x01, 0x04)  # allow only read commands
-        assert start >= 0 and count > 0 and start + count <= 0xFFFF
+        """Assemble a Seplos BMS (only read) command."""
+        raise_if(device >= 0, ValueError, f"device must be >= 0, got {device}")
+        raise_if(
+            device <= BMS._MAX_PACKS or device in (0xC0, 0xE0),
+            ValueError,
+            f"unsupported device id: {device}",
+        )
+        raise_if(cmd in (0x01, 0x04), ValueError, f"unsupported command: {cmd}")
+        raise_if(start >= 0, ValueError, f"start must be >= 0, got {start}")
+        raise_if(count > 0, ValueError, f"count must be positive, got {count}")
+        raise_if(
+            start + count <= UINT16_MAX, ValueError, f"end must be <= 65535, got {start + count}"
+        )
         frame: bytearray = bytearray([device, cmd])
         frame.extend(int.to_bytes(start, 2, byteorder="big"))
         frame.extend(int.to_bytes(count * (0x10 if cmd == 0x1 else 0x1), 2, byteorder="big"))
@@ -297,7 +312,7 @@ class BMS(BaseBMS):
 
         data: BMSSample = BMS._decode_data(BMS._FIELDS, self._msg, start=BMS._HEAD_LEN)
 
-        self._pack_count = min(data.get("pack_count", 0), 0x10)
+        self._pack_count = min(data.get("pack_count", 0), BMS._MAX_PACKS)
 
         for pack in range(1, 1 + self._pack_count):
             for block in BMS._PQUERY.values():
@@ -309,26 +324,30 @@ class BMS(BaseBMS):
                 BMS._PFIELDS, self._msg[pack << 8 | BMS._PIA_LEN], start=BMS._HEAD_LEN
             )
             pack_sample["cell_voltages"] = BMS._decode_cells(
-                self._msg[pack << 8 | BMS._PIB_LEN], cells=16, start=BMS._HEAD_LEN
+                self._msg[pack << 8 | BMS._PIB_LEN], CellDp(values=16, start=BMS._HEAD_LEN)
             )
 
             # add temperature sensors (4x cell temperature + 4 reserved)
             pack_sample["temperatures"] = BMS._decode_temp(
                 self._msg[pack << 8 | BMS._PIB_LEN],
-                values=4,
-                start=BMS._TEMP_START,
-                signed=False,
-                offset=2731,
-                divider=10,
-                types=(TSKind.CELL,) * 4,
+                TempDp(
+                    start=BMS._TEMP_START,
+                    values=4,
+                    signed=False,
+                    offset=2731,
+                    divider=10,
+                    types=(TSKind.CELL,) * 4,
+                ),
             ) + BMS._decode_temp(
                 self._msg[pack << 8 | BMS._PIB_LEN],
-                values=2,
-                start=BMS._TEMP_START + 16,
-                signed=False,
-                offset=2731,
-                divider=10,
-                types=(TSKind.AMBIENT, TSKind.MOSFET),
+                TempDp(
+                    start=BMS._TEMP_START + 16,
+                    values=2,
+                    signed=False,
+                    offset=2731,
+                    divider=10,
+                    types=(TSKind.AMBIENT, TSKind.MOSFET),
+                ),
             )
 
             data.setdefault("packs", []).append(pack_sample)

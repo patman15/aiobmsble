@@ -1,4 +1,9 @@
-r"""Test the 123\\SmartBMS implementation."""
+r"""Test the 123\\SmartBMS implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 import asyncio
 from collections.abc import Buffer, Callable, Iterable
@@ -268,7 +273,7 @@ async def test_invalid_cell_line(line: bytes) -> None:
     """Test that cell lines with non-numeric index or count are ignored."""
 
     bms = BMS(generate_ble_device())
-    bms._notification_handler(cast(BleakGATTCharacteristic, None), bytearray(line))
+    bms._notification_handler(cast("BleakGATTCharacteristic", None), bytearray(line))
 
     assert not bms._msg
 

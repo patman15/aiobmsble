@@ -1,4 +1,9 @@
-"""Test the Topband BMS implementation."""
+"""Test the Topband BMS implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 from collections.abc import Awaitable, Callable
 import logging
@@ -323,7 +328,7 @@ def test_invalid_frame_coding(caplog: pytest.LogCaptureFixture) -> None:
         )
 
         for chunk in bad_chunks:
-            bms._notification_handler(cast(BleakGATTCharacteristic, None), bytearray(chunk))
+            bms._notification_handler(cast("BleakGATTCharacteristic", None), bytearray(chunk))
 
     assert not bms._msg
     assert not bms._msg_event.is_set()

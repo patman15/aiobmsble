@@ -1,5 +1,6 @@
 """Module to support Topband BMS.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -12,7 +13,7 @@ from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, PrbType as PT, TempSensor as TS
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, crc_sum
+from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, CellDp, MatcherPattern, crc_sum
 
 
 class BMS(BaseBMS):
@@ -131,6 +132,6 @@ class BMS(BaseBMS):
         await asyncio.wait_for(self._wait_event(), timeout=BMS._TIMEOUT)
         return self._decode_data(BMS.FIELDS, self._msg, byteorder="little") | {
             "cell_voltages": BMS._decode_cells(
-                self._msg, cells=BMS._MAX_CELLS, start=22, byteorder="little"
+                self._msg, CellDp(values=BMS._MAX_CELLS, start=22, byteorder="little")
             )
         }

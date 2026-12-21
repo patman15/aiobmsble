@@ -1,4 +1,9 @@
-"""Test the aiobmsble library utility functions."""
+"""Test the aiobmsble library utility functions.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 from collections.abc import Generator
 import json
@@ -361,7 +366,7 @@ def test_escaped_data_bytes() -> None:
 
 
 def test_multiple_frames_in_one_stream() -> None:
-    """Test that multiple frames in a single stream are correctly parsed, with only the last frame returned."""
+    """Test that a stream with multiple frames is parsed, returning only the last frame."""
     p = StreamParser()
 
     stream: bytes = (
@@ -425,7 +430,7 @@ def test_escape_then_non_special_inside_frame() -> None:
 
 
 def test_escape_then_etx_closes_frame() -> None:
-    """Test that an escape byte followed by ETX inside a frame correctly ends the frame and does not include ETX in data."""
+    """Test that escape byte followed by ETX ends the frame, excluding ETX from the data."""
     p = StreamParser()
 
     data: Final[bytes] = bytes([p.STX, p.STX]) + b"DATA" + bytes([p.DLE, p.ETX])
@@ -455,7 +460,10 @@ def test_json_encoder() -> None:
         "temperatures": [TempSensor(25.5, TSKind.MOSFET), TempSensor(float("inf"))],
         "battery_mode": BMSMode.FLOAT,
         "battery_charging": True,
-        "problems": [BMSProblem(PrbType.CELL_OV), BMSProblem(PrbType.OTHER, Severity.WARN, "x")],
+        "problems": [
+            BMSProblem(PrbType.CELL_OV),
+            BMSProblem(PrbType.OTHER, Severity.WARN, "x"),
+        ],
         "packs": [{"voltage": 3.3, "temperatures": [TempSensor(1)]}],
     }
     encoded: str = json.dumps(sample, cls=BMSJSONEncoder, allow_nan=False)

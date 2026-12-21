@@ -1,5 +1,6 @@
 """Private helpers for BMS discovery.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -32,11 +33,12 @@ def advertisement_matches(
     matched = matched and (not oui or address.lower().startswith(oui.lower()[:8]))
     if manufacturer_id is not None:
         matched = matched and manufacturer_id in adv_data.manufacturer_data
-        if manufacturer_data_start := matcher.get("manufacturer_data_start"):
-            if manufacturer_id in adv_data.manufacturer_data:
-                matched = matched and adv_data.manufacturer_data[manufacturer_id].startswith(
-                    bytes(manufacturer_data_start)
-                )
+        if (
+            manufacturer_data_start := matcher.get("manufacturer_data_start")
+        ) and manufacturer_id in adv_data.manufacturer_data:
+            matched = matched and adv_data.manufacturer_data[manufacturer_id].startswith(
+                bytes(manufacturer_data_start)
+            )
     if "connectable" in matcher:
         matched = matched and (getattr(adv_data, "connectable", True) == matcher["connectable"])
     if local_name:
