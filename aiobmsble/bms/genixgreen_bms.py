@@ -1,5 +1,6 @@
 """Module to support Genixgreen BMS.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -10,15 +11,21 @@ from typing import ClassVar, Final, override
 from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, TSKind
+from aiobmsble._validation import raise_if
 from aiobmsble.bms.cbtpwr_vb_bms import BMS as CBTPWR_BMS
 from aiobmsble.exceptions import BMSDataError
-from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, lrc_modbus
+from aiobmsble.plugin import BMSDp, BMSValue, CellDp, GattDef, MatcherPattern, TempDp, lrc_modbus
 
 
 class BMS(CBTPWR_BMS):
     """Genixgreen BMS implementation (CBT Power VB frame family, protocol version 0xE1)."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Genixgreen", "model": "QDT30WD"}
+    GATT: ClassVar[GattDef] = GattDef(
+        services=(normalize_uuid_str("564b"),),
+        rx="ffe4",
+        tx="ffe9",
+    )
     _CMD_VER = 0xE1  # TX protocol version
     _RSP_VER = b"\xe1"  # RX protocol version
     _CELL_POS = 7  # cell count position (device echoes the command byte)
@@ -51,31 +58,16 @@ class BMS(CBTPWR_BMS):
 
     @staticmethod
     @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("564b"),)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "ffe4"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "ffe9"
-
-    @staticmethod
     @lru_cache(maxsize=32)
     def _cmd(cmd: int, dev_id: int = 0, data: bytes = b"") -> bytes:
         """Assemble a Genixgreen command frame."""
-        assert len(data) <= 0xFFF
-        frame = bytearray([BMS._CMD_VER, dev_id, 0x46, cmd])
-        frame.extend(
-            int.to_bytes(len(data) * 2 + (BMS._lencs(len(data) * 2) << 12), 2, "big")
+        raise_if(
+            len(data) <= BMS._MAX_DATA_LEN,
+            ValueError,
+            f"data length must be <= {BMS._MAX_DATA_LEN}, got {len(data)}",
         )
+        frame = bytearray([BMS._CMD_VER, dev_id, 0x46, cmd])
+        frame.extend(int.to_bytes(len(data) * 2 + (BMS._lencs(len(data) * 2) << 12), 2, "big"))
         frame.extend(data)
         frame.extend(int.to_bytes(lrc_modbus(frame.hex().upper().encode()), 2, "big"))
         return BMS._HEAD + frame.hex().upper().encode() + BMS._TAIL
@@ -94,14 +86,16 @@ class BMS(CBTPWR_BMS):
             raise BMSDataError
         result["temp_count"] = temp_count
         result["cell_voltages"] = BMS._decode_cells(
-            self._msg, cells=cells, start=self._CELL_POS + 1
+            self._msg, CellDp(values=cells, start=self._CELL_POS + 1)
         )
         result["temperatures"] = BMS._decode_temp(
             self._msg,
-            values=temp_count,
-            start=temp_pos + 1,
-            offset=40,
-            types=(TSKind.CELL,) * (temp_count - 2) + (TSKind.AMBIENT, TSKind.PCB),
+            TempDp(
+                values=temp_count,
+                start=temp_pos + 1,
+                offset=40,
+                types=(TSKind.CELL,) * (temp_count - 2) + (TSKind.AMBIENT, TSKind.PCB),
+            ),
         )
         result |= BMS._decode_data(self._FIELDS, self._msg, start=field_data_start)
 

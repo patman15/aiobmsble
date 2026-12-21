@@ -1,4 +1,9 @@
-"""Test classes for package examples."""
+"""Test classes for package examples.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 from collections.abc import Callable
 from typing import Any, NoReturn

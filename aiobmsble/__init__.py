@@ -22,6 +22,7 @@ are safety relevant, e.g. prevent battery damage, overheating, or fire.
 - `aiobmsble.test_data`: recorded advertisements for integration tests.
 - `aiobmsble.plugin`: types for plugin authors.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -32,7 +33,7 @@ from dataclasses import dataclass
 from enum import IntEnum, StrEnum, auto, unique
 from importlib.metadata import PackageNotFoundError, version
 from types import MappingProxyType
-from typing import Final, NamedTuple, Self, TypedDict, overload
+from typing import Final, NamedTuple, TypedDict, final, overload, override
 
 from aiobmsble.exceptions import (
     BMSAuthError,
@@ -122,7 +123,8 @@ class TempSensor:
     value: float
     kind: TSKind = TSKind.GENERIC
 
-    def __eq__(self: Self, other: object) -> bool:
+    @override
+    def __eq__(self, other: object) -> bool:
         """Compare against other TempSensor including type or int, float."""
 
         if isinstance(other, TempSensor):
@@ -151,6 +153,7 @@ class TempSensor:
             return round(self.value)
         return round(self.value, ndigits)
 
+    @override
     def __format__(self, format_spec: str) -> str:
         """Format the temperature value, delegating to the underlying number."""
         return format(self.value, format_spec)
@@ -187,10 +190,12 @@ class TempSensor:
             return NotImplemented
         return self.value >= val
 
+    @override
     def __hash__(self) -> int:
         """Hash the TempSensor based on its value (consistent with equality to numbers)."""
         return hash(self.value)
 
+    @override
     def __repr__(self) -> str:
         """Return an evaluable representation, omitting the default kind."""
         if self.kind is TSKind.GENERIC:
@@ -282,6 +287,7 @@ PROBLEM_DEFAULTS: Final[Mapping[PrbType, PrbDefault]] = MappingProxyType(
 """Default severity and description per problem type (read-only)."""
 
 
+@final
 @dataclass(frozen=True, slots=True, init=False)
 class BMSProblem:
     """Decoded problem reported by the BMS."""
@@ -300,10 +306,12 @@ class BMSProblem:
         object.__setattr__(self, "level", default.level if level is None else level)
         object.__setattr__(self, "text", text or default.text)
 
+    @override
     def __str__(self) -> str:
         """Return human readable representation."""
         return f"{self.text} ({self.level.name.lower()})"
 
+    @override
     def __repr__(self) -> str:
         """Return compact representation for logging."""
         return f"{self.__class__.__name__}({self.kind.name}, {self.level.name}, {self.text!r})"
@@ -394,6 +402,7 @@ class BMSConfig:
     secret: str = ""
     """Application level secret/PIN, only accepted if the BMS class sets `ACCEPT_SECRET`."""
 
+    @override
     def __repr__(self) -> str:
         """Represent the config without exposing the secret value."""
         return f"BMSConfig(keep_alive={self.keep_alive}, secret_set={self.secret != ''})"

@@ -1,5 +1,6 @@
 """Module to support Dummy BMS.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -11,7 +12,7 @@ from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import MatcherPattern
+from aiobmsble.plugin import GattDef, MatcherPattern
 
 
 class BMS(BaseBMS):
@@ -21,13 +22,18 @@ class BMS(BaseBMS):
         "manufacturer": "Dummy Manufacturer",
         "model": "dummy model",
     }
+    GATT: ClassVar[GattDef] = GattDef(
+        services=(normalize_uuid_str("0000"),),  # TODO: change service UUID here!
+        rx="0000",  # TODO: change RX characteristic UUID here!
+        tx="0000",  # TODO: change TX characteristic UUID here!
+    )
     # _HEAD: Final[bytes] = b"\x55"  # beginning of frame
     # _TAIL: Final[bytes] = b"\xAA"  # end of frame
     # _FRAME_LEN: Final[int] = 10  # length of frame, including SOF and checksum
-    # _FIELDS: ClassVar[tuple[BMSDp[BMSValue], ...]] = ()  # TODO: define BMS sensor decoder definitions
+    # _FIELDS: ClassVar[tuple[BMSDp[BMSValue], ...]] = ()  # TODO: define sensor decoder
     # _LIMIT_FIELDS: ClassVar[tuple[LimitDp, ...]] = ()  # TODO: define BMS limits
     # _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = ()  # TODO: add problem code decoder definitions
-    # _SKIP_INFO_CHARS: ClassVar[bool] = False  # set True to skip information from BT default chars for BMSInfo()
+    # _SKIP_INFO_CHARS: ClassVar[bool] = False  # set True to skip BT default chars for BMSInfo()
     #
     # ACCEPT_SECRET: ClassVar[bool] = True  # if the BMS accepts a secret for authentication
     # _ALIVE_INTERVAL: ClassVar[float | None] = None  # keep-alive period in seconds; None disables
@@ -42,24 +48,6 @@ class BMS(BaseBMS):
     def _device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return ({"local_name": "dummy", "connectable": True},)  # TODO: define matcher
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("0000"),)  # TODO: change service UUID here!
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "0000"  # TODO: change RX characteristic UUID here!
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "0000"  # TODO: change TX characteristic UUID here!
 
     @override
     async def _fetch_device_info(self) -> BMSInfo:
@@ -112,7 +100,7 @@ class BMS(BaseBMS):
     @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
-        self._log.debug("replace with command to UUID %s", BMS._uuid_tx())
+        self._log.debug("replace with command to UUID %s", BMS.GATT.tx)
         # await self._await_msg(b"<some_command>")
 
         # TODO: parse data from self._msg here

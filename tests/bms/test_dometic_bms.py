@@ -1,4 +1,9 @@
-"""Test the Dometic Büttner BMS implementation."""
+"""Test the Dometic Büttner BMS implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 import asyncio
 from collections.abc import Awaitable, Buffer, Callable
@@ -625,12 +630,12 @@ class MockDBBleakClient(MockBleakClient):
 
         pytest.fail(f"write init sequence incorrect ({self._state=})")
 
-    async def _mock_chB(self) -> None:
+    async def _mock_ch_b(self) -> None:
         """Send the initial notification over channel B."""
         self._state = self._State.WAIT_CHB
         await self._notify("chB", self._chb_data)
 
-    async def _mock_chC(self) -> None:
+    async def _mock_ch_c(self) -> None:
         """Send the initial notification over channel C."""
         self._state = self._State.WAIT_CHC
         await self._notify("chC", self._chc_data)
@@ -647,9 +652,8 @@ class MockDBBleakClient(MockBleakClient):
         """Mock start_notify."""
         characteristic = str(char_specifier)[4:8]
 
-        assert callable(callback) and inspect.iscoroutinefunction(callback), (
-            "callback must be an async function"
-        )
+        assert callable(callback), "callback must be an async function"
+        assert inspect.iscoroutinefunction(callback), "callback must be an async function"
 
         self._enabled_notify.add(char_specifier)
 
@@ -661,7 +665,7 @@ class MockDBBleakClient(MockBleakClient):
             # Register the callback before creating the task to avoid a race.
             self._cbs["chB"] = callback
             self._tasks["chB"] = asyncio.create_task(
-                self._mock_chB(),
+                self._mock_ch_b(),
                 name="mock-db-chB",
             )
             return
@@ -670,7 +674,7 @@ class MockDBBleakClient(MockBleakClient):
             # Register the callback before creating the task to avoid a race.
             self._cbs["chC"] = callback
             self._tasks["chC"] = asyncio.create_task(
-                self._mock_chC(),
+                self._mock_ch_c(),
                 name="mock-db-chC",
             )
             return
@@ -869,7 +873,7 @@ async def test_auth_no_reply_timeout(patch_bms_timeout, patch_bleak_client) -> N
 class MockDBBleakClientBrokenSender(MockDBBleakClient):
     """Mock that delivers a notification from an unknown-UUID characteristic."""
 
-    async def _mock_chB(self) -> None:
+    async def _mock_ch_b(self) -> None:
         self._state = self._State.WAIT_CHB
         await self._notify("chB", bytearray(b""))
         alien_char = BleakGATTCharacteristic(
@@ -953,7 +957,8 @@ async def test_keep_alive_handler_write_error(
             and characteristic == "0003"
             and payload in (b"\xff", b"\xdf")
         ):
-            raise BleakError("keep-alive write failed")
+            msg = "keep-alive write failed"
+            raise BleakError(msg)
 
         await orig_write(self, char_specifier, data, response)
 

@@ -1,6 +1,10 @@
 """Test the Genixgreen BMS implementation (CBT Power VB frame family, version 0xE1).
 
 Frames were recorded from a QDT30WD device (BTSnoop capture, handles 0xFFE4/0xFFE9).
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 from collections.abc import Buffer

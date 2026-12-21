@@ -1,4 +1,9 @@
-"""Test the Allpowers portable power station BMS implementation."""
+"""Test the Allpowers portable power station BMS implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 import asyncio
 from collections.abc import Awaitable, Callable, Iterable
@@ -191,10 +196,9 @@ async def test_settings_frame_ignored(
     await bms.disconnect()
 
 
-def test_uuid_tx_not_implemented() -> None:
-    """Test that TX UUID is intentionally not implemented for stream-only protocol."""
-    with pytest.raises(NotImplementedError):
-        BMS._uuid_tx()
+def test_receive_only() -> None:
+    """Test that the stream-only protocol has no TX characteristic."""
+    assert BMS.GATT.tx is None
 
 
 @pytest.mark.parametrize(
