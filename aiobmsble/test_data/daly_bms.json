@@ -131,5 +131,18 @@
     "_comments": [
       "source advmon (https://github.com/patman15/BMS_BLE-HA/issues/874)"
     ]
+  },
+  {
+    "advertisement": {
+      "local_name": "LC320S-8136AA247",
+      "rssi": -63,
+      "manufacturer_data": {
+        "784": "2341191201012d4c43"
+      }
+    },
+    "type": "daly_bms",
+    "_comments": [
+      "source advmon (https://github.com/patman15/BMS_BLE-HA/issues/885)"
+    ]
   }
 ]
