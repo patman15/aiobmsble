@@ -1,4 +1,9 @@
-"""Test the E&J EJ PRO BMS implementation."""
+"""Test the E&J EJ PRO BMS implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 from collections.abc import Buffer
 from typing import Final
@@ -54,9 +59,9 @@ class MockEJProBleakClient(MockAGBleakClient):
 
 def test_gatt_uuids() -> None:
     """Test the custom GATT UUIDs."""
-    assert BMS._uuid_services() == ("00008000-0000-1000-8000-57616c6b697a",)
-    assert BMS._uuid_rx() == "00008002-0000-1000-8000-57616c6b697a"
-    assert BMS._uuid_tx() == "00008001-0000-1000-8000-57616c6b697a"
+    assert BMS.GATT.services == ("00008000-0000-1000-8000-57616c6b697a",)
+    assert BMS.GATT.rx == "00008002-0000-1000-8000-57616c6b697a"
+    assert BMS.GATT.tx == "00008001-0000-1000-8000-57616c6b697a"
 
 
 async def test_update(patch_bleak_client) -> None:

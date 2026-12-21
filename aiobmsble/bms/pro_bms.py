@@ -1,5 +1,6 @@
 """Module to support Pro BMS.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -12,13 +13,18 @@ from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, TempSensor
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern
+from aiobmsble.plugin import BMSDp, BMSValue, GattDef, MatcherPattern
 
 
 class BMS(BaseBMS):
     """Pro BMS Smart Shunt class implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Pro BMS", "model": "Smart Shunt"}
+    GATT: ClassVar[GattDef] = GattDef(
+        services=(normalize_uuid_str("fff0"),),
+        rx="fff4",
+        tx="fff3",
+    )
     _HEAD: Final[bytes] = b"\x55\xaa"
     _MIN_LEN: Final[int] = 5
     _INIT_RESP: Final[int] = 0x03
@@ -65,28 +71,10 @@ class BMS(BaseBMS):
         return (
             MatcherPattern(
                 local_name="Pro BMS",
-                service_uuid=BMS._uuid_services()[0],
+                service_uuid=BMS.GATT.services[0],
                 connectable=True,
             ),
         )
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("fff0"),)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "fff4"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "fff3"
 
     @override
     async def _init_connection(

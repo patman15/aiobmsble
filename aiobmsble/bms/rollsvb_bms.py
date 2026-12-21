@@ -1,5 +1,6 @@
 """Module to support Rolls VB-series LFP BMS (RD-RJ8S150A).
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -11,13 +12,22 @@ from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, crc_modbus
+from aiobmsble.plugin import BMSDp, BMSValue, CellDp, GattDef, MatcherPattern, TempDp, crc_modbus
 
 
 class BMS(BaseBMS):
     """Rolls VB-series LFP battery class implementation."""
 
-    INFO: ClassVar[BMSInfo] = {"manufacturer": "Rolls", "model": "VB-series", "model_id": "RD-RJ8S150A"}
+    INFO: ClassVar[BMSInfo] = {
+        "manufacturer": "Rolls",
+        "model": "VB-series",
+        "model_id": "RD-RJ8S150A",
+    }
+    GATT: ClassVar[GattDef] = GattDef(
+        services=(normalize_uuid_str("fff0"),),
+        rx="fff1",
+        tx="fff2",
+    )
     _DEV_ID: Final[int] = 0xD2
     _HEAD_LEN: Final[int] = 3  # device id, function code, byte count
     _CRC_POS: Final[int] = -2
@@ -50,30 +60,12 @@ class BMS(BaseBMS):
             },
         )
 
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("fff0"),)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "fff1"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "fff2"
-
     @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
         self._log.debug("RX BLE data: %s", data)
 
-        if not data.startswith(bytes([BMS._DEV_ID, 0x03])) or len(data) < 3:
+        if not data.startswith(bytes([BMS._DEV_ID, 0x03])) or len(data) < BMS._HEAD_LEN:
             self._log.debug("incorrect SOF")
             return
 
@@ -102,10 +94,10 @@ class BMS(BaseBMS):
 
         result: BMSSample = BMS._decode_data(BMS._FIELDS, msgs, start=BMS._HEAD_LEN)
         result["cell_voltages"] = BMS._decode_cells(
-            msgs[0x00], cells=BMS._MAX_CELLS, start=BMS._HEAD_LEN
+            msgs[0x00], CellDp(values=BMS._MAX_CELLS, start=BMS._HEAD_LEN)
         )
         result["temperatures"] = BMS._decode_temp(
-            msgs[0x20], values=BMS._MAX_TEMPS, start=BMS._HEAD_LEN, offset=40
+            msgs[0x20], TempDp(start=BMS._HEAD_LEN, values=BMS._MAX_TEMPS, offset=40)
         )
 
         return result
