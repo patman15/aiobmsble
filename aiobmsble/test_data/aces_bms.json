@@ -1,0 +1,21 @@
+[
+  {
+    "advertisement": {
+      "local_name": "AL24V300HFA0067",
+      "manufacturer_data": {
+        "45399": "88a0f82e0c000000"
+      },
+      "service_uuids": [
+        "0000ffe0-0000-1000-8000-00805f9b34fb",
+        "0000fee7-0000-1000-8000-00805f9b34fb"
+      ],
+      "rssi": -61,
+      "platform_data": ["F8:2E:0C:00:00:00"]
+    },
+    "type": "aces_bms",
+    "_comments": [
+      "source advmon",
+      "ACES AL24V300HFA, 24 V / 300 Ah"
+    ]
+  }
+]
