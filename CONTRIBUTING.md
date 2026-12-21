@@ -7,7 +7,7 @@ pip3 install -e ".[dev]"
 ```
 
 This installs all dependencies needed for linting, type checking, and testing.
-Run `pre-commit install` after that to enable automatic checks on each commit.
+Run `prek install` after that to enable automatic checks on each commit.
 
 ## Adding a New Battery Management System
 
