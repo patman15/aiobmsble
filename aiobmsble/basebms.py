@@ -61,6 +61,7 @@ from aiobmsble.plugin import (
     BMSPackValue,
     BMSPrbDef,
     BMSValue,
+    CellDp,
     LimitDp,
     MatcherPattern,
     TempDp,
@@ -1043,41 +1044,31 @@ class BaseBMS(ABC):
         return result
 
     @staticmethod
-    def _decode_cells(
-        data: bytes,
-        *,
-        cells: int,
-        start: int,
-        size: int = 2,
-        gap: int = 0,
-        byteorder: Literal["little", "big"] = "big",
-        divider: int = 1000,
-    ) -> list[float]:
+    def _decode_cells(data: bytes, dp: CellDp) -> list[float]:
         """Return cell voltages from BMS message.
 
         Cells whose raw value is 0 are omitted from the result, e.g. unused cell slots.
 
         Args:
             data: Raw data from BMS
-            cells: Number of cells to read
-            start: Start position in data array
-            size: Number of bytes per cell value (default: 2)
-            gap: Number of bytes to skip after each cell value (default: 0)
-            byteorder: Byte order ("big"/"little" endian)
-            divider: Value to divide raw value by, defaults to 1000 (mv to V)
+            dp: Location and conversion of the cell array
 
         Returns:
             List of cell voltages in volts
 
         """
         return [
-            value / divider
-            for idx in range(cells)
-            if (len(data) >= start + idx * (size + gap) + size)
+            value / dp.divider
+            for idx in range(dp.values)
+            if (len(data) >= dp.start + idx * (dp.size + dp.gap) + dp.size)
             and (
                 value := int.from_bytes(
-                    data[start + idx * (size + gap) : start + idx * (size + gap) + size],
-                    byteorder=byteorder,
+                    data[
+                        dp.start + idx * (dp.size + dp.gap) : dp.start
+                        + idx * (dp.size + dp.gap)
+                        + dp.size
+                    ],
+                    byteorder=dp.byteorder,
                     signed=False,
                 )
             )

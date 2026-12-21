@@ -105,7 +105,6 @@ testpaths = [
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 
-# ruff settings from HA 2026.12.0
 [tool.ruff]
 line-length = 100
 
@@ -117,7 +116,6 @@ ignore = [
     "D202",    # blank-line-after-function
     "FBT003",  # boolean-positional-value-in-call
     "N817",    # camelcase-imported-as-acronym
-    "PLR0913", # Too many parameters (deprecated)
     "PLR2004", # magic-value-comparison (deprecated)
 
     # Conflict with D211/D212 or with the Google section layout

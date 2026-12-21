@@ -9,7 +9,7 @@ from typing import ClassVar, Final, override
 from aiobmsble import BMSInfo, BMSSample, TSKind
 from aiobmsble.bms.vatrer_bms import BMS as VATRERBMS
 from aiobmsble.exceptions import BMSDataError
-from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, TempDp
+from aiobmsble.plugin import BMSDp, BMSValue, CellDp, MatcherPattern, TempDp
 
 
 class BMS(VATRERBMS):
@@ -55,7 +55,7 @@ class BMS(VATRERBMS):
 
         result: BMSSample = BMS._decode_data(BMS._FIELDS, self._msg[BMS._REG_COUNT * 2])
         result["cell_voltages"] = BMS._decode_cells(
-            self._msg[BMS._REG_COUNT * 2], cells=result.get("cell_count", 0), start=47
+            self._msg[BMS._REG_COUNT * 2], CellDp(values=result.get("cell_count", 0), start=47)
         )
         result["temperatures"] = BMS._decode_temp(
             self._msg[BMS._REG_COUNT * 2],

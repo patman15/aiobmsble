@@ -16,6 +16,7 @@ __all__: list[str] = [
     "BMSPackValue",
     "BMSPrbDef",
     "BMSValue",
+    "CellDp",
     "CommonValue",
     "LimitDp",
     "MatcherPattern",
@@ -99,6 +100,18 @@ class BMSDp[K: (BMSValue, BMSPackValue)]:
     signed: bool  # signed value
     fct: Callable[[int], Any] = lambda x: x  # conversion function (default do nothing)
     idx: int = -1  # array index containing the message to be parsed
+
+
+@dataclass(frozen=True, slots=True)
+class CellDp:
+    """Location and conversion of a cell voltage array in a raw frame."""
+
+    start: int  # byte offset of the first cell
+    values: int = 1  # number of cells to read
+    size: int = 2  # size in bytes per cell
+    gap: int = 0  # bytes to skip between cells
+    byteorder: Literal["little", "big"] = "big"  # byte order of the values
+    divider: int = 1000  # raw value divided by, e.g. 1000 (mV -> V)
 
 
 @dataclass(frozen=True, slots=True)

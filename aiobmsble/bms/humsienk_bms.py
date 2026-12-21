@@ -16,6 +16,7 @@ from aiobmsble.plugin import (
     BMSDp,
     BMSPrbDef,
     BMSValue,
+    CellDp,
     LimitDp,
     MatcherPattern,
     TempDp,
@@ -215,7 +216,7 @@ class BMS(BaseBMS):
 
         result: BMSSample = BMS._decode_data(BMS._FIELDS, data=self._msg, byteorder="little")
         result["cell_voltages"] = BMS._decode_cells(
-            self._msg[0x22], cells=24, start=3, byteorder="little"
+            self._msg[0x22], CellDp(values=24, start=3, byteorder="little")
         )
         result["temperatures"] = BMS._decode_temp(
             self._msg[0x21],

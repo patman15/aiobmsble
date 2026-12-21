@@ -15,7 +15,7 @@ from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as Sv
 from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
-from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, TempDp, b2str, crc8
+from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, CellDp, MatcherPattern, TempDp, b2str, crc8
 
 
 class BMS(BaseBMS):
@@ -176,12 +176,9 @@ class BMS(BaseBMS):
 
         result: BMSSample = BMS._decode_data(BMS._FIELDS, self._msg, byteorder="little")
         return result | {
-            "cell_voltages": BMS._decode_cells(  # every second value is the cell idx
+            "cell_voltages": BMS._decode_cells(
                 self._msg[0xF4],
-                cells=(len(self._msg[0xF4]) - 4) // 2,
-                start=3,
-                byteorder="little",
-                size=2,
+                CellDp(values=(len(self._msg[0xF4]) - 4) // 2, start=3, byteorder="little", size=2),
             )[::2],
             "temperatures": BMS._decode_temp(
                 self._msg[0xF2],

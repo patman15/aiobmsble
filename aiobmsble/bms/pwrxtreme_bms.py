@@ -13,7 +13,7 @@ from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample
 from aiobmsble.bms.topband_bms import BMS as TOPBANDBMS
-from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern
+from aiobmsble.plugin import BMSDp, BMSValue, CellDp, MatcherPattern
 
 
 class BMS(TOPBANDBMS):
@@ -122,6 +122,6 @@ class BMS(TOPBANDBMS):
 
         return self._decode_data(BMS.FIELDS, self._msg, byteorder="little") | {
             "cell_voltages": BMS._decode_cells(
-                self._msg, cells=BMS._MAX_CELLS, start=22, byteorder="little"
+                self._msg, CellDp(values=BMS._MAX_CELLS, start=22, byteorder="little")
             )
         }

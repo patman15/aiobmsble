@@ -13,7 +13,16 @@ from bleak.uuids import normalize_uuid_str
 from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as Sv, TSKind
 from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, TempDp, b2str, crc_modbus
+from aiobmsble.plugin import (
+    BMSDp,
+    BMSPrbDef,
+    BMSValue,
+    CellDp,
+    MatcherPattern,
+    TempDp,
+    b2str,
+    crc_modbus,
+)
 
 
 class BMS(BaseBMS):
@@ -249,10 +258,7 @@ class BMS(BaseBMS):
         result["battery_charging"] = self._msg[7] == 0x2
         result["cell_count"] = min(self._msg[BMS._CELL_COUNT], BMS._MAX_CELLS)
         result["cell_voltages"] = BMS._decode_cells(
-            self._msg,
-            cells=result["cell_count"],
-            start=BMS._CELL_POS,
-            byteorder="little",
+            self._msg, CellDp(values=result["cell_count"], start=BMS._CELL_POS, byteorder="little")
         )
         result["temp_count"] = min(self._msg[BMS._TEMP_POS], BMS._MAX_TEMPS)
         result["temperatures"] = BMS._decode_temp(

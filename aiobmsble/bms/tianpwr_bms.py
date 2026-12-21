@@ -12,7 +12,7 @@ from bleak.uuids import normalize_uuid_str
 from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as Sv, TSKind
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
-from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, TempDp, b2str
+from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, CellDp, MatcherPattern, TempDp, b2str
 
 
 class BMS(BaseBMS):
@@ -182,7 +182,7 @@ class BMS(BaseBMS):
         for cmd in range(0x88, 0x89 + min(result.get("cell_count", 0), BMS._MAX_CELLS) // 8):
             await self._await_msg(BMS._cmd(cmd))
             result["cell_voltages"] = result.setdefault("cell_voltages", []) + BMS._decode_cells(
-                self._msg.get(cmd, b""), cells=8, start=3
+                self._msg.get(cmd, b""), CellDp(values=8, start=3)
             )
 
         result["temperatures"] = BMS._decode_temp(

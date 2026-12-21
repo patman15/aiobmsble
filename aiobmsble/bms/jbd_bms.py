@@ -18,6 +18,7 @@ from aiobmsble.plugin import (
     BMSDp,
     BMSPrbDef,
     BMSValue,
+    CellDp,
     MatcherPattern,
     TempDp,
     b2str,
@@ -302,7 +303,7 @@ class BMS(BaseBMS):
 
         await self._await_cmd_resp(0x04)
         result["cell_voltages"] = BMS._decode_cells(
-            self._msg, cells=result.get("cell_count", 0), start=4, byteorder="big"
+            self._msg, CellDp(values=result.get("cell_count", 0), start=4, byteorder="big")
         )
 
         return result

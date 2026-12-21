@@ -12,7 +12,7 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 
 from aiobmsble import BMSInfo, BMSSample, PrbType as PT, TempSensor
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, crc_sum
+from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, CellDp, MatcherPattern, crc_sum
 
 
 class BMS(BaseBMS):
@@ -208,7 +208,7 @@ class BMS(BaseBMS):
 
         result: BMSSample = self._decode_data(BMS._FIELDS, raw_data) | BMSSample(
             cell_voltages=BMS._decode_cells(
-                raw_data[BMS.Cmd.RT], cells=BMS._MAX_CELLS, start=BMS._CELL_POS
+                raw_data[BMS.Cmd.RT], CellDp(values=BMS._MAX_CELLS, start=BMS._CELL_POS)
             )
         )
 

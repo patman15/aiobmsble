@@ -28,6 +28,7 @@ from aiobmsble.plugin import (
     BMSPackValue,
     BMSPrbDef,
     BMSValue,
+    CellDp,
     LimitDp,
     MatcherPattern,
     TempDp,
@@ -316,7 +317,7 @@ class BMS(BaseBMS):
                 BMS._PFIELDS, self._msg[pack << 8 | BMS._PIA_LEN], start=BMS._HEAD_LEN
             )
             pack_sample["cell_voltages"] = BMS._decode_cells(
-                self._msg[pack << 8 | BMS._PIB_LEN], cells=16, start=BMS._HEAD_LEN
+                self._msg[pack << 8 | BMS._PIB_LEN], CellDp(values=16, start=BMS._HEAD_LEN)
             )
 
             # add temperature sensors (4x cell temperature + 4 reserved)

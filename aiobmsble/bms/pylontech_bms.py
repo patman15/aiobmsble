@@ -11,7 +11,16 @@ from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSLimits, BMSSample, Limit
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import BMSDp, BMSValue, LimitDp, MatcherPattern, TempDp, b2str, crc_modbus
+from aiobmsble.plugin import (
+    BMSDp,
+    BMSValue,
+    CellDp,
+    LimitDp,
+    MatcherPattern,
+    TempDp,
+    b2str,
+    crc_modbus,
+)
 
 
 class BMS(BaseBMS):
@@ -138,7 +147,7 @@ class BMS(BaseBMS):
 
         result: BMSSample = BMS._decode_data(BMS._FIELDS, self._msg, start=3)
         # Modbus exposes only min/max cell aggregates (0x1018, 0x1019), not per-cell values.
-        result["cell_voltages"] = BMS._decode_cells(self._msg, cells=2, start=7)
+        result["cell_voltages"] = BMS._decode_cells(self._msg, CellDp(values=2, start=7))
         result["temperatures"] = BMS._decode_temp(self._msg, TempDp(start=11, values=2, divider=10))
 
         return result

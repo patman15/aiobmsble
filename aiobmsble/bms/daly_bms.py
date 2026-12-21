@@ -15,7 +15,7 @@ from bleak.uuids import normalize_uuid_str
 from aiobmsble import BMSInfo, BMSSample, TempSensor, TSKind
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError, BMSTimeoutError
-from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, TempDp, b2str, crc_modbus
+from aiobmsble.plugin import BMSDp, BMSValue, CellDp, MatcherPattern, TempDp, b2str, crc_modbus
 
 if TYPE_CHECKING:
     from bleak.backends.characteristic import BleakGATTCharacteristic
@@ -263,7 +263,7 @@ class BMS(BaseBMS):
 
         # get cell voltages
         result["cell_voltages"] = BMS._decode_cells(
-            rt1_msg, cells=result.get("cell_count", 0), start=BMS._HEAD_LEN
+            rt1_msg, CellDp(values=result.get("cell_count", 0), start=BMS._HEAD_LEN)
         )
 
         return result

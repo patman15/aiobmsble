@@ -16,7 +16,7 @@ from aiobmsble import BMSInfo, BMSSample, PackSample, TempSensor as TS
 from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
-from aiobmsble.plugin import BMSDp, BMSPackValue, BMSValue, MatcherPattern, TempDp
+from aiobmsble.plugin import BMSDp, BMSPackValue, BMSValue, CellDp, MatcherPattern, TempDp
 
 
 class BMS(BaseBMS):
@@ -194,7 +194,9 @@ class BMS(BaseBMS):
                 result["temperatures"] = BMS._decode_temp(prim, TempDp(start=8))
             else:
                 result = BMS._decode_data(BMS._FIELDS, self._msg)
-                result["cell_voltages"] = BMS._decode_cells(prim, cells=4, start=1, divider=100)
+                result["cell_voltages"] = BMS._decode_cells(
+                    prim, CellDp(values=4, start=1, divider=100)
+                )
                 result["temperatures"] = BMS._decode_temp(prim, TempDp(start=5, values=2))
             result["problem_code"] = int(BMS._csv(prim)[9], 16) & BMS._PRB_MASK
             module_keys: Final[list[int]] = sorted(key for key in self._msg if key >= 0x100)
@@ -239,19 +241,10 @@ class BMS(BaseBMS):
 
     @staticmethod
     @override
-    def _decode_cells(
-        data: bytes,
-        *,
-        cells: int,
-        start: int,
-        size: int = 1,
-        gap: int = 0,
-        byteorder: Literal["little", "big"] = "big",
-        divider: int = 1000,
-    ) -> list[float]:
+    def _decode_cells(data: bytes, dp: CellDp) -> list[float]:
         """Decode cell voltages from consecutive CSV fields."""
         msg: Final[list[str]] = BMS._csv(data)
-        return [BMS._int(msg[idx]) / divider for idx in range(start, start + cells)]
+        return [BMS._int(msg[idx]) / dp.divider for idx in range(dp.start, dp.start + dp.values)]
 
     @staticmethod
     @override

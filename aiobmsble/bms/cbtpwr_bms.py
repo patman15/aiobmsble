@@ -14,7 +14,7 @@ from aiobmsble import BMSInfo, BMSSample, TempSensor as TS
 from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
-from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, crc_sum
+from aiobmsble.plugin import BMSDp, BMSValue, CellDp, MatcherPattern, crc_sum
 
 
 class BMS(BaseBMS):
@@ -134,7 +134,7 @@ class BMS(BaseBMS):
             if cmd not in self._msg:
                 raise BMSDataError
             cells: list[float] = BMS._decode_cells(
-                self._msg[cmd], cells=5, start=4, byteorder="little"
+                self._msg[cmd], CellDp(values=5, start=4, byteorder="little")
             )
             voltages.extend(cells)
             if len(voltages) % 5 or len(cells) == 0:

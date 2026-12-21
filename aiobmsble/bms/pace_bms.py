@@ -18,6 +18,7 @@ from aiobmsble.plugin import (
     BMSDp,
     BMSPackValue,
     BMSValue,
+    CellDp,
     MatcherPattern,
     TempDp,
     b2str,
@@ -171,7 +172,7 @@ class BMS(BaseBMS):
             raise BMSDataError
         pack["cell_count"] = self._msg[BMS._CELL_POS - 1]
         pack["cell_voltages"] = BMS._decode_cells(
-            self._msg, cells=pack["cell_count"], start=BMS._CELL_POS, gap=2
+            self._msg, CellDp(values=pack["cell_count"], start=BMS._CELL_POS, gap=2)
         )
         pack["temperatures"] = BMS._decode_temp(
             self._msg,

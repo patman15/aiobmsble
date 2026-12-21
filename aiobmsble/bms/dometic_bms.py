@@ -16,7 +16,7 @@ from bleak_retry_connector import BLEAK_TIMEOUT
 from aiobmsble import BMSInfo, BMSSample, TempSensor as TS
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSAuthError, BMSDataError, BMSError
-from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern
+from aiobmsble.plugin import BMSDp, BMSValue, CellDp, MatcherPattern
 
 
 class BMS(BaseBMS):
@@ -217,7 +217,7 @@ class BMS(BaseBMS):
         """Return cell voltages from status message."""
         voltages: list[float] = []
         for i in range(int(cells // 2)):
-            voltages.extend(BMS._decode_cells(data[0x56 + i], cells=2, start=4))
+            voltages.extend(BMS._decode_cells(data[0x56 + i], CellDp(values=2, start=4)))
         return voltages
 
     @override

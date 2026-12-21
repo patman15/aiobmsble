@@ -8,7 +8,7 @@ from collections.abc import Callable
 from functools import lru_cache
 from math import isfinite
 from struct import error as struct_error, unpack_from
-from typing import Any, ClassVar, Final, Literal, NamedTuple, override
+from typing import Any, ClassVar, Final, NamedTuple, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
@@ -17,7 +17,7 @@ from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as Sv, TempSen
 from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
-from aiobmsble.plugin import BMSPrbDef, BMSValue, MatcherPattern, TempDp, b2str, crc_sum
+from aiobmsble.plugin import BMSPrbDef, BMSValue, CellDp, MatcherPattern, TempDp, b2str, crc_sum
 
 
 class BMS(BaseBMS):
@@ -240,7 +240,7 @@ class BMS(BaseBMS):
             )
 
             data["cell_voltages"] = BMS._decode_cells(
-                self._msg, cells=24, start=9, byteorder="little", size=4
+                self._msg, CellDp(values=24, start=9, byteorder="little", size=4)
             )
         except struct_error as exc:
             raise BMSDataError from exc
@@ -251,21 +251,12 @@ class BMS(BaseBMS):
 
     @staticmethod
     @override
-    def _decode_cells(
-        data: bytes,
-        *,
-        cells: int,
-        start: int,
-        size: int = 4,
-        gap: int = 0,
-        byteorder: Literal["little", "big"] = "little",
-        divider: int = 1,
-    ) -> list[float]:
+    def _decode_cells(data: bytes, dp: CellDp) -> list[float]:
         """Parse cell voltages from message."""
         return [
             round(value, 3)
-            for idx in range(cells)
-            if (value := unpack_from("<f", data, start + idx * size)[0])
+            for idx in range(dp.values)
+            if (value := unpack_from("<f", data, dp.start + idx * dp.size)[0])
         ]
 
     @staticmethod

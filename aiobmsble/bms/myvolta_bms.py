@@ -14,7 +14,7 @@ from bleak.uuids import normalize_uuid_str
 from aiobmsble import BMSInfo, BMSSample
 from aiobmsble._streamparser import StreamParser
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, TempDp
+from aiobmsble.plugin import BMSDp, BMSValue, CellDp, MatcherPattern, TempDp
 
 
 class _MsgT(IntEnum):
@@ -145,11 +145,7 @@ class BMS(BaseBMS):
         ):
             result.setdefault("cell_voltages", []).extend(
                 self._decode_cells(
-                    self._msg[msg_type],
-                    cells=4,
-                    start=7,
-                    divider=1000,
-                    byteorder="little",
+                    self._msg[msg_type], CellDp(values=4, start=7, divider=1000, byteorder="little")
                 )
             )
 

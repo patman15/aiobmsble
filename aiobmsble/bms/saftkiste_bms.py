@@ -17,7 +17,7 @@ from aiobmsble import BMSInfo, BMSSample, TSKind
 from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSAuthError, BMSConfigError, BMSDataError
-from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, TempDp
+from aiobmsble.plugin import BMSDp, BMSValue, CellDp, MatcherPattern, TempDp
 
 
 class BMS(BaseBMS):
@@ -160,7 +160,7 @@ class BMS(BaseBMS):
 
         result: BMSSample = self._decode_data(BMS._FIELDS, self._msg, byteorder="little")
         result["cell_voltages"] = BMS._decode_cells(
-            self._msg[0x2], cells=BMS._MAX_CELLS, start=17, byteorder="little"
+            self._msg[0x2], CellDp(values=BMS._MAX_CELLS, start=17, byteorder="little")
         )
         result["temperatures"] = BMS._decode_temp(
             self._msg[0x2],

@@ -15,7 +15,16 @@ from aiobmsble import BMSInfo, BMSMode, BMSSample, PrbType as PT, Severity as Sv
 from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSUnsupportedError
-from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, b2str, crc_sum, lstr2int
+from aiobmsble.plugin import (
+    BMSDp,
+    BMSPrbDef,
+    BMSValue,
+    CellDp,
+    MatcherPattern,
+    b2str,
+    crc_sum,
+    lstr2int,
+)
 
 
 class BMS(BaseBMS):
@@ -329,10 +338,7 @@ class BMS(BaseBMS):
         )
 
         data["cell_voltages"] = BMS._decode_cells(
-            self._msg,
-            cells=data.get("cell_count", 0),
-            start=6,
-            byteorder="little",
+            self._msg, CellDp(values=data.get("cell_count", 0), start=6, byteorder="little")
         )
 
         self._msg_event.clear()

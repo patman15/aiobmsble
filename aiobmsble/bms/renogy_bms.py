@@ -12,7 +12,16 @@ from bleak.uuids import normalize_uuid_str
 from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as Sv
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
-from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, TempDp, b2str, crc_modbus
+from aiobmsble.plugin import (
+    BMSDp,
+    BMSPrbDef,
+    BMSValue,
+    CellDp,
+    MatcherPattern,
+    TempDp,
+    b2str,
+    crc_modbus,
+)
 
 
 class BMS(BaseBMS):
@@ -141,10 +150,12 @@ class BMS(BaseBMS):
         result["cell_count"] = BMS._read_int16(self._msg, BMS._CELL_POS)
         result["cell_voltages"] = BMS._decode_cells(
             self._msg,
-            cells=min(16, result.get("cell_count", 0)),
-            start=BMS._CELL_POS + 2,
-            byteorder="big",
-            divider=10,
+            CellDp(
+                values=min(16, result.get("cell_count", 0)),
+                start=BMS._CELL_POS + 2,
+                byteorder="big",
+                divider=10,
+            ),
         )
 
         result["temp_count"] = BMS._read_int16(self._msg, BMS._TEMP_POS)

@@ -61,6 +61,7 @@ from aiobmsble.plugin import (
     BMSPackValue,
     BMSPrbDef,
     BMSValue,
+    CellDp,
     LimitDp,
     MatcherPattern,
     TempDp,
@@ -1450,11 +1451,13 @@ def test_decode_cells(
     """Test the _decode_cells method of BaseBMS with various input parameters."""
     result: list[float] = BaseBMS._decode_cells(
         data,
-        cells=cells,
-        start=start,
-        size=size,
-        byteorder=byteorder,
-        divider=divider,
+        CellDp(
+            start=start,
+            values=cells,
+            size=size,
+            byteorder=byteorder,
+            divider=divider,
+        ),
     )
     assert result == expected
 

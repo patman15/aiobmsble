@@ -15,7 +15,7 @@ from bleak.uuids import normalize_uuid_str
 from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as Sv
 from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, TempDp, crc_sum
+from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, CellDp, MatcherPattern, TempDp, crc_sum
 
 
 class BMS(BaseBMS):
@@ -180,11 +180,9 @@ class BMS(BaseBMS):
 
         result["cell_voltages"] = BMS._decode_cells(
             self._msg,
-            cells=result.get("cell_count", 0),
-            start=6,
-            size=2,
-            byteorder="big",
-            divider=1000,
+            CellDp(
+                values=result.get("cell_count", 0), start=6, size=2, byteorder="big", divider=1000
+            ),
         )
 
         if not result.get("design_capacity", 1):

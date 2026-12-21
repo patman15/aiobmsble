@@ -13,7 +13,7 @@ from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, PrbType as PT
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, TempDp, b2str
+from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, CellDp, MatcherPattern, TempDp, b2str
 
 
 class BMS(BaseBMS):
@@ -146,7 +146,7 @@ class BMS(BaseBMS):
             await self._await_msg(self._cmd(b"\x30\x31\x35\x31\x35\x30\x30\x30\x30\x45\x46\x45"))
 
         result: BMSSample = BMS._decode_data(BMS._FIELDS, self._msg, start=44)
-        result["cell_voltages"] = BMS._decode_cells(self._msg, cells=16, start=12)
+        result["cell_voltages"] = BMS._decode_cells(self._msg, CellDp(values=16, start=12))
         result["temperatures"] = BMS._decode_temp(
             self._msg, TempDp(start=48, values=4, size=1, signed=False, offset=40)
         )
