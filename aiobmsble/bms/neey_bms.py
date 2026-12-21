@@ -18,7 +18,16 @@ from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as Sv, TempSen
 from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
-from aiobmsble.plugin import BMSPrbDef, BMSValue, CellDp, MatcherPattern, TempDp, b2str, crc_sum
+from aiobmsble.plugin import (
+    BMSPrbDef,
+    BMSValue,
+    CellDp,
+    GattDef,
+    MatcherPattern,
+    TempDp,
+    b2str,
+    crc_sum,
+)
 
 
 class BMS(BaseBMS):
@@ -48,6 +57,11 @@ class BMS(BaseBMS):
         return value == BMS._BALANCE
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Neey", "model": "Balancer"}
+    GATT: ClassVar[GattDef] = GattDef(
+        services=(normalize_uuid_str("ffe0"),),
+        rx="ffe1",
+        tx="ffe1",
+    )
     _BT_MODULE_MSG: Final = b"\x41\x54\x0d\x0a"  # AT\r\n from BLE module
     _HEAD_RSP: Final = b"\x55\xaa\x11\x01"  # start, dev addr, read cmd
     _HEAD_CMD: Final = b"\xaa\x55\x11\x01"  # cmd header (endianness!)
@@ -116,24 +130,6 @@ class BMS(BaseBMS):
             }
             for pattern in ("EK-*", "GW-*")
         )
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("ffe0"),)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "ffe1"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "ffe1"
 
     @override
     async def _fetch_device_info(self) -> BMSInfo:

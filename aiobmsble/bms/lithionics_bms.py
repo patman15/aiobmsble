@@ -17,7 +17,7 @@ from aiobmsble import BMSInfo, BMSSample, PackSample, TempSensor as TS
 from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
-from aiobmsble.plugin import BMSDp, BMSPackValue, BMSValue, CellDp, MatcherPattern, TempDp
+from aiobmsble.plugin import BMSDp, BMSPackValue, BMSValue, CellDp, GattDef, MatcherPattern, TempDp
 
 
 class BMS(BaseBMS):
@@ -28,6 +28,7 @@ class BMS(BaseBMS):
         stat = auto()
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Lithionics", "model": "NeverDie smart BMS"}
+    GATT: ClassVar[GattDef] = GattDef(services=(normalize_uuid_str("ffe0"),), rx="ffe1")
     _HEAD_STAT: Final[bytes] = b"&,"
     _MIN_FIELDS_PRIM: Final[int] = 10
     _MIN_FIELDS_STAT: Final[int] = 3
@@ -71,33 +72,11 @@ class BMS(BaseBMS):
         return (
             MatcherPattern(
                 local_name="Li[0-9]-*",
-                service_uuid=BMS._uuid_services()[0],
+                service_uuid=BMS.GATT.services[0],
                 manufacturer_id=19784,
                 connectable=True,
             ),
         )
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("ffe0"),)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "ffe1"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands.
-
-        Raises:
-            NotImplementedError: if the BMS is receive-only and has no write characteristic.
-        """
-        raise NotImplementedError
 
     @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:

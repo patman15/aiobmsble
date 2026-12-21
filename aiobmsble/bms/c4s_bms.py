@@ -40,7 +40,7 @@ class BMS(VATRERBMS):
         return (
             {
                 "local_name": "C4S100IE?????",
-                "service_uuid": BMS._uuid_services()[0],
+                "service_uuid": BMS.GATT.services[0],
                 "connectable": True,
             },
         )

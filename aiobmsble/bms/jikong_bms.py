@@ -22,6 +22,7 @@ from aiobmsble.plugin import (
     BMSPrbDef,
     BMSValue,
     CellDp,
+    GattDef,
     MatcherPattern,
     b2str,
     crc_sum,
@@ -33,6 +34,11 @@ class BMS(BaseBMS):
     """Jikong smart BMS class implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Jikong", "model": "smart BMS"}
+    GATT: ClassVar[GattDef] = GattDef(
+        services=(normalize_uuid_str("ffe0"),),
+        rx="ffe1",
+        tx="ffe1",
+    )
     _MODES: Final[dict[int, BMSMode]] = {
         0x00: BMSMode.BULK,
         0x01: BMSMode.ABSORPTION,
@@ -116,31 +122,13 @@ class BMS(BaseBMS):
         return tuple(
             MatcherPattern(
                 {
-                    "service_uuid": BMS._uuid_services()[0],
+                    "service_uuid": BMS.GATT.services[0],
                     "connectable": True,
                     "manufacturer_id": m_id,
                 }
             )
             for m_id in (0x0B65, 0x4B4A)
         )
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("ffe0"),)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "ffe1"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "ffe1"
 
     @override
     async def _fetch_device_info(self) -> BMSInfo:
@@ -167,11 +155,12 @@ class BMS(BaseBMS):
         self._char_write_handle = -1
         self._bms_ready = False
 
+        gatt_uuids: Final[set[str]] = {
+            normalize_uuid_str(uuid) for uuid in (BMS.GATT.rx, BMS.GATT.tx) if uuid
+        }
         for service in self._client.services:
             for char in service.characteristics:
-                if char.uuid == normalize_uuid_str(
-                    BMS._uuid_rx()
-                ) or char.uuid == normalize_uuid_str(BMS._uuid_tx()):
+                if char.uuid in gatt_uuids:
                     if "notify" in char.properties:
                         char_notify_handle = char.handle
                     if "write" in char.properties or "write-without-response" in char.properties:

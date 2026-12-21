@@ -67,6 +67,7 @@ from aiobmsble.plugin import (
     BMSPrbDef,
     BMSValue,
     CellDp,
+    GattDef,
     LimitDp,
     MatcherPattern,
     TempDp,
@@ -134,6 +135,11 @@ class MinTestBMS(BaseBMS):
         "manufacturer": "Test Manufacturer",
         "model": "minimal BMS for test",
     }
+    GATT: ClassVar[GattDef] = GattDef(
+        services=(normalize_uuid_str("afe0"),),
+        rx="afe1",
+        tx="afe2",
+    )
 
     @override
     def _init_state(self) -> None:
@@ -144,24 +150,6 @@ class MinTestBMS(BaseBMS):
     def _device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the advertisement patterns used to identify the BMS."""
         return ({"local_name": "Test", "connectable": True},)
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return list of 128-bit UUIDs of services required by BMS."""
-        return (normalize_uuid_str("afe0"),)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return 16-bit UUID of characteristic that provides notification/read property."""
-        return "afe1"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return 16-bit UUID of characteristic that provides write property."""
-        return "afe2"
 
     @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
@@ -182,6 +170,12 @@ class RawInfoTestBMS(MinTestBMS):
     @override
     async def _fetch_device_info(self) -> BMSInfo:
         return {"model_id": "override_model_id", "name": "override_name"}
+
+
+class RxOnlyTestBMS(MinTestBMS):
+    """Receive-only BMS without TX characteristic."""
+
+    GATT: ClassVar[GattDef] = GattDef(services=(normalize_uuid_str("afe0"),), rx="afe1")
 
 
 class DataTestBMS(MinTestBMS):
@@ -350,6 +344,15 @@ class BMSBasicTests:
                         # 0x80,  # 	Reserved for future use
                         # 0xC0,  # Static random device address
                     ), f"random private address OUI ({oui}) cannot be used for filtering!"
+
+    def test_gatt(self) -> None:
+        """Test that the BMS defines valid GATT service and characteristic UUIDs."""
+        gatt: GattDef = self.bms_class.GATT
+
+        assert isinstance(gatt.services, tuple)
+        assert gatt.services
+        for uuid in (*gatt.services, gatt.rx, gatt.tx or gatt.rx):
+            UUID(normalize_uuid_str(uuid))  # raises ValueError if malformed
 
     async def test_empty_notification(self) -> None:
         """Verify that notification handler does not crash with empty input."""
@@ -1222,6 +1225,24 @@ async def test_no_notify(
     assert "MockBleakClient write_gatt_char afe2, data: b'mock_command'" in caplog.text
     assert result == {"problem": True, "problem_code": 21}
     assert not bms._client.is_connected
+
+
+async def test_receive_only_no_tx(patch_bleak_client: Callable[..., None]) -> None:
+    """Check that sending without explicit characteristic fails if the BMS has no TX."""
+    patch_bleak_client(MockBleakClient)
+
+    bms: RxOnlyTestBMS = RxOnlyTestBMS(generate_ble_device(), config=BMSConfig(keep_alive=False))
+    assert bms.GATT.tx is None
+    with pytest.raises(NotImplementedError, match="receive-only"):
+        await bms.update()
+
+
+def test_gatt_required(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Check that a BMS class without GATT definition is rejected."""
+    monkeypatch.setattr(MinTestBMS, "GATT", None)
+
+    with pytest.raises(TypeError, match="GATT"):
+        MinTestBMS(generate_ble_device())
 
 
 async def test_init_connect_fail(

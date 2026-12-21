@@ -16,6 +16,7 @@ from aiobmsble.plugin import (
     BMSDp,
     BMSValue,
     CellDp,
+    GattDef,
     LimitDp,
     MatcherPattern,
     TempDp,
@@ -28,6 +29,11 @@ class BMS(BaseBMS):
     """Pylontech RT series BMS implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Pylontech", "model": "RT series"}
+    GATT: ClassVar[GattDef] = GattDef(
+        services=("00010203-0405-0607-0809-0a0b0c0d1910",),
+        rx="00010203-0405-0607-0809-0a0b0c0d2b10",
+        tx="00010203-0405-0607-0809-0a0b0c0d2b11",
+    )
     _DEV_ID: Final[int] = 1
     _REG_SN: Final[tuple[int, int]] = (0x2000, 8)
     # Contiguous block 0x1016-0x1022 = 13 registers
@@ -68,24 +74,6 @@ class BMS(BaseBMS):
                 "connectable": True,
             },
         )
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return ("00010203-0405-0607-0809-0a0b0c0d1910",)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "00010203-0405-0607-0809-0a0b0c0d2b10"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "00010203-0405-0607-0809-0a0b0c0d2b11"
 
     @override
     async def _fetch_device_info(self) -> BMSInfo:

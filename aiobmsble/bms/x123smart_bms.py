@@ -16,13 +16,19 @@ from aiobmsble import BMSInfo, BMSLimits, BMSSample, Limit, TempSensor, Threshol
 from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSAuthError, BMSCommandRejectedError, BMSDataError
-from aiobmsble.plugin import BMSDp, BMSValue, LimitDp, MatcherPattern
+from aiobmsble.plugin import BMSDp, BMSValue, GattDef, LimitDp, MatcherPattern
 
 
 class BMS(BaseBMS):
     r"""123\\SmartBMS gen3 implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "123electric", "model": "123\\SmartBMS"}
+
+    GATT: ClassVar[GattDef] = GattDef(
+        services=(normalize_uuid_str("6e400001-b5a3-f393-e0a9-e50e24dcca9e"),),
+        rx="6e400003-b5a3-f393-e0a9-e50e24dcca9e",
+        tx="6e400002-b5a3-f393-e0a9-e50e24dcca9e",
+    )
 
     ACCEPT_SECRET: ClassVar[bool] = True  # requires a 4-digit PIN for authentication
 
@@ -79,28 +85,10 @@ class BMS(BaseBMS):
         return (
             MatcherPattern(
                 local_name="123\\SmartBMS",
-                service_uuid=BMS._uuid_services()[0],
+                service_uuid=BMS.GATT.services[0],
                 connectable=True,
             ),
         )
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("6e400001-b5a3-f393-e0a9-e50e24dcca9e"),)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "6e400003-b5a3-f393-e0a9-e50e24dcca9e"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "6e400002-b5a3-f393-e0a9-e50e24dcca9e"
 
     @override
     async def _fetch_device_info(self) -> BMSInfo:
