@@ -1,5 +1,6 @@
 """Module to support PowerBoozt Batteries.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -11,9 +12,8 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, PrbType as PT
-from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, crc_sum
-
-from .ej_bms import BMS as EJBMS
+from aiobmsble.bms.ej_bms import BMS as EJBMS
+from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, CellDp, MatcherPattern, TempDp, crc_sum
 
 
 class BMS(EJBMS):
@@ -92,7 +92,8 @@ class BMS(EJBMS):
 
         exp_frame_len: Final[int] = (
             min(int(self._frame[7:11], 16), BMS._MAX_MSG_LEN)
-            if len(self._frame) > 10 and all(chr(c) in hexdigits for c in self._frame[7:11])
+            if len(self._frame) > BMS._HEX_LEN_END
+            and all(chr(c) in hexdigits for c in self._frame[7:11])
             else BMS._MAX_MSG_LEN
         )
         self._frame = self._frame.replace(b"\x00", b"")
@@ -141,9 +142,9 @@ class BMS(EJBMS):
 
         return self._decode_data(BMS._FIELDS, self._msg) | {
             "cell_voltages": BMS._decode_cells(
-                self._msg, cells=BMS._MAX_CELLS, start=BMS._CELL_POS
+                self._msg, CellDp(values=BMS._MAX_CELLS, start=BMS._CELL_POS)
             ),
             "temperatures": BMS._decode_temp(
-                self._msg, start=48, values=4, size=1, signed=False, offset=40
+                self._msg, TempDp(start=48, values=4, size=1, signed=False, offset=40)
             ),
         }

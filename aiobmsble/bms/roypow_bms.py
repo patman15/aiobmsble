@@ -1,5 +1,6 @@
 """Module to support RoyPow BMS.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -13,7 +14,7 @@ from bleak.uuids import normalize_uuid_str
 from aiobmsble import BMSInfo, BMSSample
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
-from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern
+from aiobmsble.plugin import BMSDp, BMSValue, CellDp, MatcherPattern, TempDp
 
 
 class BMS(BaseBMS):
@@ -170,16 +171,17 @@ class BMS(BaseBMS):
 
         result["cell_voltages"] = BMS._decode_cells(
             self._msg.get(0x2, b""),
-            cells=max(0, (len(self._msg.get(0x2, b"")) - 11) // 2),
-            start=9,
+            CellDp(values=max(0, (len(self._msg.get(0x2, b"")) - 11) // 2), start=9),
         )
         result["temperatures"] = BMS._decode_temp(
             self._msg.get(0x3, b""),
-            values=result.get("temp_count", 0),
-            start=14,
-            size=1,
-            signed=False,
-            offset=40,
+            TempDp(
+                start=14,
+                values=result.get("temp_count", 0),
+                size=1,
+                signed=False,
+                offset=40,
+            ),
         )
 
         return result

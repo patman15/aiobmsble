@@ -1,5 +1,6 @@
 """Module to support Lithionics BMS.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -7,15 +8,16 @@ License: Apache-2.0, http://www.apache.org/licenses/
 import asyncio
 from collections.abc import Iterable
 from enum import IntEnum, auto
-from typing import ClassVar, Final, Literal, override
+from typing import ClassVar, Final, Literal, cast, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSInfo, BMSSample, PackSample, TempSensor as TS, TSKind
+from aiobmsble import BMSInfo, BMSSample, PackSample, TempSensor as TS
+from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
-from aiobmsble.plugin import BMSDp, BMSPackValue, BMSValue, MatcherPattern
+from aiobmsble.plugin import BMSDp, BMSPackValue, BMSValue, CellDp, MatcherPattern, TempDp
 
 
 class BMS(BaseBMS):
@@ -35,6 +37,7 @@ class BMS(BaseBMS):
     _PRB_MASK: Final[int] = 0x68CEFD
     _MAX_DIGITS: Final[int] = 9  # maximum length of a numeric field
     _MAX_MODULE: Final[int] = 9  # maximum module ID
+    _MODULE_IDX_MIN: Final[int] = 0x100  # module/pack messages are stored as module_id << 8
 
     _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp("voltage", 0, 1, False, lambda x: x / 100, _Msg.prim),
@@ -121,7 +124,7 @@ class BMS(BaseBMS):
                 if not module_id.isdigit() or int(module_id) > BMS._MAX_MODULE:
                     self._log.debug("invalid pack ID: %s", line)
                     continue
-                self._msg[int(module_id) << 8] = line
+                self._msg[int(module_id) * BMS._MODULE_IDX_MIN] = line
             elif line.startswith(BMS._HEAD_STAT) and fields >= BMS._MIN_FIELDS_STAT:
                 self._msg[BMS._Msg.stat] = line
             elif line[:1].isdigit() and fields >= BMS._MIN_FIELDS_PRIM:
@@ -149,14 +152,16 @@ class BMS(BaseBMS):
     def _int(value: str) -> int:
         """Convert a numeric CSV field, rejecting implausibly long values."""
         if len(value) > BMS._MAX_DIGITS:
-            raise BMSDataError(f"numeric field too long: {value}")
+            msg = f"numeric field too long: {value}"
+            raise BMSDataError(msg)
         return int(value)
 
     @staticmethod
     def _temperature(value: str) -> float:
         """Convert a CSV temperature field to Celsius (decimal values are already Celsius)."""
         if len(value) > BMS._MAX_DIGITS:
-            raise BMSDataError(f"numeric field too long: {value}")
+            msg = f"numeric field too long: {value}"
+            raise BMSDataError(msg)
         temperature: float = float(value)
         return temperature if "." in value else round((temperature - 32) * 5 / 9, 3)
 
@@ -171,7 +176,7 @@ class BMS(BaseBMS):
                 result[field.key] = (BMS._int(values[1]) - BMS._int(values[0])) / 100
             else:
                 result[field.key] = field.fct(BMS._int(values[0]))
-        result["temperatures"] = BMS._decode_temp(data, start=6, values=2)
+        result["temperatures"] = BMS._decode_temp(data, TempDp(start=6, values=2))
 
         cell_count: int = result.get("cell_count", 0)
         cell_values: list[str] = fields[13 : 13 + cell_count]
@@ -188,13 +193,17 @@ class BMS(BaseBMS):
             result: BMSSample
             if BMS._is_fixed_length(prim):
                 result = BMS._decode_data(BMS._FIELDS_FIXED, self._msg)
-                result["temperatures"] = BMS._decode_temp(prim, start=8)
+                result["temperatures"] = BMS._decode_temp(prim, TempDp(start=8))
             else:
                 result = BMS._decode_data(BMS._FIELDS, self._msg)
-                result["cell_voltages"] = BMS._decode_cells(prim, cells=4, start=1, divider=100)
-                result["temperatures"] = BMS._decode_temp(prim, start=5, values=2)
+                result["cell_voltages"] = BMS._decode_cells(
+                    prim, CellDp(values=4, start=1, divider=100)
+                )
+                result["temperatures"] = BMS._decode_temp(prim, TempDp(start=5, values=2))
             result["problem_code"] = int(BMS._csv(prim)[9], 16) & BMS._PRB_MASK
-            module_keys: Final[list[int]] = sorted(key for key in self._msg if key >= 0x100)
+            module_keys: Final[list[int]] = sorted(
+                key for key in self._msg if key >= BMS._MODULE_IDX_MIN
+            )
             if module_keys:
                 result["packs"] = [
                     BMS._decode_module(self._msg[module_key]) for module_key in module_keys
@@ -217,7 +226,8 @@ class BMS(BaseBMS):
         start: int = 0,
     ) -> BMSSample:
         """Decode scalar values of a CSV stream payload using the shared field definitions."""
-        assert isinstance(data, dict)
+        raise_if(isinstance(data, dict), TypeError, "Invalid data type")
+        data = cast("dict[int, bytes]", data)
 
         result: BMSSample = {}
         lines: dict[int, list[str]] = {}
@@ -235,35 +245,14 @@ class BMS(BaseBMS):
 
     @staticmethod
     @override
-    def _decode_cells(
-        data: bytes,
-        *,
-        cells: int,
-        start: int,
-        size: int = 1,
-        gap: int = 0,
-        byteorder: Literal["little", "big"] = "big",
-        divider: int = 1000,
-    ) -> list[float]:
+    def _decode_cells(data: bytes, dp: CellDp) -> list[float]:
         """Decode cell voltages from consecutive CSV fields."""
         msg: Final[list[str]] = BMS._csv(data)
-        return [BMS._int(msg[idx]) / divider for idx in range(start, start + cells)]
+        return [BMS._int(msg[idx]) / dp.divider for idx in range(dp.start, dp.start + dp.values)]
 
     @staticmethod
     @override
-    def _decode_temp(
-        data: bytes,
-        *,
-        start: int,
-        values: int = 1,
-        size: int = 1,
-        gap: int = 0,
-        byteorder: Literal["little", "big"] = "big",
-        signed: bool = True,
-        offset: float = 0,
-        divider: int = 1,
-        types: tuple[TSKind, ...] = (),
-    ) -> list[TS]:
+    def _decode_temp(data: bytes, dp: TempDp) -> list[TS]:
         """Decode temperatures in degrees Fahrenheit from consecutive CSV fields to Celsius."""
         msg: Final[list[str]] = BMS._csv(data)
-        return [TS(BMS._temperature(value)) for value in msg[start : start + values]]
+        return [TS(BMS._temperature(value)) for value in msg[dp.start : dp.start + dp.values]]

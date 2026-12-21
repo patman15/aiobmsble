@@ -1,5 +1,6 @@
 """Module to support Super-B v2 BMS.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -19,6 +20,7 @@ class BMS(BaseBMS):
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Super-B", "model": "Epsilon v2"}
     _NOTIFY_CHAR: Final[str] = "e0fef452-9d2b-4005-a1e3-69fe1102b436"
     _FRAME_LEN: Final[int] = 24
+    _RUNTIME_NONE: Final[int] = 0xFFFFFFFF  # sentinel: no discharge runtime
     _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp("current", 6, 4, True, lambda x: x / 1000, 0x2),
         BMSDp("voltage", 10, 2, False, lambda x: x / 1000, 0x2),
@@ -100,7 +102,7 @@ class BMS(BaseBMS):
         result: BMSSample = self._decode_data(BMS._FIELDS, self._msg)
 
         # remove runtime if not discharging
-        if result.get("runtime", 0) == 0xFFFFFFFF:
+        if result.get("runtime", 0) == BMS._RUNTIME_NONE:
             result.pop("runtime", None)
         self._msg.clear()
         return result

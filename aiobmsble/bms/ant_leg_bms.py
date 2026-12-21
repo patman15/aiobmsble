@@ -1,5 +1,6 @@
 """Module to support ANT BMS.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -12,9 +13,19 @@ from typing import ClassVar, Final, override
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as SV
+from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as Sv
+from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, crc_sum
+from aiobmsble.plugin import (
+    UINT16_MAX,
+    BMSDp,
+    BMSPrbDef,
+    BMSValue,
+    CellDp,
+    MatcherPattern,
+    TempDp,
+    crc_sum,
+)
 
 
 class BMS(BaseBMS):
@@ -68,20 +79,20 @@ class BMS(BaseBMS):
         BMSPrbDef(0xFF, PT.PACK_UV, value=0x05),
         BMSPrbDef(0xFF, PT.DISCHARGE_OT, value=0x06),
         BMSPrbDef(0xFF, PT.FET_OT, value=0x07),
-        BMSPrbDef(0xFF, PT.OTHER, SV.PROTECT, value=0x08, text="Discharge current"),
-        BMSPrbDef(0xFF, PT.OTHER, SV.FAULT, value=0x09, text="Balancing wire loose"),
+        BMSPrbDef(0xFF, PT.OTHER, Sv.PROTECT, value=0x08, text="Discharge current"),
+        BMSPrbDef(0xFF, PT.OTHER, Sv.FAULT, value=0x09, text="Balancing wire loose"),
         BMSPrbDef(0xFF, PT.SYSTEM_OT, value=0x0A, text="Board overheated"),
         BMSPrbDef(0xFF, PT.SHORT_CIRCUIT, value=0x0C),
         BMSPrbDef(0xFF, PT.FET_FAILURE, value=0x0D, text="Discharge MOSFET"),
-        BMSPrbDef(0xFF, PT.OTHER, SV.FAULT, value=0x0E, text="Start exception"),
+        BMSPrbDef(0xFF, PT.OTHER, Sv.FAULT, value=0x0E, text="Start exception"),
         BMSPrbDef(0xFF, PT.FET_LOCKED, value=0x0F, text="Discharge MOSFET manually closed"),
         BMSPrbDef(0xFF00, PT.CELL_OV, value=0x0200),
         BMSPrbDef(0xFF00, PT.CHARGE_OC, value=0x0300),
         BMSPrbDef(0xFF00, PT.PACK_OV, value=0x0500),
         BMSPrbDef(0xFF00, PT.CHARGE_OT, value=0x0600),
         BMSPrbDef(0xFF00, PT.FET_OT, value=0x0700),
-        BMSPrbDef(0xFF00, PT.OTHER, SV.PROTECT, value=0x0800, text="Charge current"),
-        BMSPrbDef(0xFF00, PT.OTHER, SV.FAULT, value=0x0900, text="Balancing wire loose"),
+        BMSPrbDef(0xFF00, PT.OTHER, Sv.PROTECT, value=0x0800, text="Charge current"),
+        BMSPrbDef(0xFF00, PT.OTHER, Sv.FAULT, value=0x0900, text="Balancing wire loose"),
         BMSPrbDef(0xFF00, PT.SYSTEM_OT, value=0x0A00, text="Board overheated"),
         BMSPrbDef(0xFF00, PT.FET_FAILURE, value=0x0D00, text="Discharge MOSFET"),
         BMSPrbDef(0xFF00, PT.FET_LOCKED, value=0x0F00, text="Charge MOSFET manually closed"),
@@ -164,9 +175,9 @@ class BMS(BaseBMS):
     @lru_cache(maxsize=32)
     def _cmd(cmd: CMD, adr: ADR, value: int = 0x0000) -> bytes:
         """Assemble a ANT BMS command."""
-        assert cmd in BMS.CMD
-        assert adr in BMS.ADR
-        assert 0 <= value <= 0xFFFF
+        raise_if(cmd in BMS.CMD, ValueError, f"unsupported command: {cmd}")
+        raise_if(adr in BMS.ADR, ValueError, f"unsupported address: {adr}")
+        raise_if(0 <= value <= UINT16_MAX, ValueError, f"value must be in [0, 65535], got {value}")
         _frame: bytes = bytes((cmd, cmd, adr)) + value.to_bytes(2, "big")
         return bytes(_frame) + crc_sum(_frame[2:]).to_bytes(1, "big")
 
@@ -179,11 +190,9 @@ class BMS(BaseBMS):
 
         result["cell_voltages"] = BMS._decode_cells(
             self._msg,
-            cells=result.get("cell_count", 0),
-            start=6,
-            size=2,
-            byteorder="big",
-            divider=1000,
+            CellDp(
+                values=result.get("cell_count", 0), start=6, size=2, byteorder="big", divider=1000
+            ),
         )
 
         if not result.get("design_capacity", 1):
@@ -198,8 +207,6 @@ class BMS(BaseBMS):
                 )  # leads to `cycles` not available when level == 0
 
         # ANT-BMS carries 6 slots for temp sensors but only 4 looks like being connected by default
-        result["temperatures"] = BMS._decode_temp(
-            self._msg, values=4, start=91, size=2, byteorder="big", signed=True
-        )
+        result["temperatures"] = BMS._decode_temp(self._msg, TempDp(start=91, values=4))
 
         return result
