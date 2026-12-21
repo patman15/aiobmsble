@@ -1,4 +1,9 @@
-"""Test the PowerXtreme BMS implementation."""
+"""Test the PowerXtreme BMS implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 import asyncio
 from collections.abc import Buffer
@@ -87,7 +92,7 @@ class MockPwrXtremeBleakClient(MockBleakClient):
 
         assert self._notify_callback, "write to characteristics but notification not enabled"
 
-        reply: bytes = b""
+        reply: bytes
         match bytes(data):
             case b"<N:NA>":
                 reply = b"<N:X210-24092528>"
@@ -97,6 +102,8 @@ class MockPwrXtremeBleakClient(MockBleakClient):
                 reply = b"<B:AN>"
             case b"<H:ST>":
                 reply = b"<H:NO>"
+            case _:
+                reply = b""
         if reply:
             self._notify_callback("MockPwrXtremeBleakClient", bytearray(reply))
 

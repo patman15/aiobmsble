@@ -1,5 +1,6 @@
 """Module to support Greenway BMS.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -12,9 +13,20 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample
+from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
-from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, b2str, crc_sum
+from aiobmsble.plugin import (
+    UINT8_MAX,
+    BMSDp,
+    BMSValue,
+    CellDp,
+    GattDef,
+    MatcherPattern,
+    TempDp,
+    b2str,
+    crc_sum,
+)
 
 
 class _MsgT(IntEnum):
@@ -46,10 +58,16 @@ class BMS(BaseBMS):
     """Greenway BMS implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Greenway", "model": "BMS"}
+    GATT: ClassVar[GattDef] = GattDef(
+        services=(normalize_uuid_str("fff0"),),
+        rx="fff1",
+        tx="fff1",
+    )
     _HEAD_CMD: Final[bytes] = b"\x46\x16\x01"
     _HEAD_RSP: Final[bytes] = b"\x47\x16\x01"
     _LEN_POS: Final[int] = 4
     _MIN_LEN: Final[int] = 6
+    _MIN_VERSION_LEN: Final[int] = 4  # minimum version reply length (SW, HW, FW)
     _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp("voltage", 0, 4, False, lambda x: x / 1000, _MsgT.VOLTAGE),
         BMSDp("current", 0, 4, True, lambda x: x / 1000, _MsgT.CURRENT),
@@ -80,28 +98,10 @@ class BMS(BaseBMS):
         return (
             {
                 "oui": "C4:A9:B8",
-                "service_uuid": BMS._uuid_services()[0],
+                "service_uuid": BMS.GATT.services[0],
                 "connectable": True,
             },
         )
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("fff0"),)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "fff1"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "fff1"
 
     @override
     async def _fetch_device_info(self) -> BMSInfo:
@@ -112,7 +112,7 @@ class BMS(BaseBMS):
             await self._await_msg(BMS._cmd(addr))
 
         ver: bytes = self._msg[_MsgT.VERSION][BMS._LEN_POS + 1 : -1]
-        if len(ver) < 4:
+        if len(ver) < BMS._MIN_VERSION_LEN:
             raise BMSDataError
         return BMSInfo(
             manufacturer=b2str(self._msg[_MsgT.MANUF][BMS._LEN_POS + 1 : -1]),
@@ -162,7 +162,7 @@ class BMS(BaseBMS):
     @cache
     def _cmd(addr: int) -> bytes:
         """Assemble a Greenway BMS command."""
-        assert addr > 0 and addr < 256
+        raise_if(0 < addr <= UINT8_MAX, ValueError, f"addr must be in [1, 255], got {addr}")
         length: Final[dict[int, int]] = {
             8: 32,
             9: 4,
@@ -214,19 +214,14 @@ class BMS(BaseBMS):
             result.setdefault("cell_voltages", []).extend(
                 self._decode_cells(
                     self._msg[msg_type],
-                    cells=16,
-                    start=BMS._LEN_POS + 1,
-                    divider=1000,
-                    byteorder="little",
+                    CellDp(values=16, start=BMS._LEN_POS + 1, divider=1000, byteorder="little"),
                 )
             )
 
         result.setdefault("temperatures", []).extend(
             self._decode_temp(
                 self._msg[_MsgT.TEMP],
-                values=7,
-                start=BMS._LEN_POS + 1,
-                size=1,
+                TempDp(start=BMS._LEN_POS + 1, values=7, size=1),
             )
         )
 

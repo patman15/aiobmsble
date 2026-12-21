@@ -1,5 +1,6 @@
 """Module to support Wattstunde Nova BMS.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -13,13 +14,27 @@ from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, PrbType as PT
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, b2str
+from aiobmsble.plugin import (
+    BMSDp,
+    BMSPrbDef,
+    BMSValue,
+    CellDp,
+    GattDef,
+    MatcherPattern,
+    TempDp,
+    b2str,
+)
 
 
 class BMS(BaseBMS):
     """Wattstunde Nova Core BMS implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Wattstunde", "model": "Nova Core"}
+    GATT: ClassVar[GattDef] = GattDef(
+        services=(normalize_uuid_str("FFF0"),),
+        rx="FFF1",
+        tx="FFF1",
+    )
     _HEAD: Final[bytes] = b"\x3a"  # beginning of frame
     _TAIL: Final[bytes] = b"\x7e"  # end of frame
     _MIN_LEN: Final[int] = 238  # heater*2 + tail
@@ -63,27 +78,9 @@ class BMS(BaseBMS):
     def _device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return tuple(
-            MatcherPattern(oui=pattern, service_uuid=BMS._uuid_services()[0], connectable=True)
+            MatcherPattern(oui=pattern, service_uuid=BMS.GATT.services[0], connectable=True)
             for pattern in ("60:6E:41", "10:23:81")
         )
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("FFF0"),)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "FFF1"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "FFF1"
 
     @override
     async def _fetch_device_info(self) -> BMSInfo:
@@ -146,9 +143,9 @@ class BMS(BaseBMS):
             await self._await_msg(self._cmd(b"\x30\x31\x35\x31\x35\x30\x30\x30\x30\x45\x46\x45"))
 
         result: BMSSample = BMS._decode_data(BMS._FIELDS, self._msg, start=44)
-        result["cell_voltages"] = BMS._decode_cells(self._msg, cells=16, start=12)
+        result["cell_voltages"] = BMS._decode_cells(self._msg, CellDp(values=16, start=12))
         result["temperatures"] = BMS._decode_temp(
-            self._msg, values=4, start=48, size=1, signed=False, offset=40
+            self._msg, TempDp(start=48, values=4, size=1, signed=False, offset=40)
         )
         self._msg_event.clear()
         return result

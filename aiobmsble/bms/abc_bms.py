@@ -1,5 +1,6 @@
 """Module to support ABC BMS.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -11,24 +12,42 @@ from typing import ClassVar, Final, override
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as SV
+from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as Sv
+from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
-from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, b2str, crc8
+from aiobmsble.plugin import (
+    UINT8_MAX,
+    BMSDp,
+    BMSPrbDef,
+    BMSValue,
+    CellDp,
+    GattDef,
+    MatcherPattern,
+    TempDp,
+    b2str,
+    crc8,
+)
 
 
 class BMS(BaseBMS):
     """ABC BMS implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Chunguang Song", "model": "ABC-BMS"}
+    GATT: ClassVar[GattDef] = GattDef(
+        services=(normalize_uuid_str("ffe0"),),
+        rx="ffe1",
+        tx="ffe2",
+    )
     _HEAD_CMD: Final[int] = 0xEE
     _HEAD_RESP: Final[bytes] = b"\xcc"
     _INFO_LEN: Final[int] = 0x14
     _MAX_CELL: Final[int] = 32
+    _CELL_MSG_TYPE: Final[int] = 0xF4
     _EXP_REPLY: Final[dict[int, set[int]]] = {  # wait for these replies
         0xC0: {0xF1},
         0xC1: {0xF0, 0xF2},
-        0xC2: {0xF0, 0xF3, 0xF4},  # 4 cells per F4 message
+        0xC2: {0xF0, 0xF3, _CELL_MSG_TYPE},  # 4 cells per F4 message
         0xC3: {0xF5, 0xF6, 0xF7, 0xF8, 0xFA},
         0xC4: {0xF9},
     }
@@ -53,16 +72,17 @@ class BMS(BaseBMS):
         BMSDp("heater", 8, 1, False, bool, 0xF3),
         BMSDp("balancing_cells", 10, 1, False, idx=0xF3),
     )
-    _RESPS: Final[set[int]] = {field.idx for field in _FIELDS} | {0xF4}  # cell voltages
-    _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = (  # problem_code bit i = status flag i (0xF9 byte 2 + i)
+    _RESPS: Final[set[int]] = {field.idx for field in _FIELDS} | {_CELL_MSG_TYPE}  # cell voltages
+    # problem_code bit i = status flag i (0xF9 byte 2 + i)
+    _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = (
         BMSPrbDef(1 << 0, PT.CELL_OV),  # COV
-        BMSPrbDef(1 << 1, PT.OTHER, SV.INFO, text="Fully charged"),  # FC
+        BMSPrbDef(1 << 1, PT.OTHER, Sv.INFO, text="Fully charged"),  # FC
         BMSPrbDef(1 << 2, PT.OTHER, text="SOC overcharge"),  # SOCC
         BMSPrbDef(1 << 3, PT.CHARGE_OT),  # OTC
         BMSPrbDef(1 << 4, PT.CHARGE_UT),  # UTC
         BMSPrbDef(1 << 5, PT.FET_OT),  # BOTC
         BMSPrbDef(1 << 6, PT.CELL_UV),  # CUV
-        BMSPrbDef(1 << 7, PT.OTHER, SV.INFO, text="Fully discharged"),  # FD
+        BMSPrbDef(1 << 7, PT.OTHER, Sv.INFO, text="Fully discharged"),  # FD
         BMSPrbDef(1 << 8, PT.LOW_SOC),  # SOCD
         BMSPrbDef(1 << 9, PT.DISCHARGE_OT),  # OTD
         BMSPrbDef(1 << 10, PT.DISCHARGE_UT),  # UTD
@@ -92,24 +112,6 @@ class BMS(BaseBMS):
             for pattern in ("ABC-*", "SOK-*", "NB-*", "Hoover")
         )
 
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("ffe0"),)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "ffe1"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "ffe2"
-
     @override
     async def _fetch_device_info(self) -> BMSInfo:
         """Fetch the device information via BLE."""
@@ -135,12 +137,12 @@ class BMS(BaseBMS):
         if not self._check_integrity(data, crc8, slice(None, -1), slice(-1, None)):
             return
 
-        if data[1] == 0xF4 and 0xF4 in self._msg:
+        if data[1] == BMS._CELL_MSG_TYPE and BMS._CELL_MSG_TYPE in self._msg:
             # each part holds 4 cells, only accept the consecutive next part
-            if data[2] != len(self._msg[0xF4]) // 4 or data[2] > BMS._MAX_CELL:
+            if data[2] != len(self._msg[BMS._CELL_MSG_TYPE]) // 4 or data[2] > BMS._MAX_CELL:
                 self._log.debug("unexpected cell index %i", data[2])
                 return
-            self._msg[0xF4] = bytes(self._msg[0xF4][:-2] + data[2:])
+            self._msg[BMS._CELL_MSG_TYPE] = bytes(self._msg[BMS._CELL_MSG_TYPE][:-2] + data[2:])
         else:
             self._msg[data[1]] = bytes(data)
 
@@ -153,7 +155,7 @@ class BMS(BaseBMS):
     @lru_cache(maxsize=32)
     def _cmd(cmd: int) -> bytes:
         """Assemble a ABC BMS command."""
-        assert 0 <= cmd <= 0xFF
+        raise_if(0 <= cmd <= UINT8_MAX, ValueError, f"cmd must be in [0, 255], got {cmd}")
         frame = bytes([BMS._HEAD_CMD, cmd, 0x00, 0x00, 0x00])
         return frame + crc8(frame).to_bytes(1)
 
@@ -174,17 +176,17 @@ class BMS(BaseBMS):
 
         result: BMSSample = BMS._decode_data(BMS._FIELDS, self._msg, byteorder="little")
         return result | {
-            "cell_voltages": BMS._decode_cells(  # every second value is the cell idx
-                self._msg[0xF4],
-                cells=(len(self._msg[0xF4]) - 4) // 2,
-                start=3,
-                byteorder="little",
-                size=2,
+            "cell_voltages": BMS._decode_cells(
+                self._msg[BMS._CELL_MSG_TYPE],
+                CellDp(
+                    values=(len(self._msg[BMS._CELL_MSG_TYPE]) - 4) // 2,
+                    start=3,
+                    byteorder="little",
+                    size=2,
+                ),
             )[::2],
             "temperatures": BMS._decode_temp(
                 self._msg[0xF2],
-                start=5,
-                values=result.get("temp_count", 0),
-                byteorder="little",
+                TempDp(start=5, values=result.get("temp_count", 0), byteorder="little"),
             ),
         }

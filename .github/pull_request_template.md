@@ -13,7 +13,7 @@
 
 ### [Code Requirements][coding-guide]
 - [ ] There is no commented out code in this PR.
-- [ ] The code passes quality checks. (`pre-commit run --all-files`)
+- [ ] The code passes quality checks. (`prek run --all-files`)
 - [ ] The runtime code passes `mypy aiobmsble --strict`
 
 ### [Architecture][architecture-guide] for new BMS types

@@ -1,5 +1,6 @@
 """Utility/Support functions for aiobmsble.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -33,17 +34,23 @@ __all__: list[str] = [
 
 _MODULE_POSTFIX: Final[str] = "_bms"
 
+# MAC address has 6 colon-separated 2-hex-char parts
+_MAC_PARTS: Final[int] = 6
+_MAC_PART_LEN: Final[int] = 2
+
 
 def _platform_data(pdata: Sequence[Any]) -> tuple[Any, ...]:
     """Validate platform data, the first entry needs to be a MAC address."""
     if not isinstance(pdata[0], str):
-        raise BMSConfigError("first entry of platform_data needs to be string.")
+        msg = "first entry of platform_data needs to be string."
+        raise BMSConfigError(msg)
     parts: Final[list[str]] = pdata[0].split(":")
     if not (
-        len(parts) == 6
-        and all(len(part) == 2 and all(c in hexdigits for c in part) for part in parts)
+        len(parts) == _MAC_PARTS
+        and all(len(part) == _MAC_PART_LEN and all(c in hexdigits for c in part) for part in parts)
     ):
-        raise BMSConfigError("first entry of platform_data only accepts MAC addresses")
+        msg = "first entry of platform_data only accepts MAC addresses"
+        raise BMSConfigError(msg)
     return tuple(pdata)
 
 
@@ -90,7 +97,8 @@ def adv_dict_to_advdata(adv_dict: Mapping[str, Any]) -> AdvertisementData:
     except BMSConfigError:
         raise
     except (IndexError, KeyError, TypeError, ValueError) as exc:
-        raise BMSConfigError("Invalid advertisement data.") from exc
+        msg = "Invalid advertisement data."
+        raise BMSConfigError(msg) from exc
 
 
 @cache
@@ -219,7 +227,7 @@ def _as_mapping(obj: object) -> object:
     return obj
 
 
-def _jsonable(obj: object) -> Any:
+def _jsonable(obj: object) -> object:
     """Convert aiobmsble data types and non-finite floats to JSON compatible values."""
     obj = _as_mapping(obj)
     if isinstance(obj, float):
@@ -228,7 +236,7 @@ def _jsonable(obj: object) -> Any:
         mapping: Mapping[Any, Any] = obj  # pyright: ignore[reportUnknownVariableType]
         return {key: _jsonable(val) for key, val in mapping.items()}
     if isinstance(obj, (list, tuple)):
-        return [_jsonable(val) for val in cast(Sequence[Any], obj)]
+        return [_jsonable(val) for val in cast("Sequence[Any]", obj)]
     return obj
 
 

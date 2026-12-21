@@ -1,5 +1,6 @@
 """Module to support Pylontech RT-series BMS (RT12100, RT12200, RT24100, ...).
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -11,19 +12,36 @@ from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSLimits, BMSSample, Limit
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import BMSDp, BMSValue, LimitDp, MatcherPattern, b2str, crc_modbus
+from aiobmsble.plugin import (
+    BMSDp,
+    BMSValue,
+    CellDp,
+    GattDef,
+    LimitDp,
+    MatcherPattern,
+    TempDp,
+    b2str,
+    crc_modbus,
+)
 
 
 class BMS(BaseBMS):
     """Pylontech RT series BMS implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Pylontech", "model": "RT series"}
+    GATT: ClassVar[GattDef] = GattDef(
+        services=("00010203-0405-0607-0809-0a0b0c0d1910",),
+        rx="00010203-0405-0607-0809-0a0b0c0d2b10",
+        tx="00010203-0405-0607-0809-0a0b0c0d2b11",
+    )
     _DEV_ID: Final[int] = 1
     _REG_SN: Final[tuple[int, int]] = (0x2000, 8)
     # Contiguous block 0x1016-0x1022 = 13 registers
     _INFO_BLOCK: Final[tuple[int, int]] = (0x1016, 13)
     # Contiguous block 0x1023-0x1024 = 2 registers (charge voltage / discharge cutoff)
     _LIMIT_BLOCK: Final[tuple[int, int]] = (0x1023, 2)
+    # minimum frame length: addr + func + byte count + 0 data bytes + 2 CRC bytes
+    _MIN_FRAME_LEN: Final[int] = 5
 
     _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp("voltage", 0, 2, False, lambda x: x / 100),
@@ -56,24 +74,6 @@ class BMS(BaseBMS):
                 "connectable": True,
             },
         )
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return ("00010203-0405-0607-0809-0a0b0c0d1910",)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "00010203-0405-0607-0809-0a0b0c0d2b10"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "00010203-0405-0607-0809-0a0b0c0d2b11"
 
     @override
     async def _fetch_device_info(self) -> BMSInfo:
@@ -109,7 +109,7 @@ class BMS(BaseBMS):
         self._frame.extend(data)
         self._log.debug("RX BLE data (%s): %s", "start" if data == self._frame else "cnt.", data)
 
-        if len(self._frame) >= 5 and self._frame.startswith(b"\x01\x03"):
+        if len(self._frame) >= BMS._MIN_FRAME_LEN and self._frame.startswith(b"\x01\x03"):
             self._exp_len = 3 + self._frame[2] + 2
         else:
             self._log.debug("unexpected SOF")
@@ -138,7 +138,7 @@ class BMS(BaseBMS):
 
         result: BMSSample = BMS._decode_data(BMS._FIELDS, self._msg, start=3)
         # Modbus exposes only min/max cell aggregates (0x1018, 0x1019), not per-cell values.
-        result["cell_voltages"] = BMS._decode_cells(self._msg, cells=2, start=7)
-        result["temperatures"] = BMS._decode_temp(self._msg, values=2, start=11, divider=10)
+        result["cell_voltages"] = BMS._decode_cells(self._msg, CellDp(values=2, start=7))
+        result["temperatures"] = BMS._decode_temp(self._msg, TempDp(start=11, values=2, divider=10))
 
         return result

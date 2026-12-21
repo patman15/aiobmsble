@@ -1,4 +1,9 @@
-"""Test the Daly BMS implementation."""
+"""Test the Daly BMS implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 import asyncio
 from collections.abc import Buffer
@@ -126,7 +131,8 @@ async def test_update(patch_bleak_client, ogt_bms_name: str, keep_alive_fixture:
     patch_bleak_client(MockOGTBleakClient)
 
     bms = BMS(
-        generate_ble_device("cc:cc:cc:cc:cc:cc", ogt_bms_name), config=BMSConfig(keep_alive=keep_alive_fixture)
+        generate_ble_device("cc:cc:cc:cc:cc:cc", ogt_bms_name),
+        config=BMSConfig(keep_alive=keep_alive_fixture),
     )
 
     result: BMSSample = await bms.update()
@@ -170,7 +176,10 @@ async def test_update_16s(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) -
     )
     patch_bleak_client(MockOGTBleakClient)
 
-    bms = BMS(generate_ble_device("cc:cc:cc:cc:cc:cc", "SmartBat-B12294"), config=BMSConfig(keep_alive=False))
+    bms = BMS(
+        generate_ble_device("cc:cc:cc:cc:cc:cc", "SmartBat-B12294"),
+        config=BMSConfig(keep_alive=False),
+    )
 
     # verify all sensors are reported
     assert await bms.update() == _RESULT_DEFS | {
@@ -252,7 +261,8 @@ async def test_invalid_response(
             char_specifier
         ) == normalize_uuid_str("fff6"):
             return bytearray(wrong_response)
-        raise NotImplementedError("wrong GATT characteristic")
+        msg = "wrong GATT characteristic"
+        raise NotImplementedError(msg)
 
     monkeypatch.setattr(MockOGTBleakClient, "_response", patch_resp)
 
@@ -274,7 +284,9 @@ async def test_invalid_bms_type(patch_bleak_client, local_name: str) -> None:
 
     patch_bleak_client(MockOGTBleakClient)
 
-    bms = BMS(generate_ble_device("cc:cc:cc:cc:cc:cc", local_name), config=BMSConfig(keep_alive=True))
+    bms = BMS(
+        generate_ble_device("cc:cc:cc:cc:cc:cc", local_name), config=BMSConfig(keep_alive=True)
+    )
 
     result: BMSSample = await bms.update()
     assert not result

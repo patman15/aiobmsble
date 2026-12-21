@@ -1,5 +1,6 @@
 """Module to support Vatrer BMS.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -11,13 +12,18 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 from aiobmsble import BMSInfo, BMSSample, TSKind
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
-from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, crc_modbus
+from aiobmsble.plugin import BMSDp, BMSValue, CellDp, GattDef, MatcherPattern, TempDp, crc_modbus
 
 
 class BMS(BaseBMS):
     """Vatrer BMS implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Vatrer", "model": "smart BMS"}
+    GATT: ClassVar[GattDef] = GattDef(
+        services=("6e400001-b5a3-f393-e0a9-e50e24dcca9e",),
+        rx="6e400003-b5a3-f393-e0a9-e50e24dcca9e",
+        tx="6e400002-b5a3-f393-e0a9-e50e24dcca9e",
+    )
     _HEAD: Final[bytes] = b"\x02\x03"  # beginning of frame
     _FRAME_LEN: Final[int] = 5  # head + len + CRC
     _MAX_CELLS: Final[int] = 0x1F
@@ -52,28 +58,10 @@ class BMS(BaseBMS):
         return (
             {  # name is likely YYMMDDVVVAAAAxx (date, V, Ah)
                 "local_name": "[2-9]???[0-3]?512??00??",
-                "service_uuid": BMS._uuid_services()[0],
+                "service_uuid": BMS.GATT.services[0],
                 "connectable": True,
             },
         )
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return ("6e400001-b5a3-f393-e0a9-e50e24dcca9e",)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "6e400003-b5a3-f393-e0a9-e50e24dcca9e"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "6e400002-b5a3-f393-e0a9-e50e24dcca9e"
 
     @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
@@ -112,13 +100,15 @@ class BMS(BaseBMS):
 
         result: BMSSample = BMS._decode_data(BMS._FIELDS, self._msg)
         result["cell_voltages"] = BMS._decode_cells(
-            self._msg[0x3E], cells=result.get("cell_count", 0), start=5
+            self._msg[0x3E], CellDp(values=result.get("cell_count", 0), start=5)
         )
         result["temperatures"] = BMS._decode_temp(
             self._msg[0x24],
-            values=result.get("temp_count", 0) + 2,
-            start=5,
-            types=(TSKind.GENERIC,) * (result.get("temp_count", 0) + 1) + (TSKind.MOSFET,),
+            TempDp(
+                start=5,
+                values=result.get("temp_count", 0) + 2,
+                types=(TSKind.GENERIC,) * (result.get("temp_count", 0) + 1) + (TSKind.MOSFET,),
+            ),
         )
 
         return result

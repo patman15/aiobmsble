@@ -40,7 +40,7 @@ Use the repository's existing `.venv` for all Python commands. Activate it once 
 source .venv/bin/activate
 python -m pip install --upgrade pip
 python -m pip install -e ".[dev]"
-pre-commit install
+prek install
 ```
 
 If `.venv` is missing or incomplete, ask the user to set it up rather than silently switching to a global Python environment.
@@ -98,7 +98,7 @@ The documentation workflow runs the pdoc command with `-o docs/api` on pushes to
 ## Architecture and coding conventions
 
 - New protocol support belongs in `aiobmsble/bms/<name>_bms.py`, with a `BMS` class that ultimately derives from `BaseBMS`. For a genuinely new wire protocol, derive directly from `BaseBMS` and use `aiobmsble/bms/dummy_bms.py` as the template. When the device speaks a protocol that an existing plugin already implements, derive that plugin's `BMS` class instead (see "Deriving from an existing plugin" below).
-- A plugin must provide `INFO` with at least `manufacturer` and `model`, unique `_device_matchers()` returning a tuple of `MatcherPattern`s, `_uuid_services()`, `_uuid_rx()`, `_uuid_tx()`, `_notification_handler()`, and `_update()`, either defined directly or inherited from a parent plugin.
+- A plugin must provide `INFO` with at least `manufacturer` and `model`, a `GATT: ClassVar[GattDef]` with the service, RX and (unless receive-only) TX UUIDs, unique `_device_matchers()` returning a tuple of `MatcherPattern`s, `_notification_handler()`, and `_update()`, either defined directly or inherited from a parent plugin.
 - Matchers must be unique across plugins so BLE auto-detection is reliable. A matcher can use the `MatcherPattern` fields defined in `aiobmsble/plugin.py`.
 - Store returned telemetry in the `BMSSample` `TypedDict`, not a dataclass. Include the required common fields available from the device and use `BaseBMS._add_missing_values()`/the existing calculation helpers for consistent derived values.
 - Validate incoming frames according to the protocol (for example, start marker, length, allowed message type, and checksum/CRC). Discard invalid frames; only signal completion when a valid complete response is available.
@@ -137,10 +137,10 @@ The normal pytest suite is intentionally broad: it covers plugin loading/identif
 
 - Read `CONTRIBUTING.md` and the PR template before making a change; they are the project-specific source of contribution requirements.
 - Keep a change focused on one protocol, bug, or maintenance concern. Update implementation, recorded data, tests, and protocol documentation together when applicable.
-- Run pre-commit locally after installing it, or run its configured checks directly:
+- Run prek locally after installing it, or run its configured checks directly:
 
   ```bash
-  pre-commit run --all-files
+  prek run --all-files
   ```
 
 - Do not remove or weaken coverage, lint, type, spelling, or frame-validation checks to make a change pass.
@@ -175,7 +175,8 @@ A typical plugin contains:
   and follow its module-header format, including the project and license lines.
 2. A `BMS(BaseBMS)` implementation, or a `BMS(<ParentPlugin>)` implementation
    when reusing an existing protocol (see "Deriving from an existing plugin").
-3. An `INFO` mapping with default manufacturer and model information.
+3. An `INFO` mapping with default manufacturer and model information, and a
+   `GATT: ClassVar[GattDef]` with the service, RX, and TX characteristic UUIDs.
 4. Protocol constants annotated with `Final`.
 5. A `_FIELDS: tuple[BMSDp[BMSValue], ...] ` class variable (`Final` where possible)
    containing the `BMSDp` entries used for declarative field decoding. Define
@@ -185,11 +186,8 @@ A typical plugin contains:
    `_LIMIT_FIELDS: tuple[LimitDp, ...]` class variable and decode them with
    `_decode_limits()` in `_fetch_limits()`; group the tuples per reply when
    thresholds span several replies (see e.g., `braunpwr_bms.py`).
-6. Bluetooth discovery and GATT metadata methods:
-   - `_device_matchers()`
-   - `_uuid_services()`
-   - `_uuid_rx()`
-   - `_uuid_tx()`
+6. Bluetooth discovery: `_device_matchers()`, using `GATT.services[0]` where the
+   service UUID is part of the match.
 7. A notification handler that assembles and validates incoming frames.
 8. A cached command builder where commands are deterministic.
 9. `_update()` for requesting and decoding a complete sample.
@@ -211,7 +209,7 @@ integrity handling. Current examples fall into two patterns:
 
 - **OEM rebrand / twin** (identical protocol and field layout): override only
   device identity and BLE addressing — `INFO`, `_device_matchers()`, and
-  `_uuid_services()`/`_uuid_rx()`/`_uuid_tx()`. See `ag_bms.py` (from `ej_bms.py`)
+  `GATT` (use `dataclasses.replace()` to change only some UUIDs). See `ag_bms.py` (from `ej_bms.py`)
   and `eleksol_bms.py` (from `jbd_bms.py`).
 - **Protocol variant** (same transport, different data map or a narrow
   behavioral tweak): additionally override the declarative field map
@@ -239,7 +237,7 @@ parsing for values or framing that `BMSDp` cannot represent.
 ### Discovery and UUIDs
 
 - Return normalized service UUIDs using `normalize_uuid_str()`.
-- Keep RX and TX UUID methods small and deterministic.
+- Keep `GATT` a plain `GattDef` literal; omit `tx` only for receive-only BMSs.
 - Match devices using the narrowest reliable combination of local name,
   service UUID, manufacturer ID, service data, and `connectable=True`.
 - Return multiple matcher patterns when a protocol is sold under several
@@ -525,7 +523,7 @@ Before finishing a plugin, confirm:
       class when reusing that protocol (which transitively derives from
       `BaseBMS`).
 - [ ] Discovery matchers are specific and normalized.
-- [ ] UUID methods return the correct characteristics.
+- [ ] `GATT` defines the correct services and characteristics.
 - [ ] Fixed protocol values use named constants.
 - [ ] Declarative fields are defined in a `_FIELDS` (or per-variant
       `_FIELDS_*`) tuple of `BMSDp` entries; protection thresholds, if

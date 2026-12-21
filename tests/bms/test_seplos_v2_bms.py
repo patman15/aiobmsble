@@ -1,4 +1,9 @@
-"""Test the Seplos v2 implementation."""
+"""Test the Seplos v2 implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 from collections.abc import Awaitable, Buffer, Callable
 from typing import Final
@@ -87,7 +92,7 @@ class MockSeplosv2BleakClient(MockBleakClient):
     TAIL_CMD = 0x0D
     PROTOCOL = 0x10
     RESP: dict[bytes, bytes] = {
-        b"\x00\x46\x61\x00\x01\x00\xf7\xc1": (  # single machine data, address incorrect, device ignores it
+        b"\x00\x46\x61\x00\x01\x00\xf7\xc1": (  # single machine data, device ignores wrong address
             # 54.43V, 11.8A, 298.53Ah, 98.2%, 214 cycles, 306Ah, 16 cells, 6 temp sensors
             b"\x7e\x14\x00\x61\x00\x00\x6a\x00\x00\x10\x0d\x44\x0d\x47\x0d\x4c\x0d\x47\x0d\x45\x0d"
             b"\x46\x0d\x46\x0d\x58\x0d\x58\x0d\x59\x0d\x48\x0d\x44\x0d\x48\x0d\x43\x0d\x48\x0d\x47"
@@ -117,11 +122,10 @@ class MockSeplosv2BleakClient(MockBleakClient):
             b"\x0b\x8d\x00\xd7\x14\xb4\x11\x14\x07\x20\xd0\x02\x08\x20\xd0\x00\x71\x03\xe8\x14\xb9"
             b"\x07\x00\x02\x03\x08\x00\x00\x00\x00\x00\x00\x00\x00\x76\x31\x0d"
         ),
-        # return bytearray( # GPD for extension pack
+        # GPD for extension pack
         #     b"\x7e\x14\x00\x62\x00\x00\x28\x00\x00\x10\x00\x00\x00\x00\x06\x00\x00\x00\x00"
         #     b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x07\x00\x00\x00\x00\x00\x00\x00\x00"
         #     b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x0a\x4f\x0d"
-        # )
     }
 
     def _response(
@@ -131,12 +135,10 @@ class MockSeplosv2BleakClient(MockBleakClient):
             isinstance(char_specifier, str)
             and normalize_uuid_str(char_specifier) == normalize_uuid_str("ff02")
             and bytes(data)[0] == self.HEAD_CMD
+            and bytes([self.HEAD_CMD, self.PROTOCOL]) == bytes(data)[0:2]
+            and bytes(data)[-1] == self.TAIL_CMD
         ):
-            if (
-                bytes([self.HEAD_CMD, self.PROTOCOL]) == bytes(data)[0:2]
-                and bytes(data)[-1] == self.TAIL_CMD
-            ):
-                return self.RESP.get(bytes(data)[2:-1], b"")
+            return self.RESP.get(bytes(data)[2:-1], b"")
 
         return b""
 

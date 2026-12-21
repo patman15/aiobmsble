@@ -1,5 +1,6 @@
 """Module to support Redodo BMS.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -12,13 +13,18 @@ from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, crc_sum
+from aiobmsble.plugin import BMSDp, BMSValue, CellDp, GattDef, MatcherPattern, TempDp, crc_sum
 
 
 class BMS(BaseBMS):
     """Redodo BMS implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Redodo", "model": "Bluetooth battery"}
+    GATT: ClassVar[GattDef] = GattDef(
+        services=(normalize_uuid_str("ffe0"),),
+        rx="ffe1",
+        tx="ffe2",
+    )
     _HEAD_LEN: Final[int] = 3
     _MAX_CELLS: Final[int] = 16
     _MAX_TEMP: Final[int] = 5
@@ -48,7 +54,7 @@ class BMS(BaseBMS):
         return tuple(
             {  # patterns required to exclude "BT-ROCC2440"
                 "local_name": pattern,
-                "service_uuid": BMS._uuid_services()[0],
+                "service_uuid": BMS.GATT.services[0],
                 "manufacturer_id": 0x585A,
                 "connectable": True,
             }
@@ -77,30 +83,12 @@ class BMS(BaseBMS):
             )
         )
 
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("ffe0"),)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "ffe1"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "ffe2"
-
     @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
         self._log.debug("RX BLE data: %s", data)
 
-        if len(data) < 3 or not data.startswith(b"\x00\x00"):
+        if len(data) < BMS._HEAD_LEN or not data.startswith(b"\x00\x00"):
             self._log.debug("incorrect SOF")
             return
 
@@ -126,10 +114,10 @@ class BMS(BaseBMS):
 
         result: BMSSample = BMS._decode_data(BMS._FIELDS, self._msg, byteorder="little")
         result["cell_voltages"] = BMS._decode_cells(
-            self._msg, cells=BMS._MAX_CELLS, start=16, byteorder="little"
+            self._msg, CellDp(values=BMS._MAX_CELLS, start=16, byteorder="little")
         )
         result["temperatures"] = BMS._decode_temp(
-            self._msg, values=BMS._MAX_TEMP, start=52, byteorder="little"
+            self._msg, TempDp(start=52, values=BMS._MAX_TEMP, byteorder="little")
         )
         # Increase the sensor count when higher-index sensors report nonzero values
         with contextlib.suppress(StopIteration):

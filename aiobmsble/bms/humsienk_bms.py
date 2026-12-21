@@ -1,5 +1,6 @@
 """Module to support Humsienk BMS.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -10,9 +11,20 @@ from typing import ClassVar, Final, override
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSInfo, BMSLimits, BMSSample, Limit, PrbType as PT, Severity as SV, TSKind
+from aiobmsble import BMSInfo, BMSLimits, BMSSample, Limit, PrbType as PT, Severity as Sv, TSKind
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, LimitDp, MatcherPattern, b2str, crc_sum
+from aiobmsble.plugin import (
+    BMSDp,
+    BMSPrbDef,
+    BMSValue,
+    CellDp,
+    GattDef,
+    LimitDp,
+    MatcherPattern,
+    TempDp,
+    b2str,
+    crc_sum,
+)
 
 
 class BMS(BaseBMS):
@@ -23,6 +35,11 @@ class BMS(BaseBMS):
     """
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Humsienk", "model": "BMC"}
+    GATT: ClassVar[GattDef] = GattDef(
+        services=(normalize_uuid_str("0001"),),
+        rx="0003",
+        tx="0002",
+    )
     _HEAD: Final[bytes] = b"\xaa"  # beginning of frame
     _MIN_LEN: Final[int] = 5  # minimal frame len
     _PRB_MASK: Final[int] = 0xFF7F7F7F  # bits 7, 15, 23 are charge FET, heater, discharge FET
@@ -47,29 +64,29 @@ class BMS(BaseBMS):
         BMSPrbDef(1 << 3, PT.CELL_OV),
         BMSPrbDef(1 << 4, PT.PACK_OV),
         BMSPrbDef(1 << 5, PT.AFE_FAILURE),
-        BMSPrbDef(1 << 6, PT.OTHER, SV.INFO, text="Charging stopped"),
-        BMSPrbDef(1 << 8, PT.CHARGE_OC, SV.WARN),
-        BMSPrbDef(1 << 9, PT.CHARGE_OT, SV.WARN),
-        BMSPrbDef(1 << 10, PT.CHARGE_UT, SV.WARN),
-        BMSPrbDef(1 << 11, PT.CELL_OV, SV.WARN),
-        BMSPrbDef(1 << 12, PT.PACK_OV, SV.WARN),
-        BMSPrbDef(1 << 13, PT.CELL_IMBALANCE, SV.WARN),
-        BMSPrbDef(1 << 14, PT.CELL_IMBALANCE, SV.PROTECT),
+        BMSPrbDef(1 << 6, PT.OTHER, Sv.INFO, text="Charging stopped"),
+        BMSPrbDef(1 << 8, PT.CHARGE_OC, Sv.WARN),
+        BMSPrbDef(1 << 9, PT.CHARGE_OT, Sv.WARN),
+        BMSPrbDef(1 << 10, PT.CHARGE_UT, Sv.WARN),
+        BMSPrbDef(1 << 11, PT.CELL_OV, Sv.WARN),
+        BMSPrbDef(1 << 12, PT.PACK_OV, Sv.WARN),
+        BMSPrbDef(1 << 13, PT.CELL_IMBALANCE, Sv.WARN),
+        BMSPrbDef(1 << 14, PT.CELL_IMBALANCE, Sv.PROTECT),
         BMSPrbDef(1 << 16, PT.DISCHARGE_OC),
         BMSPrbDef(1 << 17, PT.DISCHARGE_OT),
         BMSPrbDef(1 << 18, PT.DISCHARGE_UT),
         BMSPrbDef(1 << 19, PT.CELL_UV),
         BMSPrbDef(1 << 20, PT.SHORT_CIRCUIT),
         BMSPrbDef(1 << 21, PT.PACK_UV),
-        BMSPrbDef(1 << 22, PT.OTHER, SV.INFO, text="Discharging stopped"),
-        BMSPrbDef(1 << 24, PT.DISCHARGE_OC, SV.WARN),
-        BMSPrbDef(1 << 25, PT.DISCHARGE_OT, SV.WARN),
-        BMSPrbDef(1 << 26, PT.DISCHARGE_UT, SV.WARN),
-        BMSPrbDef(1 << 27, PT.CELL_UV, SV.WARN),
-        BMSPrbDef(1 << 28, PT.PACK_UV, SV.WARN),
-        BMSPrbDef(1 << 29, PT.FET_OT, SV.WARN),
+        BMSPrbDef(1 << 22, PT.OTHER, Sv.INFO, text="Discharging stopped"),
+        BMSPrbDef(1 << 24, PT.DISCHARGE_OC, Sv.WARN),
+        BMSPrbDef(1 << 25, PT.DISCHARGE_OT, Sv.WARN),
+        BMSPrbDef(1 << 26, PT.DISCHARGE_UT, Sv.WARN),
+        BMSPrbDef(1 << 27, PT.CELL_UV, Sv.WARN),
+        BMSPrbDef(1 << 28, PT.PACK_UV, Sv.WARN),
+        BMSPrbDef(1 << 29, PT.FET_OT, Sv.WARN),
         BMSPrbDef(1 << 30, PT.FET_OT),
-        BMSPrbDef(1 << 31, PT.OTHER, SV.INFO, text="Pre-discharge MOSFET on"),
+        BMSPrbDef(1 << 31, PT.OTHER, Sv.INFO, text="Pre-discharge MOSFET on"),
     )
     # offsets within the 0x58 configuration payload, temperatures in deciKelvin
     _LIMIT_FIELDS: Final[tuple[LimitDp, ...]] = (
@@ -103,29 +120,11 @@ class BMS(BaseBMS):
         return tuple(
             {
                 "local_name": pattern,
-                "service_uuid": BMS._uuid_services()[0],
+                "service_uuid": BMS.GATT.services[0],
                 "connectable": True,
             }
             for pattern in ("HS*", "ECO????", "DCH????")
         )
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("0001"),)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "0003"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "0002"
 
     @override
     async def _fetch_device_info(self) -> BMSInfo:
@@ -206,15 +205,17 @@ class BMS(BaseBMS):
 
         result: BMSSample = BMS._decode_data(BMS._FIELDS, data=self._msg, byteorder="little")
         result["cell_voltages"] = BMS._decode_cells(
-            self._msg[0x22], cells=24, start=3, byteorder="little"
+            self._msg[0x22], CellDp(values=24, start=3, byteorder="little")
         )
         result["temperatures"] = BMS._decode_temp(
             self._msg[0x21],
-            values=6,
-            start=23,
-            size=1,
-            byteorder="little",
-            types=(TSKind.CELL,) * 4 + (TSKind.MOSFET, TSKind.AMBIENT),
+            TempDp(
+                start=23,
+                values=6,
+                size=1,
+                byteorder="little",
+                types=(TSKind.CELL,) * 4 + (TSKind.MOSFET, TSKind.AMBIENT),
+            ),
         )
 
         # Add problem for cell disconnect bitmap

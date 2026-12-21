@@ -1,4 +1,9 @@
-"""Test the BLE Battery Management System base class functions."""
+"""Test the BLE Battery Management System base class functions.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 import asyncio
 from collections.abc import Awaitable, Buffer, Callable
@@ -28,6 +33,7 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.service import BleakGATTService, BleakGATTServiceCollection
 from bleak.exc import BleakCharacteristicNotFoundError, BleakDeviceNotFoundError, BleakError
 from bleak.uuids import normalize_uuid_str
+from hypothesis import given, settings, strategies as st
 import pytest
 
 from aiobmsble import (
@@ -45,7 +51,7 @@ from aiobmsble import (
     Threshold,
 )
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.bms.dummy_bms import BMS as DummyBMS
+from aiobmsble.bms.dummy_bms import BMS as DUMMYBMS
 from aiobmsble.exceptions import (
     BMSAuthError,
     BMSCommandRejectedError,
@@ -61,8 +67,11 @@ from aiobmsble.plugin import (
     BMSPackValue,
     BMSPrbDef,
     BMSValue,
+    CellDp,
+    GattDef,
     LimitDp,
     MatcherPattern,
+    TempDp,
     b2str,
     crc8,
     crc_modbus,
@@ -127,6 +136,11 @@ class MinTestBMS(BaseBMS):
         "manufacturer": "Test Manufacturer",
         "model": "minimal BMS for test",
     }
+    GATT: ClassVar[GattDef] = GattDef(
+        services=(normalize_uuid_str("afe0"),),
+        rx="afe1",
+        tx="afe2",
+    )
 
     @override
     def _init_state(self) -> None:
@@ -137,24 +151,6 @@ class MinTestBMS(BaseBMS):
     def _device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the advertisement patterns used to identify the BMS."""
         return ({"local_name": "Test", "connectable": True},)
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return list of 128-bit UUIDs of services required by BMS."""
-        return (normalize_uuid_str("afe0"),)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return 16-bit UUID of characteristic that provides notification/read property."""
-        return "afe1"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return 16-bit UUID of characteristic that provides write property."""
-        return "afe2"
 
     @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
@@ -175,6 +171,12 @@ class RawInfoTestBMS(MinTestBMS):
     @override
     async def _fetch_device_info(self) -> BMSInfo:
         return {"model_id": "override_model_id", "name": "override_name"}
+
+
+class RxOnlyTestBMS(MinTestBMS):
+    """Receive-only BMS without TX characteristic."""
+
+    GATT: ClassVar[GattDef] = GattDef(services=(normalize_uuid_str("afe0"),), rx="afe1")
 
 
 class DataTestBMS(MinTestBMS):
@@ -213,7 +215,8 @@ class AliveTestBMS(MinTestBMS):
         """Record each periodic invocation, optionally failing the loop."""
         self.alive_calls += 1
         if self.alive_raise:
-            raise RuntimeError("keep-alive failure")
+            msg = "keep-alive failure"
+            raise RuntimeError(msg)
 
 
 class OpGuardTestBMS(MinTestBMS):
@@ -227,7 +230,8 @@ class OpGuardTestBMS(MinTestBMS):
     @override
     async def _fetch_device_info(self) -> BMSInfo:
         if self._op_active:
-            raise RuntimeError("overlapping base operations")
+            msg = "overlapping base operations"
+            raise RuntimeError(msg)
 
         self._op_active = True
         try:
@@ -240,7 +244,8 @@ class OpGuardTestBMS(MinTestBMS):
     @override
     async def _update(self) -> BMSSample:
         if self._op_active:
-            raise RuntimeError("overlapping base operations")
+            msg = "overlapping base operations"
+            raise RuntimeError(msg)
 
         self._op_active = True
         try:
@@ -253,7 +258,8 @@ class OpGuardTestBMS(MinTestBMS):
     @override
     async def _fetch_limits(self) -> BMSLimits:
         if self._op_active:
-            raise RuntimeError("overlapping base operations")
+            msg = "overlapping base operations"
+            raise RuntimeError(msg)
 
         self._op_active = True
         try:
@@ -295,7 +301,7 @@ class WMTestBMS(MinTestBMS):
 class BMSBasicTests:
     """Base class for BMS tests."""
 
-    bms_class: type[BaseBMS]
+    bms_class: ClassVar[type[BaseBMS]]
     config: BMSConfig = BMSConfig()
 
     def test_bms_descr(self) -> None:
@@ -317,7 +323,7 @@ class BMSBasicTests:
                 assert manufacturer_id == manufacturer_id & 0xFFFF, f"incorrect {manufacturer_id=}"
 
             if service_uuid := matcher.get("service_uuid"):
-                assert UUID(service_uuid), f"incorrect {service_uuid=}"
+                UUID(service_uuid)  # raises ValueError if malformed
 
             if manufacturer_data_start := matcher.get("manufacturer_data_start"):
                 assert all(byte == byte & 0xFF for byte in manufacturer_data_start), (
@@ -326,7 +332,8 @@ class BMSBasicTests:
 
             if oui := matcher.get("oui"):
                 parts: list[str] = oui.split(":")
-                assert len(parts) == 3 and all(
+                assert len(parts) == 3
+                assert all(
                     len(part) == 2 and all(c in hexdigits for c in part) for part in parts
                 ), f"incorrect {oui=}"
                 await aiooui.async_load()
@@ -338,6 +345,15 @@ class BMSBasicTests:
                         # 0x80,  # 	Reserved for future use
                         # 0xC0,  # Static random device address
                     ), f"random private address OUI ({oui}) cannot be used for filtering!"
+
+    def test_gatt(self) -> None:
+        """Test that the BMS defines valid GATT service and characteristic UUIDs."""
+        gatt: GattDef = self.bms_class.GATT
+
+        assert isinstance(gatt.services, tuple)
+        assert gatt.services
+        for uuid in (*gatt.services, gatt.rx, gatt.tx or gatt.rx):
+            UUID(normalize_uuid_str(uuid))  # raises ValueError if malformed
 
     async def test_empty_notification(self) -> None:
         """Verify that notification handler does not crash with empty input."""
@@ -366,10 +382,10 @@ class BMSBasicTests:
                 f"{self.bms_class.__name__} does not define _update(), skipping result type check."
             )
 
-        module = request.module
+        module_vars: dict[str, object] = cast("dict[str, object]", vars(request.module))
         mock_client: type[BleakClient] = MockBleakClient
 
-        for obj in module.__dict__.values():
+        for obj in module_vars.values():
             if (
                 isinstance(obj, type)
                 and issubclass(obj, MockBleakClient)
@@ -411,17 +427,18 @@ def is_instance_of_type(value: Any, expected_type: Any) -> bool:
         if not isinstance(value, dict):
             result = False
         else:
+            entries = cast("dict[str, Any]", value)
             sub_hints: dict[str, Any] = get_type_hints(expected_type)
             required_keys: frozenset[str] = getattr(expected_type, "__required_keys__", frozenset())
 
-            if (not required_keys.issubset(value.keys())) or (
-                not set(value.keys()).issubset(sub_hints.keys())
+            if (not required_keys.issubset(entries.keys())) or (
+                not set(entries.keys()).issubset(sub_hints.keys())
             ):
                 result = False
             else:
                 result = all(
                     sub_key in sub_hints and is_instance_of_type(sub_value, sub_hints[sub_key])
-                    for sub_key, sub_value in value.items()
+                    for sub_key, sub_value in entries.items()
                 )
     else:
         origin: Any = get_origin(expected_type)
@@ -443,12 +460,12 @@ def is_instance_of_type(value: Any, expected_type: Any) -> bool:
 
 
 async def verify_device_info(
-    patch_bleak_client,
+    patch_bleak_client: Callable[..., None],
     bleak_client: type[BleakClient],
     bms_class: type[BaseBMS],
     result_patch: dict[str, str] | None = None,
 ) -> None:
-    """Test function for subclasses that the BMS returns device info from default characteristics."""
+    """Test for subclasses. The BMS shall return device info from default characteristics."""
     if result_patch is None:
         result_patch = {}
     patch_bleak_client(bleak_client)
@@ -1150,7 +1167,7 @@ async def test_disconnect_hook_error(
     bms: MinTestBMS = MinTestBMS(generate_ble_device())
     await bms.update()
 
-    async def fail_disconnect_hook(_reset: bool) -> None:
+    async def fail_disconnect_hook() -> None:
         raise disconnect_error
 
     monkeypatch.setattr(bms, "_disconnect", fail_disconnect_hook)
@@ -1165,14 +1182,14 @@ async def test_disconnect_hook_error(
 def test_get_bms_module() -> None:
     """Check that basebms and dummy_bms return correct module name."""
     assert BaseBMS.__module__ == "aiobmsble.basebms"
-    assert DummyBMS.__module__ == "aiobmsble.bms.dummy_bms"
+    assert DUMMYBMS.__module__ == "aiobmsble.bms.dummy_bms"
 
 
 def test_abstract_notification_handler() -> None:
     """Check that the unimplemented notification handler stub raises."""
     handler: Callable[..., Any] = BaseBMS._notification_handler
     with pytest.raises(NotImplementedError):
-        handler(object(), cast(BleakGATTCharacteristic, None), bytearray())
+        handler(object(), cast("BleakGATTCharacteristic", None), bytearray())
 
 
 def test_log_prefix_name_not_format_string(
@@ -1211,6 +1228,24 @@ async def test_no_notify(
     assert not bms._client.is_connected
 
 
+async def test_receive_only_no_tx(patch_bleak_client: Callable[..., None]) -> None:
+    """Check that sending without explicit characteristic fails if the BMS has no TX."""
+    patch_bleak_client(MockBleakClient)
+
+    bms: RxOnlyTestBMS = RxOnlyTestBMS(generate_ble_device(), config=BMSConfig(keep_alive=False))
+    assert bms.GATT.tx is None
+    with pytest.raises(NotImplementedError, match="receive-only"):
+        await bms.update()
+
+
+def test_gatt_required(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Check that a BMS class without GATT definition is rejected."""
+    monkeypatch.setattr(MinTestBMS, "GATT", None)
+
+    with pytest.raises(TypeError, match="GATT"):
+        MinTestBMS(generate_ble_device())
+
+
 async def test_init_connect_fail(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client: Callable[..., None],
@@ -1219,7 +1254,8 @@ async def test_init_connect_fail(
     """Check that exceptions in connect function for guarding disconnect are ignored."""
 
     async def _raise_value_error(*args: Any) -> NoReturn:
-        raise ValueError("MockValueError")
+        msg = "MockValueError"
+        raise ValueError(msg)
 
     patch_bleak_client(MockBleakClient)
     monkeypatch.setattr(MinTestBMS, "_init_connection", _raise_value_error)
@@ -1296,7 +1332,8 @@ async def test_context_mgr_connect_fail(
     """Check that a failed connect in the context manager raises BMSConnectionError."""
 
     async def _raise(*_args: Any) -> NoReturn:
-        raise BleakError("no adapter")
+        msg = "no adapter"
+        raise BleakError(msg)
 
     patch_bleak_client(MockBleakClient)
     monkeypatch.setattr(MinTestBMS, "_init_connection", _raise)
@@ -1318,7 +1355,8 @@ async def test_disconnect_never_raises(
     """Check that failures of subclass cleanup and stale-connection closing are only logged."""
 
     async def _raise(*_args: Any, **_kwargs: Any) -> NoReturn:
-        raise BleakError("mock failure")
+        msg = "mock failure"
+        raise BleakError(msg)
 
     patch_bleak_client(MockBleakClient)
     monkeypatch.setattr(MinTestBMS, "_disconnect", _raise)
@@ -1326,7 +1364,7 @@ async def test_disconnect_never_raises(
 
     bms: MinTestBMS = MinTestBMS(generate_ble_device())
     await bms._connect()
-    bms._inv_wr_mode = True
+    monkeypatch.setattr(bms, "_inv_wr_mode", True)
     await bms.disconnect(reset=True)
 
     assert not bms.is_connected
@@ -1392,6 +1430,43 @@ def test_crc_calculations() -> None:
         assert calculated_crc == expected_crc, f"Expected {expected_crc}, got {calculated_crc}"
 
 
+def _ref_crc_modbus(data: bytes) -> int:
+    crc: int = 0xFFFF
+    for i in data:
+        crc ^= i & 0xFF
+        for _ in range(8):
+            crc = (crc >> 1) ^ 0xA001 if crc % 2 else (crc >> 1)
+    return crc & 0xFFFF
+
+
+def _ref_crc_xmodem(data: bytes) -> int:
+    crc: int = 0x0000
+    for byte in data:
+        crc ^= byte << 8
+        for _ in range(8):
+            crc = (crc << 1) ^ 0x1021 if (crc & 0x8000) else (crc << 1)
+    return crc & 0xFFFF
+
+
+def _ref_crc8(data: bytes) -> int:
+    crc: int = 0x00
+    for byte in data:
+        crc ^= byte
+        for _ in range(8):
+            crc = (crc >> 1) ^ 0x8C if crc & 0x1 else crc >> 1
+    return crc & 0xFF
+
+
+@given(data=st.binary(max_size=256))
+@settings(max_examples=10)
+def test_crc_library(data: bytes) -> None:
+    """Verify the CRC library against the internal reference implementations."""
+    assert crc_modbus(data) == _ref_crc_modbus(data)
+    assert crc_xmodem(data) == _ref_crc_xmodem(data)
+    assert crc8(data) == _ref_crc8(data)
+    assert crc_modbus(bytearray(data)) == _ref_crc_modbus(data)
+
+
 @pytest.mark.parametrize(
     ("data", "cells", "start", "size", "byteorder", "divider", "expected"),
     [
@@ -1440,11 +1515,13 @@ def test_decode_cells(
     """Test the _decode_cells method of BaseBMS with various input parameters."""
     result: list[float] = BaseBMS._decode_cells(
         data,
-        cells=cells,
-        start=start,
-        size=size,
-        byteorder=byteorder,
-        divider=divider,
+        CellDp(
+            start=start,
+            values=cells,
+            size=size,
+            byteorder=byteorder,
+            divider=divider,
+        ),
     )
     assert result == expected
 
@@ -1520,13 +1597,15 @@ def test_decode_temp(
     """Test the _decode_temp method of BaseBMS with various input parameters."""
     result: list[TempSensor] = BaseBMS._decode_temp(
         data,
-        values=values,
-        start=start,
-        size=size,
-        byteorder=byteorder,
-        signed=signed,
-        offset=offset,
-        divider=divider,
+        TempDp(
+            start=start,
+            values=values,
+            size=size,
+            byteorder=byteorder,
+            signed=signed,
+            offset=offset,
+            divider=divider,
+        ),
     )
     assert result == [TempSensor(v) for v in expected]
 
@@ -1890,7 +1969,8 @@ async def test_get_gatt_profile_error(
     await bms._client.connect()
 
     def raise_bleak_error(_self) -> NoReturn:
-        raise BleakError("mock error")
+        msg = "mock error"
+        raise BleakError(msg)
 
     # Monkeypatch services property to raise BleakError
     monkeypatch.setattr(MockGATTProfileBleakClient, "services", property(raise_bleak_error))
@@ -1907,7 +1987,8 @@ async def test_alive_loop_running(
     bms: AliveTestBMS = AliveTestBMS(generate_ble_device(), config=BMSConfig(keep_alive=True))
 
     await bms.update()
-    assert bms.is_connected is True
+    connected: bool = bms.is_connected
+    assert connected is True
 
     for _ in range(3):
         await asyncio.sleep(0)
@@ -1965,7 +2046,8 @@ async def test_reconnect_with_running_alive_task(
     bms: AliveTestBMS = AliveTestBMS(generate_ble_device(), config=BMSConfig(keep_alive=True))
     await bms.update()  # first update: keep-alive task created
     task: Final = bms._alive_task
-    assert task is not None and not task.done()
+    assert task is not None
+    assert not task.done()
 
     await bms._client.disconnect()  # silent transport drop, task keeps running
     await bms.update()  # reconnect: running task is reused, not recreated
