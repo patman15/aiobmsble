@@ -1,4 +1,9 @@
-"""Test the Super-B v2 BMS implementation."""
+"""Test the Super-B v2 BMS implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 from collections.abc import Awaitable, Buffer, Callable
 from typing import Final
@@ -24,7 +29,6 @@ RESP: dict[bytes, bytes] = {
 
 
 _RESULT_DEFS: Final[BMSSample] = {
-    # "balancer": False,
     "battery_charging": False,
     "battery_health": 100,
     "battery_level": 35,
@@ -145,7 +149,6 @@ async def test_update_charge(monkeypatch: pytest.MonkeyPatch, patch_bleak_client
     bms = BMS(generate_ble_device())
 
     assert await bms.update() == {
-        # "balancer": False,
         "battery_charging": True,
         "battery_health": 100,
         "battery_level": 35,

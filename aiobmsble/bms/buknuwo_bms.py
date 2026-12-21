@@ -1,5 +1,6 @@
 """Module to support Buknuwo BMS.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -11,7 +12,7 @@ from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, TSKind
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, crc_modbus
+from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, TempDp, crc_modbus
 
 
 class BMS(BaseBMS):
@@ -19,6 +20,7 @@ class BMS(BaseBMS):
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Buknuwo", "model": "smart battery"}
     _HEAD: Final[bytes] = b"\x01\x03"  # dev, read (0x03)
+    _HEAD_LEN: Final[int] = 3  # device id, function code, byte count
     _MIN_LEN: Final[int] = 5  # length of frame, including SOF and checksum
     _MAX_TEMP: Final[int] = 10  # maximum number of cell temperature
     _PRB_MASK: Final[int] = 0xFF3FFF7F007F
@@ -83,7 +85,7 @@ class BMS(BaseBMS):
         self._frame.extend(data)
         self._log.debug("RX BLE data (%s): %s", "start" if data == self._frame else "cnt.", data)
 
-        if len(self._frame) < 3 or len(self._frame) < self._frame[2] + BMS._MIN_LEN:
+        if len(self._frame) < BMS._HEAD_LEN or len(self._frame) < self._frame[2] + BMS._MIN_LEN:
             return
 
         if not self._check_integrity(
@@ -104,7 +106,7 @@ class BMS(BaseBMS):
 
         await self._await_msg(BMS._cmd_modbus(dev_id=0x1, addr=0x39, count=0x1))
         result["temperatures"] = BMS._decode_temp(
-            self._msg, start=3, divider=10, types=(TSKind.MOSFET,)
+            self._msg, TempDp(start=3, divider=10, types=(TSKind.MOSFET,))
         )
 
         await self._await_msg(BMS._cmd_modbus(dev_id=0x1, addr=0x2E, count=BMS._MAX_TEMP + 1))
@@ -112,10 +114,12 @@ class BMS(BaseBMS):
         result["temperatures"].extend(
             BMS._decode_temp(
                 self._msg,
-                values=result.get("temp_count", 0),
-                start=5,
-                divider=10,
-                types=(TSKind.CELL,) * result.get("temp_count", 0),
+                TempDp(
+                    start=5,
+                    values=result.get("temp_count", 0),
+                    divider=10,
+                    types=(TSKind.CELL,) * result.get("temp_count", 0),
+                ),
             )
         )
 

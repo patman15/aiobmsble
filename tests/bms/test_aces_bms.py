@@ -1,4 +1,9 @@
-"""Test the ACES LiPower BMS implementation."""
+"""Test the ACES LiPower BMS implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 from aiobmsble.bms.aces_bms import BMS
 from tests.test_basebms import BMSBasicTests

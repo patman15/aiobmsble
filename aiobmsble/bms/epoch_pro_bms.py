@@ -1,5 +1,6 @@
 """Module to support Epoch Pro BMS.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -10,9 +11,19 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, PackSample, TempSensor as TS
+from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
-from aiobmsble.plugin import BMSDp, BMSPackValue, BMSValue, MatcherPattern, crc_modbus
+from aiobmsble.plugin import (
+    UINT16_MAX,
+    BMSDp,
+    BMSPackValue,
+    BMSValue,
+    CellDp,
+    MatcherPattern,
+    TempDp,
+    crc_modbus,
+)
 
 
 class BMS(BaseBMS):
@@ -40,7 +51,7 @@ class BMS(BaseBMS):
         BMSDp("temperatures", 18, 2, True, lambda x: [TS(x / 10)]),
         BMSDp("pack_count", 42, 2, False),
         BMSDp("design_capacity", 108, 2, False),
-        # BMSDp("problem_code", 100, 8, False), # not verified
+        # problem_code at offset 100 (8 bytes) is not verified
     )
 
     _PFIELDS: Final[tuple[BMSDp[BMSPackValue], ...]] = (
@@ -124,7 +135,11 @@ class BMS(BaseBMS):
     @staticmethod
     def _cmd(device: int, start: int, count: int) -> bytes:
         """Assemble a Seplos BMS command."""
-        assert start >= 0 and count > 0 and start + count <= 0xFFFF
+        raise_if(start >= 0, ValueError, f"start must be >= 0, got {start}")
+        raise_if(count > 0, ValueError, f"count must be positive, got {count}")
+        raise_if(
+            start + count <= UINT16_MAX, ValueError, f"end must be <= 65535, got {start + count}"
+        )
         frame: bytearray = (
             bytearray(BMS._HEAD + BMS._PROT + BMS._CMD)
             + int.to_bytes(start, 2, byteorder="big")
@@ -156,10 +171,11 @@ class BMS(BaseBMS):
                 BMS._PFIELDS, pack_response, start=BMS._HEAD_LEN
             )
             pack_sample["cell_voltages"] = BMS._decode_cells(
-                pack_response, cells=pack_response[BMS._CELLNUM_POS], start=BMS._CELL_POS
+                pack_response, CellDp(values=pack_response[BMS._CELLNUM_POS], start=BMS._CELL_POS)
             )
             pack_sample["temperatures"] = BMS._decode_temp(  # 4x cell temperature + 4 reserved
-                pack_response, values=pack_response[BMS._TEMPNUM_POS], start=BMS._TEMP_POS
+                pack_response,
+                TempDp(start=BMS._TEMP_POS, values=pack_response[BMS._TEMPNUM_POS]),
             )
             result.setdefault("packs", []).append(pack_sample)
 

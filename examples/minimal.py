@@ -1,18 +1,21 @@
 """Example of using the aiobmsble library to find a BLE device by name and print its sensor data.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 import asyncio
 import logging
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
 from bleak import BleakScanner
-from bleak.backends.device import BLEDevice
 
 from aiobmsble import BMSAuthError, BMSError, BMSSample
 from aiobmsble.bms.dummy_bms import BMS  # TODO: use the right BMS class for your device
+
+if TYPE_CHECKING:
+    from bleak.backends.device import BLEDevice
 
 NAME: Final[str] = "BT Device Name"  # TODO: replace with the name of your BLE device
 

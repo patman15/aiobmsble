@@ -1,5 +1,6 @@
 """Module to support LiPower BMS.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -39,7 +40,7 @@ class BMS(BaseBMS):
             lambda x: (x >> 16) * BMS._HRS_TO_SECS + (x & 0xFFFF) * 60,
         ),
         BMSDp("cycle_charge", 3, 2, False),
-        # BMSDp("power", 17, 2, False),  # disabled, due to precision
+        # power at offset 17 is not decoded due to precision
     )
 
     @override

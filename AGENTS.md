@@ -40,7 +40,7 @@ Use the repository's existing `.venv` for all Python commands. Activate it once 
 source .venv/bin/activate
 python -m pip install --upgrade pip
 python -m pip install -e ".[dev]"
-pre-commit install
+prek install
 ```
 
 If `.venv` is missing or incomplete, ask the user to set it up rather than silently switching to a global Python environment.
@@ -137,10 +137,10 @@ The normal pytest suite is intentionally broad: it covers plugin loading/identif
 
 - Read `CONTRIBUTING.md` and the PR template before making a change; they are the project-specific source of contribution requirements.
 - Keep a change focused on one protocol, bug, or maintenance concern. Update implementation, recorded data, tests, and protocol documentation together when applicable.
-- Run pre-commit locally after installing it, or run its configured checks directly:
+- Run prek locally after installing it, or run its configured checks directly:
 
   ```bash
-  pre-commit run --all-files
+  prek run --all-files
   ```
 
 - Do not remove or weaken coverage, lint, type, spelling, or frame-validation checks to make a change pass.

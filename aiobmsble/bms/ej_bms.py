@@ -1,5 +1,6 @@
 """Module to support E&J Technology BMS.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -12,7 +13,7 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 
 from aiobmsble import BMSInfo, BMSSample, PrbType as PT, TempSensor
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, crc_sum
+from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, CellDp, MatcherPattern, crc_sum
 
 
 class BMS(BaseBMS):
@@ -35,6 +36,8 @@ class BMS(BaseBMS):
     _TAIL: Final[bytes] = b"\x7e"
     _CELL_POS: Final[int] = 12
     _MAX_CELLS: Final[int] = 16
+    _HEX_LEN_END: Final[int] = 10  # end of hex-encoded length field (pos 7:11, 4 hex digits)
+    _SINGLE_FRAME_LEN: Final[int] = 0x45  # single-frame protocol RT reply length
     _PRB_MASK: Final[int] = 0x0FFC
     _FIELDS: tuple[BMSDp[BMSValue], ...] = (
         BMSDp("current", 44, 4, False, lambda x: ((x >> 16) - (x & 0xFFFF)) / 100, Cmd.RT),
@@ -139,7 +142,8 @@ class BMS(BaseBMS):
 
         exp_frame_len: Final[int] = (
             min(int(self._frame[7:11], 16), BMS._MAX_MSG_LEN)
-            if len(self._frame) > 10 and all(chr(c) in hexdigits for c in self._frame[7:11])
+            if len(self._frame) > BMS._HEX_LEN_END
+            and all(chr(c) in hexdigits for c in self._frame[7:11])
             else BMS._MAX_MSG_LEN
         )
 
@@ -191,7 +195,7 @@ class BMS(BaseBMS):
             await self._await_msg(cmd)
             rsp: int = self._msg[1] & 0x7F
             raw_data[rsp] = self._msg
-            if rsp == BMS.Cmd.RT and len(self._msg) == 0x45:
+            if rsp == BMS.Cmd.RT and len(self._msg) == BMS._SINGLE_FRAME_LEN:
                 # handle single-frame variants (metrisun, Chins)
                 self._log.debug("single frame protocol detected")
                 raw_data[BMS.Cmd.CAP] = bytes(7) + self._msg[62:]
@@ -208,7 +212,7 @@ class BMS(BaseBMS):
 
         result: BMSSample = self._decode_data(BMS._FIELDS, raw_data) | BMSSample(
             cell_voltages=BMS._decode_cells(
-                raw_data[BMS.Cmd.RT], cells=BMS._MAX_CELLS, start=BMS._CELL_POS
+                raw_data[BMS.Cmd.RT], CellDp(values=BMS._MAX_CELLS, start=BMS._CELL_POS)
             )
         )
 

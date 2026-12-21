@@ -4,13 +4,17 @@ Note: Test values updated on 2025-08-06 to match corrected field offsets:
 - All field offsets validated against 987 Pro BMS packets
 - Power field: Confirmed at data_section offset 28 (packet bytes 32-35)
 - Power values cross-validated with V*I calculation (0.019% average error)
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 import asyncio
 import contextlib
 import logging
+from typing import TYPE_CHECKING
 
-from bleak.backends.device import BLEDevice
 import pytest
 
 from aiobmsble import BMSConfig, BMSSample, TempSensor as TS
@@ -18,6 +22,9 @@ from aiobmsble.bms.pro_bms import BMS
 from tests.bluetooth import generate_ble_device
 from tests.conftest import MockBleakClient
 from tests.test_basebms import BMSBasicTests
+
+if TYPE_CHECKING:
+    from bleak.backends.device import BLEDevice
 
 # Actual recorded packets from device logs
 RECORDED_PACKETS: dict[str, bytes] = {
@@ -83,12 +90,11 @@ class MockProBMSBleakClient(MockBleakClient):
             if self._notify_callback:
                 self._notify_callback(None, bytearray(self._init_packet))
 
-        elif data == BMS._HEAD + BMS._CMD_TRIGGER_DATA:
+        elif data == BMS._HEAD + BMS._CMD_TRIGGER_DATA and not self._streaming_task:
             # Start streaming data packets
-            if not self._streaming_task:
-                self._stop_streaming = False
-                self._streaming_task = asyncio.create_task(self._stream_data(), name="send_loop")
-                await asyncio.sleep(0)  # yield control to allow task to start
+            self._stop_streaming = False
+            self._streaming_task = asyncio.create_task(self._stream_data(), name="send_loop")
+            await asyncio.sleep(0)  # yield control to allow task to start
 
     async def disconnect(self) -> None:
         """Stop streaming on disconnect."""

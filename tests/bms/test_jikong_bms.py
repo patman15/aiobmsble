@@ -1,4 +1,9 @@
-"""Test the Jikong BMS implementation."""
+"""Test the Jikong BMS implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 import asyncio
 from collections.abc import Buffer
@@ -18,7 +23,7 @@ from aiobmsble import (
     BMSProblem,
     BMSSample,
     PrbType as PT,
-    Severity as SV,
+    Severity as Sv,
     TempSensor as TS,
     TSKind,
 )
@@ -89,7 +94,7 @@ _PROTO_DEFS: Final[dict[str, dict[str, bytes]]] = {
             b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
             b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xfe\xbf\x21\x06\x00\x00\x00"
             b"\x00\x00\x00\x00\x00\xd8"
-        ),  # Vendor_ID: JK_B2A8S20P, SN: 404092C2262, HW: V11.XA, SW: V11.48, power-on: 7, Version: 4.28.0
+        ),  # Vendor: JK_B2A8S20P, SN: 404092C2262, HW: V11.XA, SW: V11.48, power-on: 7, Ver: 4.28.0
         "ack": (
             b"\xaa\x55\x90\xeb\xc8\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x44\x41"
             b"\x54\x0d\x0a"
@@ -552,9 +557,8 @@ class MockJikongBleakClient(MockBleakClient):
             resp[i : i + BT_FRAME_SIZE] for i in range(0, len(resp), BT_FRAME_SIZE)
         ]:
             self._notify_callback("MockJikongBleakClient", bytearray(notify_data))
-        if bytes(data).startswith(self.HEAD_CMD + self.DEV_INFO):
-            if self._FRAME.get("ack"):
-                self._task = asyncio.create_task(self._send_confirm(), name="send_confirm")
+        if bytes(data).startswith(self.HEAD_CMD + self.DEV_INFO) and self._FRAME.get("ack"):
+            self._task = asyncio.create_task(self._send_confirm(), name="send_confirm")
 
     @property
     def services(self) -> BleakGATTServiceCollection:
@@ -772,7 +776,7 @@ async def test_stream_update(
     assert bms._msg_event.is_set() is False, "BMS does not request fresh data"
     assert "requesting cell info" in caplog.text
 
-    _client = cast(MockStreamBleakClient, bms._client)
+    _client = cast("MockStreamBleakClient", bms._client)
     _cell_frame: bytearray = _frames["cell"]
     _cell_frame[_prot_offset + 182] = 0x73  # modify data to ensure new read
     _cell_frame[-1] = crc_sum(_cell_frame[:-1])
@@ -1018,7 +1022,7 @@ async def test_lost_cell_fragments(
 
     # full recording including lost fragments is streamed by the BMS
     monkeypatch.setattr(MockStreamBleakClient, "_FRAME", dict(enumerate(fragments)))
-    _client = cast(MockStreamBleakClient, bms._client)
+    _client = cast("MockStreamBleakClient", bms._client)
     caplog.clear()
     await _client._send_all()
     result: BMSSample = await bms.update()
@@ -1085,7 +1089,7 @@ async def test_stale_frame_not_republished(
     # complete frame is answered on request and published
     assert await bms.update() == _RESULT_DEFS["JK02_32S"]
 
-    _client = cast(MockStreamBleakClient, bms._client)
+    _client = cast("MockStreamBleakClient", bms._client)
     # orphaned fragments of frame 0x87 (header lost) shall not publish the previous frame again
     monkeypatch.setattr(
         MockStreamBleakClient, "_FRAME", dict(enumerate(_LOST_HEADER_FRAGMENTS[:2]))
@@ -1158,11 +1162,11 @@ async def test_non_stale_data(
 @pytest.mark.parametrize(
     "problem_response",
     [
-        (b"\x01\x00", "first_bit", BMSProblem(PT.OTHER, SV.WARN, "Wire resistance")),
+        (b"\x01\x00", "first_bit", BMSProblem(PT.OTHER, Sv.WARN, "Wire resistance")),
         (
             b"\x00\x80",
             "last_bit",
-            BMSProblem(PT.DISCHARGE_OT, SV.PROTECT, "Discharge overtemperature"),
+            BMSProblem(PT.DISCHARGE_OT, Sv.PROTECT, "Discharge overtemperature"),
         ),
     ],
     ids=lambda param: param[1],
@@ -1207,8 +1211,8 @@ async def test_problem_response(
 @pytest.mark.parametrize(
     ("bit", "expected"),
     [
-        (27, BMSProblem(PT.DISCHARGE_UT, SV.PROTECT, "Discharge undertemperature")),
-        (31, BMSProblem(PT.UNKNOWN, SV.WARN, "Unknown problem bit 31")),
+        (27, BMSProblem(PT.DISCHARGE_UT, Sv.PROTECT, "Discharge undertemperature")),
+        (31, BMSProblem(PT.UNKNOWN, Sv.WARN, "Unknown problem bit 31")),
     ],
     ids=("known_high_bit", "unknown_high_bit"),
 )

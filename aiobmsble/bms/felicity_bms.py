@@ -1,5 +1,6 @@
 """Module to support Felicity BMS.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -28,6 +29,7 @@ class BMS(BaseBMS):
     _CMD_DT: Final[bytes] = b"get Date"
     _CMD_RT: Final[bytes] = b"get dev real infor"
     _MAX_VAL: Final[int] = 0xFFFFFFFF  # limit JSON numbers to 32 bit
+    _NO_TEMP: Final[int] = 0x7FFF  # sentinel temperature value (no sensor)
     _FIELDS: Final[
         list[
             tuple[
@@ -122,7 +124,8 @@ class BMS(BaseBMS):
     def _int(value: str) -> int:
         """Convert a JSON value to an integer within the 32 bit range."""
         if abs(result := int(value)) > BMS._MAX_VAL:
-            raise BMSDataError(f"value out of range: {result}")
+            msg = f"value out of range: {result}"
+            raise BMSDataError(msg)
         return result
 
     @staticmethod
@@ -143,14 +146,16 @@ class BMS(BaseBMS):
     def _conv_temp(data: dict[str, object]) -> list[TempSensor]:
         temp_list: object | None = data.get("BtemList")
         if not temp_list or not isinstance(temp_list, list) or not isinstance(temp_list[0], list):
-            raise BMSDataError("invalid temperature data")
-        raw_temps: list[object] = cast(list[object], temp_list[0])
+            msg = "invalid temperature data"
+            raise BMSDataError(msg)
+        raw_temps: list[object] = cast("list[object]", temp_list[0])
         if any(isinstance(value, bool) or not isinstance(value, (int, str)) for value in raw_temps):
-            raise BMSDataError("invalid temperature value")
+            msg = "invalid temperature value"
+            raise BMSDataError(msg)
         return [
             TempSensor(temperature / 10)
             for value in raw_temps
-            if (temperature := BMS._int(str(value))) != 0x7FFF
+            if (temperature := BMS._int(str(value))) != BMS._NO_TEMP
         ]
 
     @override
