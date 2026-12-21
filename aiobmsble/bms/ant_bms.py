@@ -21,6 +21,7 @@ from aiobmsble.plugin import (
     BMSPrbDef,
     BMSValue,
     CellDp,
+    GattDef,
     MatcherPattern,
     TempDp,
     b2str,
@@ -32,6 +33,11 @@ class BMS(BaseBMS):
     """ANT BMS implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "ANT", "model": "smart BMS"}
+    GATT: ClassVar[GattDef] = GattDef(
+        services=(normalize_uuid_str("ffe0"),),
+        rx="ffe1",
+        tx="ffe1",
+    )
     _HEAD: Final[bytes] = b"\x7e\xa1"
     _TAIL: Final[bytes] = b"\xaa\x55"
     _MIN_LEN: Final[int] = 10  # frame length without data
@@ -122,29 +128,11 @@ class BMS(BaseBMS):
         return tuple(
             {
                 "local_name": pattern,
-                "service_uuid": BMS._uuid_services()[0],
+                "service_uuid": BMS.GATT.services[0],
                 "connectable": True,
             }
             for pattern in ("ANT?BLE24*", "ANT?BLE3*")
         )
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("ffe0"),)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "ffe1"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "ffe1"
 
     @override
     async def _fetch_device_info(self) -> BMSInfo:

@@ -18,13 +18,18 @@ from aiobmsble import BMSInfo, BMSSample, TSKind
 from aiobmsble._validation import raise_if
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSAuthError, BMSConfigError, BMSDataError
-from aiobmsble.plugin import BMSDp, BMSValue, CellDp, MatcherPattern, TempDp
+from aiobmsble.plugin import BMSDp, BMSValue, CellDp, GattDef, MatcherPattern, TempDp
 
 
 class BMS(BaseBMS):
     """Saftkiste BMS implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Batterieschmiede", "model": "Saftkiste BMS"}
+    GATT: ClassVar[GattDef] = GattDef(
+        services=(normalize_uuid_str("6e400001-b5a3-f393-e0a9-e50e24dcca9e"),),
+        rx="6e400003-b5a3-f393-e0a9-e50e24dcca9e",
+        tx="6e400002-b5a3-f393-e0a9-e50e24dcca9e",
+    )
     _HEAD: Final[bytes] = b"\xf0\xff"
     _MAX_CELLS: Final[int] = 4
     _MIN_LEN: Final[int] = 5  # minimum length (SOF+type+16bit)
@@ -58,24 +63,6 @@ class BMS(BaseBMS):
                 "connectable": True,
             },
         )
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("6e400001-b5a3-f393-e0a9-e50e24dcca9e"),)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "6e400003-b5a3-f393-e0a9-e50e24dcca9e"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "6e400002-b5a3-f393-e0a9-e50e24dcca9e"
 
     @override
     async def _fetch_device_info(self) -> BMSInfo:

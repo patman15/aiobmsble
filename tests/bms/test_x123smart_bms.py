@@ -129,7 +129,7 @@ class Mock123SmartBleakClient(MockBleakClient):
     async def _send(self, data: bytes) -> None:
         assert self._notify_callback, "write before notifications enabled"
         if payload := self._reply(data):
-            self._notify_callback(BMS._uuid_rx(), bytearray(payload))
+            self._notify_callback(BMS.GATT.rx, bytearray(payload))
         await asyncio.sleep(0)
 
     async def write_gatt_char(

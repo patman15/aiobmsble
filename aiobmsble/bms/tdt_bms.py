@@ -21,6 +21,7 @@ from aiobmsble.plugin import (
     BMSDp,
     BMSValue,
     CellDp,
+    GattDef,
     MatcherPattern,
     TempDp,
     b2str,
@@ -32,6 +33,11 @@ class BMS(BaseBMS):
     """TDT BMS implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "TDT", "model": "smart BMS"}
+    GATT: ClassVar[GattDef] = GattDef(
+        services=(normalize_uuid_str("fff0"),),
+        rx="fff1",
+        tx="fff2",
+    )
     _UUID_CFG: Final[str] = "fffa"
     _RSP_HEAD: Final[int] = 0x7E
     _CMD_HEADS: Final[set[int]] = {0x7E, 0x1E}  # alternative command head
@@ -106,24 +112,6 @@ class BMS(BaseBMS):
             ),
             MatcherPattern(manufacturer_id=54976, connectable=True),
         )
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("fff0"),)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "fff1"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "fff2"
 
     @override
     async def _fetch_device_info(self) -> BMSInfo:

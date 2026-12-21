@@ -14,13 +14,18 @@ from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample
 from aiobmsble.bms.topband_bms import BMS as TOPBANDBMS
-from aiobmsble.plugin import BMSDp, BMSValue, CellDp, MatcherPattern
+from aiobmsble.plugin import BMSDp, BMSValue, CellDp, GattDef, MatcherPattern
 
 
 class BMS(TOPBANDBMS):
     """PowerXtreme BMS implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "PowerXtreme", "model": "smart BMS"}
+    GATT: ClassVar[GattDef] = GattDef(
+        services=(normalize_uuid_str("fff0"),),
+        rx="fff1",
+        tx="fff2",
+    )
     FIELDS: ClassVar[tuple[BMSDp[BMSValue], ...]] = tuple(
         BMSDp(f.key, f.pos, f.size, f.signed, lambda x: x / 10, f.idx) if f.key == "current" else f
         for f in TOPBANDBMS.FIELDS
@@ -38,29 +43,11 @@ class BMS(TOPBANDBMS):
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return (
             {
-                "service_uuid": BMS._uuid_services()[0],
+                "service_uuid": BMS.GATT.services[0],
                 "connectable": True,
                 "manufacturer_id": 76,
             },
         )
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("fff0"),)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "fff1"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "fff2"
 
     @override
     async def _fetch_device_info(self) -> BMSInfo:

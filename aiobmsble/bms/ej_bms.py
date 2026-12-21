@@ -13,7 +13,7 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 
 from aiobmsble import BMSInfo, BMSSample, PrbType as PT, TempSensor
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, CellDp, MatcherPattern, crc_sum
+from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, CellDp, GattDef, MatcherPattern, crc_sum
 
 
 class BMS(BaseBMS):
@@ -30,6 +30,11 @@ class BMS(BaseBMS):
         CAP = 0x10
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "E&J Technology", "model": "smart BMS"}
+    GATT: ClassVar[GattDef] = GattDef(
+        services=("6e400001-b5a3-f393-e0a9-e50e24dcca9e",),
+        rx="6e400003-b5a3-f393-e0a9-e50e24dcca9e",
+        tx="6e400002-b5a3-f393-e0a9-e50e24dcca9e",
+    )
     _BT_MODULE_MSG: Final[bytes] = b"\x41\x54\x0d\x0a"  # BLE module message
     _IGNORE_CRC: Final[str] = "libattU"
     _HEAD: Final[bytes] = b"\x3a"
@@ -105,24 +110,6 @@ class BMS(BaseBMS):
             # Chins/MOBILEKTRO Battery "G-{voltage}V{capacity}Ah-{serial}"
             MatcherPattern(local_name="G-[0-5][2-8]V[0-9]*A[Hh]-[0-9]*", connectable=True),
         )
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return ("6e400001-b5a3-f393-e0a9-e50e24dcca9e",)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "6e400003-b5a3-f393-e0a9-e50e24dcca9e"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "6e400002-b5a3-f393-e0a9-e50e24dcca9e"
 
     @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:

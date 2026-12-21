@@ -21,6 +21,7 @@ __all__: list[str] = [
     "BMSValue",
     "CellDp",
     "CommonValue",
+    "GattDef",
     "LimitDp",
     "MatcherPattern",
     "TempDp",
@@ -151,6 +152,15 @@ class LimitDp:
     offset: float = 0.0
     signed: bool = False
     invalid: int | None = None  # sentinel raw value meaning "disabled"
+
+
+@dataclass(frozen=True, slots=True)
+class GattDef:
+    """GATT services and characteristics used to communicate with a BMS."""
+
+    services: tuple[str, ...]  # UUIDs of the services required by the BMS
+    rx: str  # UUID (16/32/128-bit) of the characteristic providing notifications
+    tx: str | None = None  # UUID (16/32/128-bit) of the write characteristic, None: receive-only
 
 
 class MatcherPattern(TypedDict, total=False):

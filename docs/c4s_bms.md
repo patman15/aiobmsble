@@ -30,8 +30,7 @@ It only answers a single combined read of all 70 registers, `(0x0,
 0x46)`.
 
 Because of this, `C4SBMS` is implemented as `BMS(VatrerBMS)`, reusing the
-transport layer as-is (`_uuid_services`, `_uuid_rx`, `_uuid_tx`,
-`_notification_handler`, `_HEAD`, `_FRAME_LEN`, `__init__`) and
+transport layer as-is (`GATT`, `_notification_handler`, `_HEAD`, `_FRAME_LEN`, `__init__`) and
 overriding only the register field map and the query/parsing method.
 
 ## Register map
