@@ -13,13 +13,14 @@ from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, PrbType as PT, TempSensor as TS
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, CellDp, MatcherPattern, crc_sum
+from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, CellDp, GattDef, MatcherPattern, crc_sum
 
 
 class BMS(BaseBMS):
     """Topband BMS implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Topband", "model": "smart BMS"}
+    GATT: ClassVar[GattDef] = GattDef(services=(normalize_uuid_str("ffe0"),), rx="ffe4")
     _HEX_UPPER: Final[frozenset[int]] = frozenset(b"0123456789ABCDEF")
     _HEAD_TABLE = bytes(0x00 if chr(i) in "0123456789ABCDEF" else 0xFF for i in range(256))
     _HEAD_RSP: Final[bytes] = bytes(c for c in range(256) if chr(c) not in "0123456789ABCDEF")
@@ -57,35 +58,13 @@ class BMS(BaseBMS):
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return tuple(
             {
-                "service_uuid": BMS._uuid_services()[0],
+                "service_uuid": BMS.GATT.services[0],
                 "service_data_uuid": "",
                 "connectable": True,
                 "manufacturer_id": m_id,
             }
             for m_id in (0, 0xFFFF)
         )
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("ffe0"),)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "ffe4"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands.
-
-        Raises:
-            NotImplementedError: if the BMS is receive-only and has no write characteristic.
-        """
-        raise NotImplementedError
 
     @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:

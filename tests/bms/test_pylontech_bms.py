@@ -46,7 +46,7 @@ _RESP_MAIN_COLD: Final[bytes] = (
 _RESP_SN_ZERO: Final[bytes] = b"\x01\x03\x10" + b"\x00" * 16 + b"\xe4\x59"
 _RESP_LIMITS: Final[bytes] = b"\x01\x03\x04\x05\x82\x04\x38\x59\xc5"
 
-TX_UUID: Final[str] = BMS._uuid_tx()
+TX_UUID: Final[str | None] = BMS.GATT.tx
 
 
 _RESULT_DEFS: Final[BMSSample] = {

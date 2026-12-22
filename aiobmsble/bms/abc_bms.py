@@ -22,6 +22,7 @@ from aiobmsble.plugin import (
     BMSPrbDef,
     BMSValue,
     CellDp,
+    GattDef,
     MatcherPattern,
     TempDp,
     b2str,
@@ -33,6 +34,11 @@ class BMS(BaseBMS):
     """ABC BMS implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Chunguang Song", "model": "ABC-BMS"}
+    GATT: ClassVar[GattDef] = GattDef(
+        services=(normalize_uuid_str("ffe0"),),
+        rx="ffe1",
+        tx="ffe2",
+    )
     _HEAD_CMD: Final[int] = 0xEE
     _HEAD_RESP: Final[bytes] = b"\xcc"
     _INFO_LEN: Final[int] = 0x14
@@ -105,24 +111,6 @@ class BMS(BaseBMS):
             )
             for pattern in ("ABC-*", "SOK-*", "NB-*", "Hoover")
         )
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("ffe0"),)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "ffe1"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "ffe2"
 
     @override
     async def _fetch_device_info(self) -> BMSInfo:

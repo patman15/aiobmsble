@@ -12,13 +12,27 @@ from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, TSKind
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import BMSDp, BMSValue, CellDp, MatcherPattern, TempDp, b2str, crc_modbus
+from aiobmsble.plugin import (
+    BMSDp,
+    BMSValue,
+    CellDp,
+    GattDef,
+    MatcherPattern,
+    TempDp,
+    b2str,
+    crc_modbus,
+)
 
 
 class BMS(BaseBMS):
     """SOK SK BMS implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "SOK", "model": "Modbus BMS"}
+    GATT: ClassVar[GattDef] = GattDef(
+        services=(normalize_uuid_str("fff0"),),
+        rx="fff1",
+        tx="fff2",
+    )
     _HEAD: Final[bytes] = b"\x01\x03\xf4"
     _FRAME_LEN: Final[int] = 249
     _MODEL_START: Final[int] = 187
@@ -55,24 +69,6 @@ class BMS(BaseBMS):
         return tuple(
             {"local_name": f"SK{voltage}V*", "connectable": True} for voltage in ("12", "24", "36")
         )
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("fff0"),)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "fff1"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "fff2"
 
     @override
     async def _fetch_device_info(self) -> BMSInfo:

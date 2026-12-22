@@ -65,6 +65,7 @@ from aiobmsble.plugin import (
     BMSPrbDef,
     BMSValue,
     CellDp,
+    GattDef,
     LimitDp,
     MatcherPattern,
     TempDp,
@@ -103,10 +104,10 @@ class BaseBMS(ABC):
     connections and reset the write mode before retrying. `gatt_profile()` returns the GATT
     services of the connected device for diagnostics.
 
-    Naming convention for plugin authors: the class attributes `INFO` and `ACCEPT_SECRET` and
-    the private static methods (`_device_matchers()`, `_uuid_services()`, `_uuid_rx()`,
-    `_uuid_tx()`) describe the device type and are usable without an instance. The underscore
-    hook methods (`_update()`, `_notification_handler()`, `_fetch_device_info()`, ...) are
+    Naming convention for plugin authors: the class attributes `INFO`, `GATT` and `ACCEPT_SECRET`
+    and the private static method `_device_matchers()` describe the device type and are usable
+    without an instance. The underscore hook methods (`_update()`, `_notification_handler()`,
+    `_fetch_device_info()`, ...) are
     called by the base class; implement or override them, but do not call them from outside.
     Initialize plugin specific members in `_init_state()`; do not override `__init__()`.
     When overriding a hook, decorate the method with `@override` (from `typing`) so that a
@@ -114,6 +115,7 @@ class BaseBMS(ABC):
     """
 
     ACCEPT_SECRET: ClassVar[bool] = False  # if True, the BMS accepts a secret for authentication
+    GATT: ClassVar[GattDef]  # GATT services and characteristics (available before connect)
     INFO: ClassVar[BMSInfo]  # static BMS info (available before connect)
     _ALIVE_INTERVAL: ClassVar[float | None] = None  # keep-alive period in seconds; None disables
     _BLE_MAX_ATTR_SIZE: Final[int] = 512  # max size of BLE attribute value
@@ -178,6 +180,11 @@ class BaseBMS(ABC):
         raise_if(
             {"manufacturer", "model"}.issubset(self.INFO), TypeError, "BMS class must define `INFO`"
         )
+        raise_if(
+            isinstance(getattr(self, "GATT", None), GattDef),
+            TypeError,
+            "BMS class must define `GATT`",
+        )
         self._ble_device: Final[BLEDevice] = ble_device
         self._cfg: Final[BMSConfig] = config or BMSConfig()
         self.name: Final[str] = str(self._ble_device.name).rstrip()
@@ -197,7 +204,7 @@ class BaseBMS(ABC):
         self._client: BleakClient = BleakClient(
             self._ble_device,
             disconnected_callback=self._on_disconnect,
-            services=[*self._uuid_services(), "180a"],
+            services=[*self.GATT.services, "180a"],
         )
         self._frame: BoundedByteArray = BoundedByteArray(
             max(BaseBMS._MAX_MSG_LEN, BaseBMS._BLE_MAX_ATTR_SIZE) * 2
@@ -295,25 +302,6 @@ class BaseBMS(ABC):
     def bms_type(cls) -> str:
         """Return the BMS type (plugin module name), e.g. dummy_bms."""
         return cls.__module__.rpartition(".")[2]
-
-    @staticmethod
-    @abstractmethod
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-
-    @staticmethod
-    @abstractmethod
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-
-    @staticmethod
-    @abstractmethod
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands.
-
-        Raises:
-            NotImplementedError: if the BMS is receive-only and has no write characteristic.
-        """
 
     @final
     async def device_info(self, *, raw: bool = False) -> BMSInfo:
@@ -591,15 +579,15 @@ class BaseBMS(ABC):
         Override to add protocol specific setup, e.g. authentication, and call `super()` first.
 
         Args:
-            char_notify: characteristic to subscribe to, defaults to `_uuid_rx()`
+            char_notify: characteristic to subscribe to, defaults to `GATT.rx`
 
         """
         # reset any stale data from BMS
         self._frame.clear()
         self._msg_event.clear()
 
-        self._log.debug("start notify on RX characteristic %s", str(char_notify or self._uuid_rx()))
-        await self._client.start_notify(char_notify or self._uuid_rx(), self._notification_handler)
+        self._log.debug("start notify on RX characteristic %s", str(char_notify or self.GATT.rx))
+        await self._client.start_notify(char_notify or self.GATT.rx, self._notification_handler)
 
     @abstractmethod
     def _notification_handler(
@@ -685,14 +673,14 @@ class BaseBMS(ABC):
                         device=self._ble_device,
                         name=self._ble_device.address,
                         disconnected_callback=self._on_disconnect,
-                        services=[*self._uuid_services(), "180a"],
+                        services=[*self.GATT.services, "180a"],
                     )
 
                     if self._log.isEnabledFor(logging.DEBUG):
                         gatt: str = await self.gatt_profile()
                         self._log.debug(
                             "GATT profile for request %s:\n %s",
-                            self._uuid_services(),
+                            self.GATT.services,
                             gatt,
                         )
 
@@ -767,22 +755,25 @@ class BaseBMS(ABC):
 
         Args:
             data: command frame to send
-            char: characteristic to write to, defaults to `_uuid_tx()`
+            char: characteristic to write to, defaults to `GATT.tx`
             await_notify: if `False`, return after writing without waiting for a reply
             max_size: maximum number of bytes per write, 0 sends the data in one chunk
 
         Raises:
             BMSTimeoutError: if no valid reply (`_msg_event`) arrives after all retries
+            NotImplementedError: if no `char` is given and the BMS is receive-only (no `GATT.tx`)
 
         """
+        tx_char: Final[int | str | None] = char or self.GATT.tx
+        if tx_char is None:
+            msg = f"{self.bms_type()} is receive-only and has no TX characteristic."
+            raise NotImplementedError(msg)
 
         for inv_wr_mode in [False, True] if self._inv_wr_mode is None else [self._inv_wr_mode]:
             try:
                 self._msg_event.clear()  # clear event before requesting new data
                 for attempt in range(BaseBMS._MAX_RETRY):
-                    await self._send_msg(
-                        data, max_size, char or self._uuid_tx(), attempt, inv_wr_mode=inv_wr_mode
-                    )
+                    await self._send_msg(data, max_size, tx_char, attempt, inv_wr_mode=inv_wr_mode)
                     if not await_notify:
                         return  # write without wait for response selected
                     try:

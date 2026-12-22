@@ -51,7 +51,7 @@ class BMS(JBDBMS):
         return tuple(
             MatcherPattern(
                 local_name=pattern,
-                service_uuid=BMS._uuid_services()[0],
+                service_uuid=BMS.GATT.services[0],
                 connectable=True,
             )
             for pattern in ("DWF*",)  # Daren BMS, Docan battery

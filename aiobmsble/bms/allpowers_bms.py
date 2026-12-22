@@ -13,13 +13,14 @@ from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern
+from aiobmsble.plugin import BMSDp, BMSValue, GattDef, MatcherPattern
 
 
 class BMS(BaseBMS):
     """Allpowers portable power station BMS class implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Allpowers", "model": "portable power station"}
+    GATT: ClassVar[GattDef] = GattDef(services=(normalize_uuid_str("fff0"),), rx="fff1")
 
     _SOF: Final[int] = 0xA5
     _STATUS_MIN_LEN: Final[int] = 15  # minimum length for a status frame
@@ -51,33 +52,11 @@ class BMS(BaseBMS):
         return tuple(
             MatcherPattern(
                 local_name=pattern,
-                service_uuid=BMS._uuid_services()[0],
+                service_uuid=BMS.GATT.services[0],
                 connectable=True,
             )
             for pattern in ("AP R*", "VOLIX-*")
         )
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("fff0"),)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "fff1"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands.
-
-        Raises:
-            NotImplementedError: if the BMS is receive-only and has no write characteristic.
-        """
-        raise NotImplementedError
 
     @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:

@@ -31,6 +31,7 @@ from aiobmsble.plugin import (
     BMSPrbDef,
     BMSValue,
     CellDp,
+    GattDef,
     LimitDp,
     MatcherPattern,
     TempDp,
@@ -43,6 +44,11 @@ class BMS(BaseBMS):
     """Seplos V3 smart BMS class implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Seplos", "model": "smart BMS V3"}
+    GATT: ClassVar[GattDef] = GattDef(
+        services=(normalize_uuid_str("fff0"),),
+        rx="fff1",
+        tx="fff2",
+    )
     _CMD_READ: Final[list[int]] = [0x01, 0x04]
     _HEAD_LEN: Final[int] = 3
     _CRC_LEN: Final[int] = 2
@@ -176,7 +182,7 @@ class BMS(BaseBMS):
         return tuple(
             {
                 "local_name": pattern,
-                "service_uuid": BMS._uuid_services()[0],
+                "service_uuid": BMS.GATT.services[0],
                 "connectable": True,
             }
             for pattern in ("SP??B*", "XZHX*", "CSY*", "SP1??B*", "ST*")
@@ -186,24 +192,6 @@ class BMS(BaseBMS):
     #    serv fff0
     # 	 char fff1 (#16): ['read', 'notify']
     # 	 char fff2 (#20): ['read', 'write-without-response', 'write']
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("fff0"),)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "fff1"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "fff2"
-
     @override
     async def _fetch_limits(self) -> BMSLimits:
         """Fetch the protection thresholds from the SPA register blocks."""

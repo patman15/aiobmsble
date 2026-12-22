@@ -18,6 +18,7 @@ from aiobmsble.plugin import (
     BMSPrbDef,
     BMSValue,
     CellDp,
+    GattDef,
     MatcherPattern,
     TempDp,
     b2str,
@@ -29,6 +30,11 @@ class BMS(BaseBMS):
     """Renogy battery class implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Renogy", "model": "Bluetooth battery"}
+    GATT: ClassVar[GattDef] = GattDef(
+        services=(normalize_uuid_str("ffd0"), normalize_uuid_str("fff0")),
+        rx="fff1",
+        tx="ffd1",
+    )
     _HEAD: bytes = b"\x30\x03"  # SOP, read fct (x03)
     _CRC_POS: Final[int] = -2
     _TEMP_POS: Final[int] = 37
@@ -79,28 +85,10 @@ class BMS(BaseBMS):
         return (
             {
                 "local_name": "BT-TH-*",
-                "service_uuid": BMS._uuid_services()[0],
+                "service_uuid": BMS.GATT.services[0],
                 "connectable": True,
             },
         )
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("ffd0"), normalize_uuid_str("fff0"))
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "fff1"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "ffd1"
 
     @override
     async def _fetch_device_info(self) -> BMSInfo:

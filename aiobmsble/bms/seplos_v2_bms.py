@@ -20,6 +20,7 @@ from aiobmsble.plugin import (
     BMSPrbDef,
     BMSValue,
     CellDp,
+    GattDef,
     LimitDp,
     MatcherPattern,
     TempDp,
@@ -32,6 +33,11 @@ class BMS(BaseBMS):
     """Seplos v2 BMS implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Seplos", "model": "smart BMS V2"}
+    GATT: ClassVar[GattDef] = GattDef(
+        services=(normalize_uuid_str("ff00"),),
+        rx="ff01",
+        tx="ff02",
+    )
     _HEAD: Final[bytes] = b"\x7e"
     _TAIL: Final[bytes] = b"\x0d"
     _CMD_VER: Final[int] = 0x10  # TX protocol version
@@ -165,28 +171,10 @@ class BMS(BaseBMS):
         return (
             {
                 "local_name": "BP[0-2][0-9]*",
-                "service_uuid": BMS._uuid_services()[0],
+                "service_uuid": BMS.GATT.services[0],
                 "connectable": True,
             },
         )
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("ff00"),)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "ff01"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "ff02"
 
     @override
     async def _fetch_device_info(self) -> BMSInfo:

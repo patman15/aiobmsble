@@ -20,6 +20,7 @@ from aiobmsble.plugin import (
     BMSPackValue,
     BMSValue,
     CellDp,
+    GattDef,
     MatcherPattern,
     TempDp,
     crc_modbus,
@@ -30,6 +31,11 @@ class BMS(BaseBMS):
     """Epoch Pro BMS implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Epoch", "model": "Pro"}
+    GATT: ClassVar[GattDef] = GattDef(
+        services=(normalize_uuid_str("ffe0"),),
+        rx="ffe4",
+        tx="ffe1",
+    )
     _HEAD: Final[bytes] = b"\xfa"
     _PROT: Final[bytes] = b"\xf3"
     _CMD: Final[bytes] = b"\x16"
@@ -74,29 +80,11 @@ class BMS(BaseBMS):
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return (
             {
-                "service_uuid": BMS._uuid_services()[0],
+                "service_uuid": BMS.GATT.services[0],
                 "service_data_uuid": normalize_uuid_str("3333"),
                 "connectable": True,
             },
         )
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("ffe0"),)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "ffe4"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "ffe1"
 
     @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:

@@ -12,13 +12,18 @@ from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, TSKind
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, TempDp, crc_modbus
+from aiobmsble.plugin import BMSDp, BMSValue, GattDef, MatcherPattern, TempDp, crc_modbus
 
 
 class BMS(BaseBMS):
     """Buknuwo BMS implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Buknuwo", "model": "smart battery"}
+    GATT: ClassVar[GattDef] = GattDef(
+        services=(normalize_uuid_str("00002760-08c2-11e1-9073-0e8ac72e1001"),),
+        rx="00002760-08c2-11e1-9073-0e8ac72e0002",
+        tx="00002760-08c2-11e1-9073-0e8ac72e0001",
+    )
     _HEAD: Final[bytes] = b"\x01\x03"  # dev, read (0x03)
     _HEAD_LEN: Final[int] = 3  # device id, function code, byte count
     _MIN_LEN: Final[int] = 5  # length of frame, including SOF and checksum
@@ -51,24 +56,6 @@ class BMS(BaseBMS):
             {"local_name": "CDZG*", "connectable": True},
             {"local_name": "MEY-?????-*", "connectable": True},
         )
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("00002760-08c2-11e1-9073-0e8ac72e1001"),)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "00002760-08c2-11e1-9073-0e8ac72e0002"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "00002760-08c2-11e1-9073-0e8ac72e0001"
 
     @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
