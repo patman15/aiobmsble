@@ -10,18 +10,22 @@ from json import JSONDecodeError, loads
 from typing import Any, ClassVar, Final, Literal, cast, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, TempSensor
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
-from aiobmsble.plugin import MatcherPattern
+from aiobmsble.plugin import GattDef, MatcherPattern
 
 
 class BMS(BaseBMS):
     """Felicity BMS implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Felicity Solar", "model": "LiFePo4 battery"}
+    GATT: ClassVar[GattDef] = GattDef(
+        services=("6e6f736a-4643-4d44-8fa9-0fafd005e455",),
+        rx="49535458-8341-43f4-a9d4-ec0e34729bb3",
+        tx="49535258-184d-4bd9-bc61-20c647249616",
+    )
     _HEAD: Final[bytes] = b"{"
     _TAIL: Final[bytes] = b"}"
     _CMD_PRE: Final[bytes] = b"wifilocalMonitor:"  # CMD prefix
@@ -55,24 +59,6 @@ class BMS(BaseBMS):
     def _device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return tuple({"local_name": pattern, "connectable": True} for pattern in ("F07*", "F10*"))
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("6e6f736a-4643-4d44-8fa9-0fafd005e455"),)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "49535458-8341-43f4-a9d4-ec0e34729bb3"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "49535258-184d-4bd9-bc61-20c647249616"
 
     @override
     async def _fetch_device_info(self) -> BMSInfo:

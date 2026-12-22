@@ -9,10 +9,9 @@ from functools import lru_cache
 from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as Sv, TSKind
-from aiobmsble._validation import raise_if
+from aiobmsble._validation import ensure
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.plugin import (
     UINT8_MAX,
@@ -21,6 +20,7 @@ from aiobmsble.plugin import (
     BMSPrbDef,
     BMSValue,
     CellDp,
+    GattDef,
     MatcherPattern,
     TempDp,
     b2str,
@@ -32,6 +32,7 @@ class BMS(BaseBMS):
     """ANT BMS implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "ANT", "model": "smart BMS"}
+    GATT: ClassVar[GattDef] = GattDef(services=("ffe0",), rx="ffe1", tx="ffe1")
     _HEAD: Final[bytes] = b"\x7e\xa1"
     _TAIL: Final[bytes] = b"\xaa\x55"
     _MIN_LEN: Final[int] = 10  # frame length without data
@@ -122,29 +123,11 @@ class BMS(BaseBMS):
         return tuple(
             {
                 "local_name": pattern,
-                "service_uuid": BMS._uuid_services()[0],
+                "service_uuid": BMS.GATT.services[0],
                 "connectable": True,
             }
             for pattern in ("ANT?BLE24*", "ANT?BLE3*")
         )
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("ffe0"),)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "ffe1"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "ffe1"
 
     @override
     async def _fetch_device_info(self) -> BMSInfo:
@@ -226,9 +209,9 @@ class BMS(BaseBMS):
     @lru_cache(maxsize=32)
     def _cmd(cmd: int, adr: int, length: int, data: bytes = b"") -> bytes:
         """Assemble an ANT BMS command."""
-        raise_if(0 <= cmd <= UINT8_MAX, ValueError, f"cmd must be in [0, 255], got {cmd}")
-        raise_if(0 <= adr <= UINT16_MAX, ValueError, f"adr must be in [0, 65535], got {adr}")
-        raise_if(0 <= length <= UINT8_MAX, ValueError, f"length must be in [0, 255], got {length}")
+        ensure(0 <= cmd <= UINT8_MAX, ValueError, f"cmd must be in [0, 255], got {cmd}")
+        ensure(0 <= adr <= UINT16_MAX, ValueError, f"adr must be in [0, 65535], got {adr}")
+        ensure(0 <= length <= UINT8_MAX, ValueError, f"length must be in [0, 255], got {length}")
 
         frame: bytearray = (
             bytearray([*BMS._HEAD, cmd & 0xFF])

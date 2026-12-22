@@ -9,17 +9,17 @@ import asyncio
 from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import BMSDp, BMSValue, CellDp, MatcherPattern, TempDp, crc_modbus
+from aiobmsble.plugin import BMSDp, BMSValue, CellDp, GattDef, MatcherPattern, TempDp, crc_modbus
 
 
 class BMS(BaseBMS):
     """ECO-WORTHY BMS implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "ECO-WORTHY", "model": "BW 02/0B"}
+    GATT: ClassVar[GattDef] = GattDef(services=("fff0",), rx="fff1", tx="fff2")
     _HEAD: Final[tuple[bytes, ...]] = (b"\xa1", b"\xa2")
     _CELL_POS: Final[int] = 14
     _TEMP_POS: Final[int] = 80
@@ -62,30 +62,12 @@ class BMS(BaseBMS):
             *(
                 MatcherPattern(
                     local_name=pattern,
-                    service_uuid=BMS._uuid_services()[0],
+                    service_uuid=BMS.GATT.services[0],
                     connectable=True,
                 )
                 for pattern in ("DCHOUSE*", "ECO-WORTHY*")
             ),
         )
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("fff0"),)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "fff1"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "fff2"
 
     @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:

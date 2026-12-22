@@ -10,6 +10,9 @@ from dataclasses import dataclass
 from itertools import takewhile
 from typing import Any, Final, Literal, TypedDict
 
+from bleak.uuids import normalize_uuid_str
+from crcmod.predefined import mkPredefinedCrcFun
+
 from aiobmsble import BMSProblem, Limit, PrbType, Severity, TSKind
 
 __all__: list[str] = [
@@ -21,6 +24,7 @@ __all__: list[str] = [
     "BMSValue",
     "CellDp",
     "CommonValue",
+    "GattDef",
     "LimitDp",
     "MatcherPattern",
     "TempDp",
@@ -153,6 +157,25 @@ class LimitDp:
     invalid: int | None = None  # sentinel raw value meaning "disabled"
 
 
+@dataclass(frozen=True, slots=True)
+class GattDef:
+    """GATT services and characteristics used to communicate with a BMS.
+
+    Service UUIDs are normalized with `bleak.uuids.normalize_uuid_str()` upon initialization,
+    so that `services` always holds the 128-bit lower-case string form.
+    """
+
+    services: tuple[str, ...]  # UUIDs of the services required by the BMS
+    rx: str  # UUID (16/32/128-bit) of the characteristic providing notifications
+    tx: str | None = None  # UUID (16/32/128-bit) of the write characteristic, None: receive-only
+
+    def __post_init__(self) -> None:
+        """Normalize the service UUIDs."""
+        object.__setattr__(
+            self, "services", tuple(normalize_uuid_str(uuid) for uuid in self.services)
+        )
+
+
 class MatcherPattern(TypedDict, total=False):
     """Optional patterns that can match Bleak advertisement data.
 
@@ -255,14 +278,12 @@ def swap32(value: int, *, signed: bool = False) -> int:
     return value
 
 
+_CRC_MODBUS: Final = mkPredefinedCrcFun("modbus")
+
+
 def crc_modbus(data: bytes | bytearray) -> int:
     """Calculate CRC-16/MODBUS."""
-    crc: int = 0xFFFF
-    for i in data:
-        crc ^= i & 0xFF
-        for _ in range(8):
-            crc = (crc >> 1) ^ 0xA001 if crc % 2 else (crc >> 1)
-    return crc & 0xFFFF
+    return _CRC_MODBUS(data)
 
 
 def lrc_modbus(data: bytes | bytearray) -> int:
@@ -270,26 +291,20 @@ def lrc_modbus(data: bytes | bytearray) -> int:
     return ((sum(data) ^ 0xFFFF) + 1) & 0xFFFF
 
 
+_CRC_XMODEM: Final = mkPredefinedCrcFun("xmodem")
+
+
 def crc_xmodem(data: bytes | bytearray) -> int:
     """Calculate CRC-16-CCITT XMODEM."""
-    crc: int = 0x0000
-    for byte in data:
-        crc ^= byte << 8
-        for _ in range(8):
-            crc = (crc << 1) ^ 0x1021 if (crc & 0x8000) else (crc << 1)
-    return crc & 0xFFFF
+    return _CRC_XMODEM(data)
+
+
+_CRC8_MAXIM: Final = mkPredefinedCrcFun("crc-8-maxim")
 
 
 def crc8(data: bytes | bytearray) -> int:
     """Calculate CRC-8/MAXIM-DOW."""
-    crc: int = 0x00
-
-    for byte in data:
-        crc ^= byte
-        for _ in range(8):
-            crc = (crc >> 1) ^ 0x8C if crc & 0x1 else crc >> 1
-
-    return crc & 0xFF
+    return _CRC8_MAXIM(data)
 
 
 def crc_sum(data: bytes | bytearray, size: int = 1) -> int:

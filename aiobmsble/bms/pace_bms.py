@@ -10,7 +10,6 @@ from functools import lru_cache
 from typing import ClassVar, Final, cast, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, PackSample, TSKind
 from aiobmsble.basebms import BaseBMS
@@ -20,6 +19,7 @@ from aiobmsble.plugin import (
     BMSPackValue,
     BMSValue,
     CellDp,
+    GattDef,
     MatcherPattern,
     TempDp,
     b2str,
@@ -31,6 +31,7 @@ class BMS(BaseBMS):
     """PACEEX BMS implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "PeiCheng Technology", "model": "PACEEX Smart BMS"}
+    GATT: ClassVar[GattDef] = GattDef(services=("fff0",), rx="fff1", tx="fff2")
 
     class _Cmd(bytes, Enum):
         SERIAL = b"\x00\x00\x00\x02\x00\x00"
@@ -80,24 +81,6 @@ class BMS(BaseBMS):
     def _device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return ({"local_name": "PC-????", "connectable": True},)
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("fff0"),)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "fff1"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "fff2"
 
     @override
     async def _fetch_device_info(self) -> BMSInfo:

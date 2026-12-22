@@ -9,17 +9,26 @@ from string import hexdigits
 from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, PrbType as PT
 from aiobmsble.bms.ej_bms import BMS as EJBMS
-from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, CellDp, MatcherPattern, TempDp, crc_sum
+from aiobmsble.plugin import (
+    BMSDp,
+    BMSPrbDef,
+    BMSValue,
+    CellDp,
+    GattDef,
+    MatcherPattern,
+    TempDp,
+    crc_sum,
+)
 
 
 class BMS(EJBMS):
     """PowerBoozt battery implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Powerboozt", "model": "battery"}
+    GATT: ClassVar[GattDef] = GattDef(services=("fff0",), rx="fff1", tx="fff2")
     _FIELDS: tuple[BMSDp[BMSValue], ...] = (
         BMSDp("battery_charging", 45, 1, False, lambda x: bool(x & 0x1)),
         BMSDp("battery_level", 69, 1, False),
@@ -51,28 +60,10 @@ class BMS(EJBMS):
             {
                 "local_name": "BT-Battery*",
                 "manufacturer_id": 32516,
-                "service_uuid": BMS._uuid_services()[0],
+                "service_uuid": BMS.GATT.services[0],
                 "connectable": True,
             },
         )
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("fff0"),)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "fff1"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "fff2"
 
     @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:

@@ -12,16 +12,17 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, TempSensor as TS
-from aiobmsble._validation import raise_if
+from aiobmsble._validation import ensure
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
-from aiobmsble.plugin import UINT8_MAX, BMSDp, BMSValue, CellDp, MatcherPattern, crc_sum
+from aiobmsble.plugin import UINT8_MAX, BMSDp, BMSValue, CellDp, GattDef, MatcherPattern, crc_sum
 
 
 class BMS(BaseBMS):
     """CBT Power smart BMS class implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "CBT Power", "model": "smart BMS"}
+    GATT: ClassVar[GattDef] = GattDef(services=("ffe5", "ffe0"), rx="ffe4", tx="ffe9")
     _HEAD: Final[bytes] = b"\xaa\x55"
     _TAIL_RX: Final[bytes] = b"\x0d\x0a"
     _TAIL_TX: Final[bytes] = b"\x0a\x0d"
@@ -52,7 +53,7 @@ class BMS(BaseBMS):
     def _device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return (
-            {"service_uuid": BMS._uuid_services()[0], "connectable": True},
+            {"service_uuid": BMS.GATT.services[0], "connectable": True},
             {  # Creabest
                 "local_name": "???[CR]??????",
                 "service_uuid": normalize_uuid_str("fff0"),
@@ -64,24 +65,6 @@ class BMS(BaseBMS):
                 "connectable": True,
             },
         )
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("ffe5"), normalize_uuid_str("ffe0"))
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "ffe4"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "ffe9"
 
     @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
@@ -105,7 +88,7 @@ class BMS(BaseBMS):
         ):
             return
 
-        self._msg[data[2]] = bytes(data)
+        self._msg[data[BMS._CMD_POS]] = bytes(data)
         self._msg_event.set()
 
     @staticmethod
@@ -113,7 +96,7 @@ class BMS(BaseBMS):
     def _cmd(cmd: bytes, value: list[int] | None = None) -> bytes:
         """Assemble a CBT Power BMS command."""
         value = [] if value is None else value
-        raise_if(
+        ensure(
             len(value) <= UINT8_MAX, ValueError, f"value length must be <= 255, got {len(value)}"
         )
         frame = bytearray([*BMS._HEAD, cmd[0], len(value), *value])

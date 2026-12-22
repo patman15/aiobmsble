@@ -10,12 +10,11 @@ from enum import IntEnum
 from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample
 from aiobmsble._streamparser import StreamParser
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import BMSDp, BMSValue, CellDp, MatcherPattern, TempDp
+from aiobmsble.plugin import BMSDp, BMSValue, CellDp, GattDef, MatcherPattern, TempDp
 
 
 class _MsgT(IntEnum):
@@ -45,6 +44,10 @@ class BMS(BaseBMS):
         "manufacturer": "Voltagen Power Solutions",
         "model": "MyVolta BLE HW",
     }
+    GATT: ClassVar[GattDef] = GattDef(
+        services=("00035b03-58e6-07dd-021a-08123a000300",),
+        rx="00035b03-58e6-07dd-021a-08123a000301",
+    )
     _CMD_ID: Final[int] = 0x01  # expected command ID in frame header
     _PACK_ID: Final[int] = 0x02  # expected pack ID in frame header
     _DATA_LEN: Final[int] = 0x08  # expected data length in frame header
@@ -80,32 +83,10 @@ class BMS(BaseBMS):
         return (
             {
                 "local_name": "VPS-*",
-                "service_uuid": BMS._uuid_services()[0],
+                "service_uuid": BMS.GATT.services[0],
                 "connectable": True,
             },
         )
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("00035b03-58e6-07dd-021a-08123a000300"),)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "00035b03-58e6-07dd-021a-08123a000301"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands.
-
-        Raises:
-            NotImplementedError: if the BMS is receive-only and has no write characteristic.
-        """
-        raise NotImplementedError
 
     @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:

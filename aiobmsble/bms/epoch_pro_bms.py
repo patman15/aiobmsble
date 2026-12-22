@@ -11,7 +11,7 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, PackSample, TempSensor as TS
-from aiobmsble._validation import raise_if
+from aiobmsble._validation import ensure
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
 from aiobmsble.plugin import (
@@ -20,6 +20,7 @@ from aiobmsble.plugin import (
     BMSPackValue,
     BMSValue,
     CellDp,
+    GattDef,
     MatcherPattern,
     TempDp,
     crc_modbus,
@@ -30,6 +31,7 @@ class BMS(BaseBMS):
     """Epoch Pro BMS implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Epoch", "model": "Pro"}
+    GATT: ClassVar[GattDef] = GattDef(services=("ffe0",), rx="ffe4", tx="ffe1")
     _HEAD: Final[bytes] = b"\xfa"
     _PROT: Final[bytes] = b"\xf3"
     _CMD: Final[bytes] = b"\x16"
@@ -74,29 +76,11 @@ class BMS(BaseBMS):
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return (
             {
-                "service_uuid": BMS._uuid_services()[0],
+                "service_uuid": BMS.GATT.services[0],
                 "service_data_uuid": normalize_uuid_str("3333"),
                 "connectable": True,
             },
         )
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("ffe0"),)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "ffe4"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "ffe1"
 
     @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
@@ -135,9 +119,9 @@ class BMS(BaseBMS):
     @staticmethod
     def _cmd(device: int, start: int, count: int) -> bytes:
         """Assemble a Seplos BMS command."""
-        raise_if(start >= 0, ValueError, f"start must be >= 0, got {start}")
-        raise_if(count > 0, ValueError, f"count must be positive, got {count}")
-        raise_if(
+        ensure(start >= 0, ValueError, f"start must be >= 0, got {start}")
+        ensure(count > 0, ValueError, f"count must be positive, got {count}")
+        ensure(
             start + count <= UINT16_MAX, ValueError, f"end must be <= 65535, got {start + count}"
         )
         frame: bytearray = (

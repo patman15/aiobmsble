@@ -8,17 +8,26 @@ License: Apache-2.0, http://www.apache.org/licenses/
 from typing import ClassVar, Final, Literal, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as Sv, TSKind
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, CellDp, MatcherPattern, TempDp, crc_modbus
+from aiobmsble.plugin import (
+    BMSDp,
+    BMSPrbDef,
+    BMSValue,
+    CellDp,
+    GattDef,
+    MatcherPattern,
+    TempDp,
+    crc_modbus,
+)
 
 
 class BMS(BaseBMS):
     """EG4 BMS implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "EG4 electronics", "model": "LL"}
+    GATT: ClassVar[GattDef] = GattDef(services=("1000",), rx="1002", tx="1001")
     _HEAD: Final[bytes] = b"\x01\x03"  # dev addr, fct code (read)
     _MAX_CELLS: Final[int] = 16
     _MAX_TEMP: Final[int] = 6
@@ -88,7 +97,7 @@ class BMS(BaseBMS):
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return (
             {
-                "service_uuid": BMS._uuid_services()[0],
+                "service_uuid": BMS.GATT.services[0],
                 "manufacturer_id": 0x6F80,
                 "manufacturer_data_start": [0xB0],
                 "connectable": True,
@@ -99,24 +108,6 @@ class BMS(BaseBMS):
                 "connectable": True,
             },
         )
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("1000"),)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "1002"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "1001"
 
     @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:

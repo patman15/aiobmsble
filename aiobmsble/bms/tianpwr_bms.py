@@ -8,18 +8,27 @@ License: Apache-2.0, http://www.apache.org/licenses/
 from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as Sv, TSKind
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
-from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, CellDp, MatcherPattern, TempDp, b2str
+from aiobmsble.plugin import (
+    BMSDp,
+    BMSPrbDef,
+    BMSValue,
+    CellDp,
+    GattDef,
+    MatcherPattern,
+    TempDp,
+    b2str,
+)
 
 
 class BMS(BaseBMS):
     """TianPwr BMS implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "TianPwr", "model": "smart BMS"}
+    GATT: ClassVar[GattDef] = GattDef(services=("ff00",), rx="ff01", tx="ff02")
     _HEAD: Final[bytes] = b"\x55"
     _TAIL: Final[bytes] = b"\xaa"
     _RDCMD: Final[bytes] = b"\x04"
@@ -112,24 +121,6 @@ class BMS(BaseBMS):
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return ({"local_name": "TP_*", "connectable": True},)
 
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("ff00"),)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "ff01"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "ff02"
-
     @override
     async def _fetch_device_info(self) -> BMSInfo:
         """Fetch the device information via BLE."""
@@ -180,7 +171,7 @@ class BMS(BaseBMS):
 
         result: BMSSample = BMS._decode_data(BMS._FIELDS, self._msg)
 
-        for cmd in range(0x88, 0x89 + min(result.get("cell_count", 0), BMS._MAX_CELLS) // 8):
+        for cmd in range(0x88, 0x88 + (min(result.get("cell_count", 0), BMS._MAX_CELLS) + 7) // 8):
             await self._await_msg(BMS._cmd(cmd))
             result["cell_voltages"] = result.setdefault("cell_voltages", []) + BMS._decode_cells(
                 self._msg.get(cmd, b""), CellDp(values=8, start=3)

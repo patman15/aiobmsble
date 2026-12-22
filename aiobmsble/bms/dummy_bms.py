@@ -8,11 +8,10 @@ License: Apache-2.0, http://www.apache.org/licenses/
 from typing import ClassVar, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import MatcherPattern
+from aiobmsble.plugin import GattDef, MatcherPattern
 
 
 class BMS(BaseBMS):
@@ -22,6 +21,11 @@ class BMS(BaseBMS):
         "manufacturer": "Dummy Manufacturer",
         "model": "dummy model",
     }
+    GATT: ClassVar[GattDef] = GattDef(
+        services=("0000",),  # TODO: change service UUID here!
+        rx="0000",  # TODO: change RX characteristic UUID here!
+        tx="0000",  # TODO: change TX characteristic UUID here!
+    )
     # _HEAD: Final[bytes] = b"\x55"  # beginning of frame
     # _TAIL: Final[bytes] = b"\xAA"  # end of frame
     # _FRAME_LEN: Final[int] = 10  # length of frame, including SOF and checksum
@@ -43,24 +47,6 @@ class BMS(BaseBMS):
     def _device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return ({"local_name": "dummy", "connectable": True},)  # TODO: define matcher
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("0000"),)  # TODO: change service UUID here!
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "0000"  # TODO: change RX characteristic UUID here!
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "0000"  # TODO: change TX characteristic UUID here!
 
     @override
     async def _fetch_device_info(self) -> BMSInfo:
@@ -113,7 +99,7 @@ class BMS(BaseBMS):
     @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
-        self._log.debug("replace with command to UUID %s", BMS._uuid_tx())
+        self._log.debug("replace with command to UUID %s", BMS.GATT.tx)
         # await self._await_msg(b"<some_command>")
 
         # TODO: parse data from self._msg here

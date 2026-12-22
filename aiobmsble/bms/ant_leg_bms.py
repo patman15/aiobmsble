@@ -11,10 +11,9 @@ from functools import lru_cache
 from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as Sv
-from aiobmsble._validation import raise_if
+from aiobmsble._validation import ensure
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.plugin import (
     UINT16_MAX,
@@ -22,6 +21,7 @@ from aiobmsble.plugin import (
     BMSPrbDef,
     BMSValue,
     CellDp,
+    GattDef,
     MatcherPattern,
     TempDp,
     crc_sum,
@@ -43,10 +43,8 @@ class BMS(BaseBMS):
         STATUS = 0x00
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "ANT", "model": "legacy smart BMS"}
-    _RX_HEADER: Final[bytes] = b"\xaa\x55\xaa"
-    _RX_HEADER_RSP_STAT: Final[bytes] = b"\xaa\x55\xaa\xff"
-
-    _RSP_STAT: Final[int] = 0xFF
+    GATT: ClassVar[GattDef] = GattDef(services=("ffe0",), rx="ffe1", tx="ffe1")
+    _RX_HEADER: Final[bytes] = b"\xaa\x55\xaa\xff"
     _RSP_STAT_LEN: Final[int] = 140
 
     _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
@@ -110,29 +108,11 @@ class BMS(BaseBMS):
         return tuple(
             {
                 "local_name": pattern,
-                "service_uuid": BMS._uuid_services()[0],
+                "service_uuid": BMS.GATT.services[0],
                 "connectable": True,
             }
             for pattern in ("ANT-BLE[01]*", "ANT-BLE22*")
         )
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("ffe0"),)  # change service UUID here!
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "ffe1"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "ffe1"
 
     @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
@@ -140,7 +120,7 @@ class BMS(BaseBMS):
 
         self._log.debug("RX BLE data: %s", data)
 
-        if data.startswith(BMS._RX_HEADER_RSP_STAT):
+        if data.startswith(BMS._RX_HEADER):
             self._frame.clear()
         elif not self._frame:
             self._log.debug("invalid SOF")
@@ -175,9 +155,9 @@ class BMS(BaseBMS):
     @lru_cache(maxsize=32)
     def _cmd(cmd: CMD, adr: ADR, value: int = 0x0000) -> bytes:
         """Assemble a ANT BMS command."""
-        raise_if(cmd in BMS.CMD, ValueError, f"unsupported command: {cmd}")
-        raise_if(adr in BMS.ADR, ValueError, f"unsupported address: {adr}")
-        raise_if(0 <= value <= UINT16_MAX, ValueError, f"value must be in [0, 65535], got {value}")
+        ensure(cmd in BMS.CMD, ValueError, f"unsupported command: {cmd}")
+        ensure(adr in BMS.ADR, ValueError, f"unsupported address: {adr}")
+        ensure(0 <= value <= UINT16_MAX, ValueError, f"value must be in [0, 65535], got {value}")
         _frame: bytes = bytes((cmd, cmd, adr)) + value.to_bytes(2, "big")
         return bytes(_frame) + crc_sum(_frame[2:]).to_bytes(1, "big")
 

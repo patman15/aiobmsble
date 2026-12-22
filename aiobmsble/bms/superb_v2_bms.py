@@ -11,13 +11,18 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 
 from aiobmsble import BMSInfo, BMSSample
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern
+from aiobmsble.plugin import BMSDp, BMSValue, GattDef, MatcherPattern
 
 
 class BMS(BaseBMS):
     """Super-B v2 BMS implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Super-B", "model": "Epsilon v2"}
+    GATT: ClassVar[GattDef] = GattDef(
+        services=("cf9ccdf7-eee9-43ce-87a5-82b54af5324e",),
+        rx="cf9ccdfa-eee9-43ce-87a5-82b54af5324e",
+        tx="cf9ccdfa-eee9-43ce-87a5-82b54af5324e",
+    )
     _NOTIFY_CHAR: Final[str] = "e0fef452-9d2b-4005-a1e3-69fe1102b436"
     _FRAME_LEN: Final[int] = 24
     _RUNTIME_NONE: Final[int] = 0xFFFFFFFF  # sentinel: no discharge runtime
@@ -50,24 +55,6 @@ class BMS(BaseBMS):
                 connectable=True,
             ),
         )
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return ("cf9ccdf7-eee9-43ce-87a5-82b54af5324e",)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "cf9ccdfa-eee9-43ce-87a5-82b54af5324e"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "cf9ccdfa-eee9-43ce-87a5-82b54af5324e"
 
     @staticmethod
     @override

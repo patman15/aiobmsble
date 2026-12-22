@@ -9,10 +9,9 @@ from functools import lru_cache
 from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSLimits, BMSSample, Limit, PrbType as PT, Severity as Sv, TSKind
-from aiobmsble._validation import raise_if
+from aiobmsble._validation import ensure
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
 from aiobmsble.plugin import (
@@ -20,6 +19,7 @@ from aiobmsble.plugin import (
     BMSPrbDef,
     BMSValue,
     CellDp,
+    GattDef,
     LimitDp,
     MatcherPattern,
     TempDp,
@@ -32,6 +32,7 @@ class BMS(BaseBMS):
     """Seplos v2 BMS implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Seplos", "model": "smart BMS V2"}
+    GATT: ClassVar[GattDef] = GattDef(services=("ff00",), rx="ff01", tx="ff02")
     _HEAD: Final[bytes] = b"\x7e"
     _TAIL: Final[bytes] = b"\x0d"
     _CMD_VER: Final[int] = 0x10  # TX protocol version
@@ -165,28 +166,10 @@ class BMS(BaseBMS):
         return (
             {
                 "local_name": "BP[0-2][0-9]*",
-                "service_uuid": BMS._uuid_services()[0],
+                "service_uuid": BMS.GATT.services[0],
                 "connectable": True,
             },
         )
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("ff00"),)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "ff01"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "ff02"
 
     @override
     async def _fetch_device_info(self) -> BMSInfo:
@@ -275,7 +258,7 @@ class BMS(BaseBMS):
     @lru_cache(maxsize=32)
     def _cmd(cmd: int, address: int = 0, data: bytes = b"") -> bytes:
         """Assemble a Seplos V2 BMS (only read) command."""
-        raise_if(cmd in (0x47, 0x51, 0x61, 0x62, 0x04), ValueError, f"unsupported command: {cmd}")
+        ensure(cmd in (0x47, 0x51, 0x61, 0x62, 0x04), ValueError, f"unsupported command: {cmd}")
         frame = bytearray([*BMS._HEAD, BMS._CMD_VER, address, 0x46, cmd])
         frame.extend(len(data).to_bytes(2, "big", signed=False) + data)
         frame.extend(int.to_bytes(crc_xmodem(frame[1:]), 2, byteorder="big") + BMS._TAIL)

@@ -9,10 +9,9 @@ from functools import lru_cache
 from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, PrbType as PT, TSKind
-from aiobmsble._validation import raise_if
+from aiobmsble._validation import ensure
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSAuthError, BMSDataError
 from aiobmsble.plugin import (
@@ -21,6 +20,7 @@ from aiobmsble.plugin import (
     BMSPrbDef,
     BMSValue,
     CellDp,
+    GattDef,
     MatcherPattern,
     TempDp,
     b2str,
@@ -33,6 +33,7 @@ class BMS(BaseBMS):
     """JBD smart BMS class implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Jiabaida", "model": "smart BMS"}
+    GATT: ClassVar[GattDef] = GattDef(services=("ff00",), rx="ff01", tx="ff02")
     _HEAD_INIT: Final[bytes] = b"\xff\xaa"  # header for initialization
     _HEAD_RSP: Final[bytes] = b"\xdd"  # header for responses
     _HEAD_CMD: Final[bytes] = b"\xdd\xa5"  # read header for commands
@@ -42,7 +43,6 @@ class BMS(BaseBMS):
     _INIT_CMD: Final[int] = 0x15  # initialization command/message type
     _INIT_SEQ: Final[int] = 0x01  # expected initialization sequence/length byte
     _INFO_LEN: Final[int] = 7  # minimum frame size
-    _BASIC_INFO: Final[int] = 23  # basic info data length
     _MAX_CELL_COUNT: Final[int] = 32  # maximum number of cells supported
     _POS_SWVER: Final[int] = 22  # position of SW version
     _TEMP_TYPES: tuple[TSKind, ...] = (TSKind.CELL,) * 4
@@ -98,7 +98,7 @@ class BMS(BaseBMS):
         return tuple(
             MatcherPattern(
                 local_name=pattern,
-                service_uuid=BMS._uuid_services()[0],
+                service_uuid=BMS.GATT.services[0],
                 connectable=True,
             )
             for pattern in (
@@ -118,7 +118,7 @@ class BMS(BaseBMS):
                 "TZ-H*",  # CERRNSS battery
             )
         ) + tuple(
-            MatcherPattern(oui=oui, service_uuid=BMS._uuid_services()[0], connectable=True)
+            MatcherPattern(oui=oui, service_uuid=BMS.GATT.services[0], connectable=True)
             for oui in (
                 "10:A5:62",  # CHINS
                 "70:3E:97",
@@ -131,24 +131,6 @@ class BMS(BaseBMS):
                 "AA:C2:37",
             )
         )
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("ff00"),)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "ff01"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "ff02"
 
     @override
     async def _fetch_device_info(self) -> BMSInfo:
@@ -192,7 +174,7 @@ class BMS(BaseBMS):
         self, char_notify: BleakGATTCharacteristic | int | str | None = None
     ) -> None:
         if self._cfg.secret:
-            await self._client.start_notify(BMS._uuid_rx(), self._notify_init_handler)
+            await self._client.start_notify(BMS.GATT.rx, self._notify_init_handler)
             data: Final[bytes] = self._cfg.secret.encode(encoding="ASCII")
             try:
                 await self._await_msg(
@@ -210,7 +192,7 @@ class BMS(BaseBMS):
                 msg = "Incorrect secret."
                 raise BMSAuthError(msg)
 
-            await self._client.stop_notify(BMS._uuid_rx())
+            await self._client.stop_notify(BMS.GATT.rx)
 
         await super()._init_connection(char_notify)
 
@@ -269,8 +251,8 @@ class BMS(BaseBMS):
     @lru_cache(maxsize=32)
     def _cmd(cmd: int, data: bytes = b"") -> bytes:
         """Assemble a JBD BMS command."""
-        raise_if(0 <= cmd <= UINT8_MAX, ValueError, f"cmd must be in [0, 255], got {cmd}")
-        raise_if(len(data) <= UINT8_MAX, ValueError, f"data length must be <= 255, got {len(data)}")
+        ensure(0 <= cmd <= UINT8_MAX, ValueError, f"cmd must be in [0, 255], got {cmd}")
+        ensure(len(data) <= UINT8_MAX, ValueError, f"data length must be <= 255, got {len(data)}")
         frame = bytes(BMS._HEAD_CMD + cmd.to_bytes(1) + len(data).to_bytes(1) + data)
 
         return frame + BMS._crc(frame[2:]).to_bytes(2, "big") + BMS._TAIL.to_bytes(1)

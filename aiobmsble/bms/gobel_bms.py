@@ -11,13 +11,27 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 
 from aiobmsble import BMSInfo, BMSSample, TempSensor, TSKind
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import BMSDp, BMSValue, CellDp, MatcherPattern, TempDp, b2str, crc_modbus
+from aiobmsble.plugin import (
+    BMSDp,
+    BMSValue,
+    CellDp,
+    GattDef,
+    MatcherPattern,
+    TempDp,
+    b2str,
+    crc_modbus,
+)
 
 
 class BMS(BaseBMS):
     """Gobel Power BLE BMS class implementation using Modbus RTU over BLE."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Gobel Power", "model": "BLE BMS"}
+    GATT: ClassVar[GattDef] = GattDef(
+        services=("00002760-08c2-11e1-9073-0e8ac72e1001",),
+        rx="00002760-08c2-11e1-9073-0e8ac72e0002",
+        tx="00002760-08c2-11e1-9073-0e8ac72e0001",
+    )
 
     # Modbus constants
     _SLAVE_ADDR: Final[int] = 0x01
@@ -80,24 +94,6 @@ class BMS(BaseBMS):
                 "connectable": True,
             },
         )
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return ("00002760-08c2-11e1-9073-0e8ac72e1001",)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "00002760-08c2-11e1-9073-0e8ac72e0002"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "00002760-08c2-11e1-9073-0e8ac72e0001"
 
     @override
     async def _fetch_device_info(self) -> BMSInfo:

@@ -82,7 +82,7 @@ class MockWSNovaBleakClient(MockBleakClient):
         """Issue write command to GATT."""
         await super().write_gatt_char(char_specifier, data, response)
         assert self._notify_callback is not None
-        if char_specifier != "FFF1":
+        if char_specifier != "fff1":
             return
         for notify_data in [
             self._RESP[i : i + BT_FRAME_SIZE] for i in range(0, len(self._RESP), BT_FRAME_SIZE)

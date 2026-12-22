@@ -13,7 +13,7 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSMode, BMSSample, PrbType as PT, Severity as Sv, TempSensor, TSKind
-from aiobmsble._validation import raise_if
+from aiobmsble._validation import ensure
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSUnsupportedError
 from aiobmsble.plugin import (
@@ -22,6 +22,7 @@ from aiobmsble.plugin import (
     BMSPrbDef,
     BMSValue,
     CellDp,
+    GattDef,
     MatcherPattern,
     b2str,
     crc_sum,
@@ -33,6 +34,7 @@ class BMS(BaseBMS):
     """Jikong smart BMS class implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Jikong", "model": "smart BMS"}
+    GATT: ClassVar[GattDef] = GattDef(services=("ffe0",), rx="ffe1", tx="ffe1")
     _MODES: Final[dict[int, BMSMode]] = {
         0x00: BMSMode.BULK,
         0x01: BMSMode.ABSORPTION,
@@ -116,31 +118,13 @@ class BMS(BaseBMS):
         return tuple(
             MatcherPattern(
                 {
-                    "service_uuid": BMS._uuid_services()[0],
+                    "service_uuid": BMS.GATT.services[0],
                     "connectable": True,
                     "manufacturer_id": m_id,
                 }
             )
             for m_id in (0x0B65, 0x4B4A)
         )
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("ffe0"),)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "ffe1"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "ffe1"
 
     @override
     async def _fetch_device_info(self) -> BMSInfo:
@@ -167,11 +151,12 @@ class BMS(BaseBMS):
         self._char_write_handle = -1
         self._bms_ready = False
 
+        gatt_uuids: Final[set[str]] = {
+            normalize_uuid_str(uuid) for uuid in (BMS.GATT.rx, BMS.GATT.tx) if uuid
+        }
         for service in self._client.services:
             for char in service.characteristics:
-                if char.uuid == normalize_uuid_str(
-                    BMS._uuid_rx()
-                ) or char.uuid == normalize_uuid_str(BMS._uuid_tx()):
+                if char.uuid in gatt_uuids:
                     if "notify" in char.properties:
                         char_notify_handle = char.handle
                     if "write" in char.properties or "write-without-response" in char.properties:
@@ -269,12 +254,12 @@ class BMS(BaseBMS):
     @lru_cache(maxsize=32)
     def _cmd(cmd: int, value: bytes = b"") -> bytes:
         """Assemble a Jikong BMS command."""
-        raise_if(
+        ensure(
             len(value) <= BMS._MAX_VALUE_LEN,
             ValueError,
             f"value length must be <= {BMS._MAX_VALUE_LEN}, got {len(value)}",
         )
-        raise_if(0 <= cmd <= UINT8_MAX, ValueError, f"cmd must be in [0, 255], got {cmd}")
+        ensure(0 <= cmd <= UINT8_MAX, ValueError, f"cmd must be in [0, 255], got {cmd}")
         frame: bytes = (
             BMS._HEAD_CMD
             + bytes([cmd, len(value)])

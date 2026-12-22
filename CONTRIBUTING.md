@@ -21,14 +21,12 @@ Run `prek install` after that to enable automatic checks on each commit.
  4. The `BMS` class **must** define the following:
     - `INFO: BMSInfo` — class-level attribute with at minimum `manufacturer` and `model`.
     - `_device_matchers()` — tuple of [`MatcherPattern`](aiobmsble/plugin.py) dicts used for BLE auto-detection. The pattern **must** be unique across all plugins.
-    - `_uuid_services()` — tuple of UUIDs of the BLE services required by the BMS.
-    - `_uuid_rx()` — 16/32/128-bit UUID of the characteristic that provides notifications (incoming data).
-    - `_uuid_tx()` — 16/32/128-bit UUID of the characteristic used to send commands.
+    - `GATT: GattDef` — class-level attribute (see [`GattDef`](aiobmsble/plugin.py)) with the `services` (tuple of UUIDs of the BLE services required by the BMS), `rx` (16/32/128-bit UUID of the characteristic that provides notifications, i.e. incoming data), and `tx` (16/32/128-bit UUID of the characteristic used to send commands; omit for receive-only BMSs).
     - `_notification_handler()` — callback invoked when a BLE notification arrives; validates the frame and sets `self._msg_event` when a complete, valid frame is available.
     - `_update()` — sends command(s) to the BMS, parses the response, and returns a `BMSSample`.
 
-   Any hook override (`_device_matchers()`, `_uuid_services()`, `_uuid_rx()`, `_uuid_tx()`,
-   `_update()`, `_notification_handler()`, `_fetch_device_info()`, `_fetch_limits()`,
+   Any hook override (`_device_matchers()`, `_update()`, `_notification_handler()`,
+   `_fetch_device_info()`, `_fetch_limits()`,
    `_init_state()`, `_init_connection()`, `_alive()`, `_raw_values()`, `_check_secret()`, …) is decorated
    with `@override` (from `typing`). This makes a misspelled or stale hook name fail the
    type check instead of silently doing nothing. Class attributes that are not
@@ -73,7 +71,7 @@ The template also shows optional overrides as comments:
 
 When the target device speaks a protocol that an existing plugin already implements, derive from that plugin's `BMS` class (which itself derives from `BaseBMS`) rather than from `BaseBMS` directly. The criterion is reuse of the parent's *wire protocol*: framing, notification assembly, command construction, checksum/CRC, and connection flow. Derive directly from `BaseBMS` only when introducing genuinely new framing, notification handling, command building, or integrity handling. There are two common patterns:
 
-- **OEM rebrand / twin** (identical protocol and field layout): override only device identity and BLE addressing, i.e. `INFO`, `_device_matchers()`, and `_uuid_services()`/`_uuid_rx()`/`_uuid_tx()`. See `ag_bms.py` (from `ej_bms.py`) and `eleksol_bms.py` (from `jbd_bms.py`).
+- **OEM rebrand / twin** (identical protocol and field layout): override only device identity and BLE addressing, i.e. `INFO`, `GATT`, and `_device_matchers()`. See `ag_bms.py` (from `ej_bms.py`) and `eleksol_bms.py` (from `jbd_bms.py`).
 - **Protocol variant** (same transport, different data map or a narrow behavioural tweak): additionally override the declarative field map (`_FIELDS`), protocol constants, scaling, and at most a small hook such as `_notification_handler()`, `_update()`, `_fetch_device_info()`, or `_init_connection()`. See `pwrboozt_bms.py` (from `ej_bms.py`), `c4s_bms.py` (from `vatrer_bms.py`), `daren_bms.py` (from `jbd_bms.py`), `pwrxtreme_bms.py` (from `topband_bms.py`), and `renogy_pro_bms.py` (from `renogy_bms.py`).
 
 Do not duplicate a parent's notification handler, command builder, or integrity logic in the child; override only what genuinely differs. When writing a plugin intended to be subclassed, expose the field tuple as a plain (non-`Final`) class attribute so a child can replace it or patch entries with `dataclasses.replace()` without touching protocol code.

@@ -11,13 +11,12 @@ from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.exc import BleakError
-from bleak.uuids import normalize_uuid_str
 from bleak_retry_connector import BLEAK_TIMEOUT
 
 from aiobmsble import BMSInfo, BMSSample, TempSensor as TS
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSAuthError, BMSDataError, BMSError
-from aiobmsble.plugin import BMSDp, BMSValue, CellDp, MatcherPattern
+from aiobmsble.plugin import BMSDp, BMSValue, CellDp, GattDef, MatcherPattern
 
 _DESIGN_CAP_IDX: Final[int] = 0x7  # message index for design capacity
 
@@ -34,6 +33,12 @@ class BMS(BaseBMS):
         ch_b_rx = "00000004-0000-1000-8000-008025000000"
         ch_c_tx = "00000009-0000-1000-8000-008025000000"
         ch_c_rx = "0000000a-0000-1000-8000-008025000000"
+
+    GATT: ClassVar[GattDef] = GattDef(
+        services=("fefb", "2345"),
+        rx=_NotifyChars.ch_a_rx,
+        tx=_NotifyChars.ch_a_tx,
+    )
 
     _HEAD: Final[bytes] = b"\x23\x85"
     _FRAME_LEN: Final[int] = 8
@@ -87,24 +92,6 @@ class BMS(BaseBMS):
                 "connectable": True,
             },
         )
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("fefb"), normalize_uuid_str("2345"))
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return BMS._NotifyChars.ch_a_rx
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return BMS._NotifyChars.ch_a_tx
 
     @override
     async def _alive(self) -> None:

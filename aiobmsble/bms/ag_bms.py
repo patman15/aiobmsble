@@ -9,13 +9,18 @@ from typing import ClassVar, override
 
 from aiobmsble import BMSInfo
 from aiobmsble.bms.ej_bms import BMS as EJBMS
-from aiobmsble.plugin import MatcherPattern
+from aiobmsble.plugin import GattDef, MatcherPattern
 
 
 class BMS(EJBMS):
     """AG Automotive (E&J) BMS implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "AG Automotive", "model": "AG Power Lithium"}
+    GATT: ClassVar[GattDef] = GattDef(
+        services=("00008000-0000-1000-8000-57616c6b697a",),
+        rx="00008002-0000-1000-8000-57616c6b697a",
+        tx="00008001-0000-1000-8000-57616c6b697a",
+    )
 
     @staticmethod
     @override
@@ -28,21 +33,3 @@ class BMS(EJBMS):
                 connectable=True,
             ),
         )
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return ("00008000-0000-1000-8000-57616c6b697a",)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "00008002-0000-1000-8000-57616c6b697a"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "00008001-0000-1000-8000-57616c6b697a"
