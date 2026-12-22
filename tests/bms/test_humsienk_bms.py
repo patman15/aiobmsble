@@ -1,4 +1,9 @@
-"""Test the Humsienk BMS implementation."""
+"""Test the Humsienk BMS implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 from collections.abc import Buffer
 from typing import Final
@@ -15,7 +20,7 @@ from aiobmsble import (
     BMSSample,
     Limit,
     PrbType as PT,
-    Severity as SV,
+    Severity as Sv,
     TempSensor as TS,
     Threshold,
     TSKind,
@@ -108,12 +113,13 @@ _RESULT_DEFS: Final[dict[str, BMSSample]] = {
         "cycle_energy": 833.23,
         "runtime": 198657,
         "delta_cell_voltage": 0.011,
-        "temperature": [TS(v, TSKind.CELL) for v in (35.0, 26.0, 26.0, 26.0)]
+        "temperatures": [TS(v, TSKind.CELL) for v in (35.0, 26.0, 26.0, 26.0)]
         + [TS(44.0, TSKind.MOSFET), TS(26.0, TSKind.AMBIENT)],
-        "chrg_mosfet": True,
-        "dischrg_mosfet": True,
+        "charge_mosfet": True,
+        "discharge_mosfet": True,
         "heater": False,
-        "balancer": 0,
+        "balancing_cells": 0,
+        "balancer": False,
         "problem_code": 0,
         "problem": False,
         "problems": [],
@@ -132,12 +138,13 @@ _RESULT_DEFS: Final[dict[str, BMSSample]] = {
         "power": 23.29,
         "cycle_energy": 8487.712,
         "delta_cell_voltage": 0.018,
-        "temperature": [TS(v, TSKind.CELL) for v in (17.0, 26.0, 26.0, 26.0)]
+        "temperatures": [TS(v, TSKind.CELL) for v in (17.0, 26.0, 26.0, 26.0)]
         + [TS(18.0, TSKind.MOSFET), TS(26.0, TSKind.AMBIENT)],
-        "chrg_mosfet": True,
-        "dischrg_mosfet": True,
+        "charge_mosfet": True,
+        "discharge_mosfet": True,
         "heater": False,
-        "balancer": 0,
+        "balancing_cells": 0,
+        "balancer": False,
         "problem_code": 0,
         "problem": False,
         "problems": [],
@@ -217,7 +224,7 @@ async def test_update(
     monkeypatch.setattr(MockHumsienkBleakClient, "_RESP", _PROTO_DEFS[protocol_type])
     patch_bleak_client(MockHumsienkBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS[protocol_type]
 
@@ -244,7 +251,7 @@ async def test_limits(
     """Test that the BMS returns the protection thresholds from the 0x58 frame."""
     monkeypatch.setattr(MockHumsienkBleakClient, "_RESP", _PROTO_DEFS[protocol_type])
     patch_bleak_client(MockHumsienkBleakClient)
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive=False))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=False))
     assert await bms.limits() == _LIMIT_DEFS[protocol_type]
     assert not bms.is_connected
 
@@ -315,10 +322,11 @@ async def test_switch_states(
     bms = BMS(generate_ble_device())
 
     assert await bms.update() == _RESULT_DEFS[protocol_type] | {
-        "chrg_mosfet": True,
-        "dischrg_mosfet": True,
+        "charge_mosfet": True,
+        "discharge_mosfet": True,
         "heater": True,
-        "balancer": 0x5,  # cells 1 and 3
+        "balancing_cells": 0x5,  # cells 1 and 3
+        "balancer": True,
         "problem_code": 0,
         "problem": False,
         "problems": [],
@@ -343,17 +351,17 @@ async def test_switch_states(
         (
             b"\x00\x00\x00\x00\x80\x00\x80\x80\x00\x00\x00\x00\x00\x00\x00\xaf\x01",
             2**31,
-            [BMSProblem(PT.OTHER, SV.INFO, "Pre-discharge MOSFET on")],
+            [BMSProblem(PT.OTHER, Sv.INFO, "Pre-discharge MOSFET on")],
         ),
         (
             b"\x00\x00\x00\x00\x81\x00\x80\x00\x00\x00\x00\x00\x00\x00\x00\x30\x01",
             0x1,
-            [BMSProblem(PT.CHARGE_OC, SV.PROTECT, "Charge overcurrent")],
+            [BMSProblem(PT.CHARGE_OC, Sv.PROTECT, "Charge overcurrent")],
         ),
         (
             b"\x00\x00\x00\x00\x80\x01\x80\x00\x00\x00\x00\x00\x00\x00\x00\x30\x01",
             0x100,
-            [BMSProblem(PT.CHARGE_OC, SV.WARN, "Charge overcurrent")],
+            [BMSProblem(PT.CHARGE_OC, Sv.WARN, "Charge overcurrent")],
         ),
     ],
     ids=["disc_highcon", "discon_low", "high", "low", "charge_ocp_warn"],
@@ -380,7 +388,7 @@ async def test_problem_response(
 
     result: BMSSample = await bms.update()
     assert result == _RESULT_DEFS[protocol_type] | {
-        "problem": problems != [BMSProblem(PT.OTHER, SV.INFO, "Pre-discharge MOSFET on")],
+        "problem": problems != [BMSProblem(PT.OTHER, Sv.INFO, "Pre-discharge MOSFET on")],
         "problem_code": expected,
         "problems": problems,
     }

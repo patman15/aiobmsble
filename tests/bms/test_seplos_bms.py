@@ -1,4 +1,9 @@
-"""Test the Seplos BMS implementation."""
+"""Test the Seplos BMS implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 from collections.abc import Buffer
 from uuid import UUID
@@ -37,8 +42,8 @@ _RESULT_DEFS: BMSSample = {
     "battery_health": 99.9,
     "problem_code": 0,
     "problems": [],
-    "dischrg_mosfet": True,
-    "chrg_mosfet": True,
+    "discharge_mosfet": True,
+    "charge_mosfet": True,
     "heater": False,
     "balancer": False,
     "packs": [
@@ -68,7 +73,7 @@ _RESULT_DEFS: BMSSample = {
                 3.272,
                 3.272,
             ],
-            temperature=(
+            temperatures=(
                 [TS(v, TSKind.CELL) for v in (25.0, 23.8, 23.9, 24.9)]
                 + [TS(28.1, TSKind.AMBIENT), TS(26.6, TSKind.MOSFET)]
             ),
@@ -103,7 +108,7 @@ _RESULT_DEFS: BMSSample = {
                 3.528,
                 3.529,
             ],
-            temperature=(
+            temperatures=(
                 [TS(v, TSKind.CELL) for v in (25.0, 23.8, 23.9, 24.9)]
                 + [TS(28.1, TSKind.AMBIENT), TS(26.6, TSKind.MOSFET)]
             ),
@@ -257,9 +262,8 @@ class MockSeplosBleakClient(MockBleakClient):
         """Issue write command to GATT."""
 
         assert self._notify_callback, "write to characteristics but notification not enabled"
-        assert isinstance(char_specifier, str) and normalize_uuid_str(
-            char_specifier
-        ) == normalize_uuid_str("fff2")
+        assert isinstance(char_specifier, str)
+        assert normalize_uuid_str(char_specifier) == normalize_uuid_str("fff2")
 
         await self.send_frag_response(data)
 
@@ -336,12 +340,11 @@ class MockRedundantMessageBleakClient(MockSeplosBleakClient):
         device: int = req[0]
         start: int = int.from_bytes(req[2:4], byteorder="big")
 
-        if self.patch_main and device == 0x00:  # EMS device
-            if start & 0xF000 == 0x2000:
-                return self.RESP["EIA"]
-        if self.patch_pkg and device and device <= 0x10:  # BMS battery packs
-            if start & 0xF000 == 0x1000:
-                return self.RESP[f"PIA{device}"]
+        if self.patch_main and device == 0x00 and start & 0xF000 == 0x2000:  # EMS device
+            return self.RESP["EIA"]
+        # BMS battery packs
+        if self.patch_pkg and device and device <= 0x10 and start & 0xF000 == 0x1000:
+            return self.RESP[f"PIA{device}"]
 
         return super()._response(data)
 
@@ -349,7 +352,7 @@ class MockRedundantMessageBleakClient(MockSeplosBleakClient):
 async def test_limits(patch_bleak_client) -> None:
     """Test that the BMS returns the protection thresholds from the SPA blocks."""
     patch_bleak_client(MockSeplosBleakClient)
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive=False))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=False))
     assert await bms.limits() == {
         Limit.PACK_OVP: Threshold(trip=57.6, release=55.0),
         Limit.PACK_UVP: Threshold(trip=43.2, release=48.0),
@@ -387,7 +390,7 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
     patch_bleak_client(MockSeplosBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS
 
@@ -466,7 +469,7 @@ async def test_invalid_message(patch_bleak_client, patch_bms_timeout) -> None:
 async def test_redundant_response(
     monkeypatch: pytest.MonkeyPatch, patch_bleak_client, patch_bms_timeout
 ) -> None:
-    """Test data update with BMS returning not full set of response frames, answering wrong types."""
+    """Test BMS update returning not full set of response frames, answering wrong types."""
 
     patch_bms_timeout()
     patch_bleak_client(MockRedundantMessageBleakClient)

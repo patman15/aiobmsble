@@ -1,4 +1,9 @@
-"""Test the Neey BMS implementation."""
+"""Test the Neey BMS implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 import asyncio
 from collections.abc import Buffer
@@ -13,7 +18,7 @@ from aiobmsble import (
     BMSProblem,
     BMSSample,
     PrbType as PT,
-    Severity as SV,
+    Severity as Sv,
     TempSensor as TS,
 )
 from aiobmsble.bms.neey_bms import BMS
@@ -119,7 +124,7 @@ _RESULT_DEFS: Final[dict[str, BMSSample]] = {
             3.272,
         ],
         "balancer": True,
-        "temperature": [TS(50.24), TS(50.24)],
+        "temperatures": [TS(50.24), TS(50.24)],
         "problem": False,
         "problem_code": 0,
         "problems": [],
@@ -157,7 +162,7 @@ _RESULT_DEFS: Final[dict[str, BMSSample]] = {
         "problem": False,
         "problem_code": 0,
         "problems": [],
-        "temperature": [TS(v) for v in (28.2, 28.09, 31.4, 61.9)],
+        "temperatures": [TS(v) for v in (28.2, 28.09, 31.4, 61.9)],
         "voltage": 52.404,
     },
 }
@@ -277,7 +282,7 @@ async def test_update(
 
     monkeypatch.setattr(MockNeeyBleakClient, "_FRAME", _PROTO_DEFS[protocol_type])
     patch_bleak_client(MockNeeyBleakClient)
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS[protocol_type]
 
@@ -328,7 +333,7 @@ async def test_stream_update(
     assert bms._msg_event.is_set() is False
     assert "requesting cell info" in caplog.text
 
-    _client: MockStreamBleakClient = cast(MockStreamBleakClient, bms._client)
+    _client: MockStreamBleakClient = cast("MockStreamBleakClient", bms._client)
     _cell_frame: bytearray = _frames["cell"]
     _cell_frame[216] = 0x8  # modify data to ensure new read
     _cell_frame[-2] = crc_sum(_cell_frame[:-2])
@@ -339,7 +344,7 @@ async def test_stream_update(
     assert await bms.update() == _RESULT_DEFS[protocol_type] | {
         "problem": True,
         "problem_code": 0x8,
-        "problems": [BMSProblem(PT.SYSTEM_OT, SV.PROTECT, "System overtemperature")],
+        "problems": [BMSProblem(PT.SYSTEM_OT, Sv.PROTECT, "System overtemperature")],
         "balancer": False,
     }
     assert bms._msg_event.is_set() is False, "BMS does not request fresh data"
@@ -463,23 +468,23 @@ async def test_non_finite_value(monkeypatch: pytest.MonkeyPatch, patch_bleak_cli
 @pytest.mark.parametrize(
     ("problem_response", "expected_problem", "balancer"),
     [
-        (0x01, BMSProblem(PT.OTHER, SV.FAULT, "Wrong cell count"), False),
+        (0x01, BMSProblem(PT.OTHER, Sv.FAULT, "Wrong cell count"), False),
         (0x02, None, False),
-        (0x03, BMSProblem(PT.OTHER, SV.FAULT, "AcqLine Res exceed"), False),
+        (0x03, BMSProblem(PT.OTHER, Sv.FAULT, "AcqLine Res exceed"), False),
         (0x04, None, False),
         (0x05, None, True),
         (0x06, None, False),
-        (0x07, BMSProblem(PT.PACK_UV, SV.PROTECT, "Pack undervoltage"), False),
-        (0x08, BMSProblem(PT.SYSTEM_OT, SV.PROTECT, "System overtemperature"), False),
-        (0x09, BMSProblem(PT.COMM_FAILURE, SV.FAULT, "Host fails"), False),
+        (0x07, BMSProblem(PT.PACK_UV, Sv.PROTECT, "Pack undervoltage"), False),
+        (0x08, BMSProblem(PT.SYSTEM_OT, Sv.PROTECT, "System overtemperature"), False),
+        (0x09, BMSProblem(PT.COMM_FAILURE, Sv.FAULT, "Host fails"), False),
         (
             0x0A,
-            BMSProblem(PT.OTHER, SV.INFO, "Low battery voltage - balancing stopped"),
+            BMSProblem(PT.OTHER, Sv.INFO, "Low battery voltage - balancing stopped"),
             False,
         ),
         (
             0x0B,
-            BMSProblem(PT.OTHER, SV.INFO, "Temperature too high - balancing stopped"),
+            BMSProblem(PT.OTHER, Sv.INFO, "Temperature too high - balancing stopped"),
             False,
         ),
         (0x0C, None, False),
@@ -521,10 +526,10 @@ async def test_problem_response(
 
     patch_bleak_client(MockNeeyBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(False))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=False))
 
     assert await bms.update() == _RESULT_DEFS["v1"] | {
-        "problem": expected_problem is not None and expected_problem.level >= SV.WARN,
+        "problem": expected_problem is not None and expected_problem.level >= Sv.WARN,
         "problem_code": problem_response if expected_problem else 0,
         "problems": [expected_problem] if expected_problem else [],
         "balancer": balancer,

@@ -1,5 +1,6 @@
 """Module to support ANT BMS.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -7,16 +8,24 @@ License: Apache-2.0, http://www.apache.org/licenses/
 import contextlib
 from enum import IntEnum
 from functools import lru_cache
-import logging
-from typing import Final
+from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.backends.device import BLEDevice
-from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSConfig, BMSInfo, BMSSample, PrbType as PT, Severity as SV
+from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as Sv
+from aiobmsble._validation import ensure
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, crc_sum
+from aiobmsble.plugin import (
+    UINT16_MAX,
+    BMSDp,
+    BMSPrbDef,
+    BMSValue,
+    CellDp,
+    GattDef,
+    MatcherPattern,
+    TempDp,
+    crc_sum,
+)
 
 
 class BMS(BaseBMS):
@@ -33,11 +42,9 @@ class BMS(BaseBMS):
 
         STATUS = 0x00
 
-    INFO: BMSInfo = {"manufacturer": "ANT", "model": "legacy smart BMS"}
-    _RX_HEADER: Final[bytes] = b"\xaa\x55\xaa"
-    _RX_HEADER_RSP_STAT: Final[bytes] = b"\xaa\x55\xaa\xff"
-
-    _RSP_STAT: Final[int] = 0xFF
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "ANT", "model": "legacy smart BMS"}
+    GATT: ClassVar[GattDef] = GattDef(services=("ffe0",), rx="ffe1", tx="ffe1")
+    _RX_HEADER: Final[bytes] = b"\xaa\x55\xaa\xff"
     _RSP_STAT_LEN: Final[int] = 140
 
     _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
@@ -59,79 +66,61 @@ class BMS(BaseBMS):
                 | ((x & 0xF) if (x & 0xF) not in (0x1, 0x4, 0xB) else 0)
             ),
         ),
-        BMSDp("chrg_mosfet", 103, 1, False, lambda x: x == 0x1),
-        BMSDp("dischrg_mosfet", 104, 1, False, lambda x: x == 0x1),
+        BMSDp("charge_mosfet", 103, 1, False, lambda x: x == 0x1),
+        BMSDp("discharge_mosfet", 104, 1, False, lambda x: x == 0x1),
         BMSDp("balancer", 105, 1, False, lambda x: bool(x & 0x4)),
     )
     # problem_code: charge MOSFET status (bits 8-15) | discharge MOSFET status.
-    _PROBLEMS: tuple[BMSPrbDef, ...] = (
+    _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = (
         BMSPrbDef(0xFF, PT.CELL_UV, value=0x02),
         BMSPrbDef(0xFF, PT.DISCHARGE_OC, value=0x03),
         BMSPrbDef(0xFF, PT.PACK_UV, value=0x05),
         BMSPrbDef(0xFF, PT.DISCHARGE_OT, value=0x06),
         BMSPrbDef(0xFF, PT.FET_OT, value=0x07),
-        BMSPrbDef(0xFF, PT.OTHER, SV.PROTECT, value=0x08, text="Discharge current"),
-        BMSPrbDef(0xFF, PT.OTHER, SV.FAULT, value=0x09, text="Balancing wire loose"),
+        BMSPrbDef(0xFF, PT.OTHER, Sv.PROTECT, value=0x08, text="Discharge current"),
+        BMSPrbDef(0xFF, PT.OTHER, Sv.FAULT, value=0x09, text="Balancing wire loose"),
         BMSPrbDef(0xFF, PT.SYSTEM_OT, value=0x0A, text="Board overheated"),
         BMSPrbDef(0xFF, PT.SHORT_CIRCUIT, value=0x0C),
         BMSPrbDef(0xFF, PT.FET_FAILURE, value=0x0D, text="Discharge MOSFET"),
-        BMSPrbDef(0xFF, PT.OTHER, SV.FAULT, value=0x0E, text="Start exception"),
+        BMSPrbDef(0xFF, PT.OTHER, Sv.FAULT, value=0x0E, text="Start exception"),
         BMSPrbDef(0xFF, PT.FET_LOCKED, value=0x0F, text="Discharge MOSFET manually closed"),
         BMSPrbDef(0xFF00, PT.CELL_OV, value=0x0200),
         BMSPrbDef(0xFF00, PT.CHARGE_OC, value=0x0300),
         BMSPrbDef(0xFF00, PT.PACK_OV, value=0x0500),
         BMSPrbDef(0xFF00, PT.CHARGE_OT, value=0x0600),
         BMSPrbDef(0xFF00, PT.FET_OT, value=0x0700),
-        BMSPrbDef(0xFF00, PT.OTHER, SV.PROTECT, value=0x0800, text="Charge current"),
-        BMSPrbDef(0xFF00, PT.OTHER, SV.FAULT, value=0x0900, text="Balancing wire loose"),
+        BMSPrbDef(0xFF00, PT.OTHER, Sv.PROTECT, value=0x0800, text="Charge current"),
+        BMSPrbDef(0xFF00, PT.OTHER, Sv.FAULT, value=0x0900, text="Balancing wire loose"),
         BMSPrbDef(0xFF00, PT.SYSTEM_OT, value=0x0A00, text="Board overheated"),
         BMSPrbDef(0xFF00, PT.FET_FAILURE, value=0x0D00, text="Discharge MOSFET"),
         BMSPrbDef(0xFF00, PT.FET_LOCKED, value=0x0F00, text="Charge MOSFET manually closed"),
     )
 
-    def __init__(
-        self,
-        ble_device: BLEDevice,
-        config: BMSConfig | None = None,
-        logger: logging.Logger | None = None,
-    ) -> None:
+    @override
+    def _init_state(self) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config, logger)
         self._msg: bytes = b""
 
     @staticmethod
-    def matcher_dict_list() -> list[MatcherPattern]:
+    @override
+    def _device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
-        return [
+        return tuple(
             {
                 "local_name": pattern,
-                "service_uuid": BMS.uuid_services()[0],
+                "service_uuid": BMS.GATT.services[0],
                 "connectable": True,
             }
             for pattern in ("ANT-BLE[01]*", "ANT-BLE22*")
-        ]
+        )
 
-    @staticmethod
-    def uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("ffe0"),)  # change service UUID here!
-
-    @staticmethod
-    def uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "ffe1"
-
-    @staticmethod
-    def uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "ffe1"
-
+    @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
 
         self._log.debug("RX BLE data: %s", data)
 
-        if data.startswith(BMS._RX_HEADER_RSP_STAT):
+        if data.startswith(BMS._RX_HEADER):
             self._frame.clear()
         elif not self._frame:
             self._log.debug("invalid SOF")
@@ -166,12 +155,13 @@ class BMS(BaseBMS):
     @lru_cache(maxsize=32)
     def _cmd(cmd: CMD, adr: ADR, value: int = 0x0000) -> bytes:
         """Assemble a ANT BMS command."""
-        assert cmd in BMS.CMD
-        assert adr in BMS.ADR
-        assert 0 <= value <= 0xFFFF
+        ensure(cmd in BMS.CMD, ValueError, f"unsupported command: {cmd}")
+        ensure(adr in BMS.ADR, ValueError, f"unsupported address: {adr}")
+        ensure(0 <= value <= UINT16_MAX, ValueError, f"value must be in [0, 65535], got {value}")
         _frame: bytes = bytes((cmd, cmd, adr)) + value.to_bytes(2, "big")
         return bytes(_frame) + crc_sum(_frame[2:]).to_bytes(1, "big")
 
+    @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
         await self._await_msg(BMS._cmd(BMS.CMD.GET, BMS.ADR.STATUS))
@@ -180,11 +170,9 @@ class BMS(BaseBMS):
 
         result["cell_voltages"] = BMS._decode_cells(
             self._msg,
-            cells=result.get("cell_count", 0),
-            start=6,
-            size=2,
-            byteorder="big",
-            divider=1000,
+            CellDp(
+                values=result.get("cell_count", 0), start=6, size=2, byteorder="big", divider=1000
+            ),
         )
 
         if not result.get("design_capacity", 1):
@@ -199,8 +187,6 @@ class BMS(BaseBMS):
                 )  # leads to `cycles` not available when level == 0
 
         # ANT-BMS carries 6 slots for temp sensors but only 4 looks like being connected by default
-        result["temperature"] = BMS._decode_temp(
-            self._msg, values=4, start=91, size=2, byteorder="big", signed=True
-        )
+        result["temperatures"] = BMS._decode_temp(self._msg, TempDp(start=91, values=4))
 
         return result

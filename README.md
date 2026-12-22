@@ -94,7 +94,7 @@ from aiobmsble.test_data import bms_advertisements
 
 def test_advertisements() -> None:
     """Run some tests with the advertisements"""
-    for advertisement, mac_address, bms_type, _comments in bms_advertisements():
+    for advertisement, address, bms_type, _comments in bms_advertisements():
         ...
 ```
 
@@ -110,20 +110,15 @@ pip3 install pip --upgrade
 pip3 install aiobmsble
 ```
 This will install the latest library release and all of its python dependencies.
-To use all features of the `aiobmsble` command-line tool, e.g. the OUI vendor check of `--json`, install the `cli` extra:
-
-```bash
-pip3 install "aiobmsble[cli]"
-```
 
 ### For Development:
 ```bash
 git clone https://github.com/patman15/aiobmsble.git
 cd aiobmsble
 pip3 install -e ".[dev]"
-pre-commit install
+prek install
 ```
-This gives you the latest library code from the main branch. `pre-commit install` enables the automatic checks on each commit.
+This gives you the latest library code from the main branch. `prek install` enables the automatic checks on each commit.
 
 ## Troubleshooting
 In case you have problems with the library, please enable debug logging. You can also run `aiobmsble -v` from the command line in order to query all known BMS that are reachable.

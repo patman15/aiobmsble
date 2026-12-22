@@ -1,32 +1,33 @@
 """Module to support Neey smart BMS.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 from collections.abc import Callable
 from functools import lru_cache
-import logging
 from math import isfinite
-from struct import error as StructError, unpack_from
-from typing import Any, Final, Literal, NamedTuple
+from struct import error as struct_error, unpack_from
+from typing import Any, ClassVar, Final, NamedTuple, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.backends.device import BLEDevice
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import (
-    BMSConfig,
-    BMSInfo,
-    BMSSample,
-    PrbType as PT,
-    Severity as SV,
-    TempSensor,
-    TSKind,
-)
+from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as Sv, TempSensor
+from aiobmsble._validation import ensure
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
-from aiobmsble.plugin import BMSPrbDef, BMSValue, MatcherPattern, b2str, crc_sum
+from aiobmsble.plugin import (
+    BMSPrbDef,
+    BMSValue,
+    CellDp,
+    GattDef,
+    MatcherPattern,
+    TempDp,
+    b2str,
+    crc_sum,
+)
 
 
 class BMS(BaseBMS):
@@ -43,89 +44,95 @@ class BMS(BaseBMS):
         fct: Callable[[int], Any] = lambda x: x  # conversion function (default do nothing)
         idx: int = -1  # array index containing the message to be parsed
 
-    INFO: BMSInfo = {"manufacturer": "Neey", "model": "Balancer"}
+    @staticmethod
+    def _rnd3(data: float) -> float:
+        return round(data, 3)
+
+    @staticmethod
+    def _filter_problem(value: int) -> int:
+        return value if value in BMS._PRB_CODES else 0
+
+    @staticmethod
+    def _is_balancing(value: int) -> bool:
+        return value == BMS._BALANCE
+
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Neey", "model": "Balancer"}
+    GATT: ClassVar[GattDef] = GattDef(services=("ffe0",), rx="ffe1", tx="ffe1")
     _BT_MODULE_MSG: Final = b"\x41\x54\x0d\x0a"  # AT\r\n from BLE module
     _HEAD_RSP: Final = b"\x55\xaa\x11\x01"  # start, dev addr, read cmd
     _HEAD_CMD: Final = b"\xaa\x55\x11\x01"  # cmd header (endianness!)
     _TAIL: Final[int] = 0xFF  # end of message
     _TYPE_POS: Final[int] = 4  # frame type is right after the header
+    _BALANCE: Final[int] = 0x5
     _MIN_FRAME: Final[int] = 10  # header length
+    _MAX_VALUE_LEN: Final[int] = 11  # fixed 11-byte command value area
+    _CELL_INFO_TAG: Final[int] = 0x02  # cell information message type
     _FIELDS: Final[tuple[Dp, ...]] = (
-        Dp("voltage", 201, "<f", lambda x: round(x, 3)),
-        Dp("delta_cell_voltage", 209, "<f", lambda x: round(x, 3)),
-        Dp("problem_code", 216, "B", lambda x: x if x in BMS._PRB_CODES else 0),
-        Dp("balancer", 216, "B", lambda x: x == 0x5),
-        Dp("balance_current", 218, "<f", lambda x: round(x, 3)),
-        Dp("current", 222, "<f", lambda x: round(x, 3)),
+        Dp("voltage", 201, "<f", _rnd3),
+        Dp("delta_cell_voltage", 209, "<f", _rnd3),
+        Dp("problem_code", 216, "B", _filter_problem),
+        Dp("balancer", 216, "B", _is_balancing),
+        Dp("balance_current", 218, "<f", _rnd3),
+        Dp("current", 222, "<f", _rnd3),
         Dp("design_capacity", 242, "<f", int),
-        Dp("cycle_charge", 246, "<f", lambda x: round(x, 3)),
-        Dp("battery_level", 250, "<f", lambda x: round(x, 3)),
+        Dp("cycle_charge", 246, "<f", _rnd3),
+        Dp("battery_level", 250, "<f", _rnd3),
     )
-    _PROBLEMS: tuple[BMSPrbDef, ...] = (
-        BMSPrbDef(0xFF, PT.OTHER, SV.FAULT, value=0x01, text="Wrong cell count"),
-        BMSPrbDef(0xFF, PT.OTHER, SV.FAULT, value=0x03, text="AcqLine Res exceed"),
-        BMSPrbDef(0xFF, PT.PACK_UV, SV.PROTECT, value=0x07),
-        BMSPrbDef(0xFF, PT.SYSTEM_OT, SV.PROTECT, value=0x08),
-        BMSPrbDef(0xFF, PT.COMM_FAILURE, SV.FAULT, value=0x09, text="Host fails"),
+    _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = (
+        BMSPrbDef(0xFF, PT.OTHER, Sv.FAULT, value=0x01, text="Wrong cell count"),
+        BMSPrbDef(0xFF, PT.OTHER, Sv.FAULT, value=0x03, text="AcqLine Res exceed"),
+        BMSPrbDef(0xFF, PT.PACK_UV, Sv.PROTECT, value=0x07),
+        BMSPrbDef(0xFF, PT.SYSTEM_OT, Sv.PROTECT, value=0x08),
+        BMSPrbDef(0xFF, PT.COMM_FAILURE, Sv.FAULT, value=0x09, text="Host fails"),
         BMSPrbDef(
-            0xFF, PT.OTHER, SV.INFO, value=0x0A, text="Low battery voltage - balancing stopped"
+            0xFF,
+            PT.OTHER,
+            Sv.INFO,
+            value=0x0A,
+            text="Low battery voltage - balancing stopped",
         ),
         BMSPrbDef(
-            0xFF, PT.OTHER, SV.INFO, value=0x0B, text="Temperature too high - balancing stopped"
+            0xFF,
+            PT.OTHER,
+            Sv.INFO,
+            value=0x0B,
+            text="Temperature too high - balancing stopped",
         ),
     )
     _PRB_CODES: Final[frozenset[int]] = frozenset(d.value for d in _PROBLEMS if d.value is not None)
     _FIELDS_v1: Final[tuple[Dp, ...]] = (
         *_FIELDS[:4],
-        Dp("balance_current", 217, "<f", lambda x: round(x, 3)),
+        Dp("balance_current", 217, "<f", _rnd3),
     )
 
-    def __init__(
-        self,
-        ble_device: BLEDevice,
-        config: BMSConfig | None = None,
-        logger: logging.Logger | None = None,
-    ) -> None:
+    @override
+    def _init_state(self) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config, logger)
         self._bms_info: dict[str, str] = {}
         self._exp_len: int = BMS._MIN_FRAME
         self._msg: bytes = b""
         self._proto: str = "v1"
-        self._valid_reply: int = 0x02
+        self._valid_reply: int = BMS._CELL_INFO_TAG
 
     @staticmethod
-    def matcher_dict_list() -> list[MatcherPattern]:
+    @override
+    def _device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
-        return [
+        return tuple(
             {
                 "local_name": pattern,
                 "service_uuid": normalize_uuid_str("fee7"),
                 "connectable": True,
             }
             for pattern in ("EK-*", "GW-*")
-        ]
+        )
 
-    @staticmethod
-    def uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("ffe0"),)
-
-    @staticmethod
-    def uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "ffe1"
-
-    @staticmethod
-    def uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "ffe1"
-
+    @override
     async def _fetch_device_info(self) -> BMSInfo:
         """Fetch the device information via BLE."""
         self._valid_reply = 0x01
         await self._await_msg(self._cmd(b"\x01"))
-        self._valid_reply = 0x02
+        self._valid_reply = BMS._CELL_INFO_TAG
         if (model := b2str(self._msg[8:24])).startswith("EK-B"):
             self._proto = "v2"
 
@@ -135,14 +142,16 @@ class BMS(BaseBMS):
             "sw_version": b2str(self._msg[32:40]),
         }
 
+    @override
     async def _init_connection(
         self, char_notify: BleakGATTCharacteristic | int | str | None = None
     ) -> None:
         """Initialize RX/TX characteristics and protocol state."""
         await super()._init_connection(char_notify)
         await self._fetch_device_info()
-        self._valid_reply = 0x02  # cell information
+        self._valid_reply = BMS._CELL_INFO_TAG  # cell information
 
+    @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Retrieve BMS data update."""
 
@@ -200,16 +209,21 @@ class BMS(BaseBMS):
     def _cmd(cmd: bytes, reg: int = 0, value: list[int] | None = None) -> bytes:
         """Assemble a Neey BMS command."""
         value = [] if value is None else value
-        assert len(value) <= 11
+        ensure(
+            len(value) <= BMS._MAX_VALUE_LEN,
+            ValueError,
+            f"value length must be <= {BMS._MAX_VALUE_LEN}, got {len(value)}",
+        )
         frame: bytearray = bytearray(  # 0x14 frame length
             [*BMS._HEAD_CMD, cmd[0], reg & 0xFF, 0x14, *value]
-        ) + bytes(11 - len(value))
+        ) + bytes(BMS._MAX_VALUE_LEN - len(value))
         frame.extend(bytes([crc_sum(frame), BMS._TAIL]))
         return bytes(frame)
 
+    @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
-        if not self._msg_event.is_set() or self._msg[4] != 0x02:
+        if not self._msg_event.is_set() or self._msg[4] != BMS._CELL_INFO_TAG:
             # request cell info (only if data is not constantly published)
             self._log.debug("requesting cell info")
             await self._await_msg(data=BMS._cmd(b"\x02"))
@@ -218,16 +232,16 @@ class BMS(BaseBMS):
             data: BMSSample = self._conv_data(
                 (BMS._FIELDS if self._proto == "v2" else BMS._FIELDS_v1), self._msg
             )
-            data["temperature"] = (
-                BMS._decode_temp(self._msg, values=4, start=226)
+            data["temperatures"] = (
+                BMS._decode_temp(self._msg, TempDp(start=226, values=4, size=4))
                 if self._proto == "v2"
-                else BMS._decode_temp(self._msg, values=2, start=221)
+                else BMS._decode_temp(self._msg, TempDp(start=221, values=2, size=4))
             )
 
             data["cell_voltages"] = BMS._decode_cells(
-                self._msg, cells=24, start=9, byteorder="little", size=4
+                self._msg, CellDp(values=24, start=9, byteorder="little", size=4)
             )
-        except StructError as exc:
+        except struct_error as exc:
             raise BMSDataError from exc
         finally:
             self._msg_event.clear()  # clear event for next update
@@ -235,40 +249,21 @@ class BMS(BaseBMS):
         return data
 
     @staticmethod
-    def _decode_cells(
-        data: bytes,
-        *,
-        cells: int,
-        start: int,
-        size: int = 4,
-        gap: int = 0,
-        byteorder: Literal["little", "big"] = "little",
-        divider: int = 1,
-    ) -> list[float]:
+    @override
+    def _decode_cells(data: bytes, dp: CellDp) -> list[float]:
         """Parse cell voltages from message."""
         return [
             round(value, 3)
-            for idx in range(cells)
-            if (value := unpack_from("<f", data, start + idx * size)[0])
+            for idx in range(dp.values)
+            if (value := unpack_from("<f", data, dp.start + idx * dp.size)[0])
         ]
 
     @staticmethod
-    def _decode_temp(
-        data: bytes,
-        *,
-        start: int,
-        values: int = 1,
-        size: int = 4,
-        gap: int = 0,
-        byteorder: Literal["little", "big"] = "little",
-        signed: bool = True,
-        offset: float = 0,
-        divider: int = 1,
-        types: tuple[TSKind, ...] = (),
-    ) -> list[TempSensor]:
+    @override
+    def _decode_temp(data: bytes, dp: TempDp) -> list[TempSensor]:
         return [
-            TempSensor(round(unpack_from("<f", data, start + idx * size)[0], 2))
-            for idx in range(values)
+            TempSensor(round(unpack_from("<f", data, dp.start + idx * dp.size)[0], 2))
+            for idx in range(dp.values)
         ]
 
     @staticmethod

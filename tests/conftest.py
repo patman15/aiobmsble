@@ -1,5 +1,6 @@
 """Common fixtures for the aiobmsble library tests.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -21,7 +22,7 @@ from hypothesis import HealthCheck, settings
 import pytest
 
 from aiobmsble import BMSSample, TempSensor as TS
-from aiobmsble.utils import load_bms_plugins
+from aiobmsble.utils import _load_bms_plugins
 
 logging.basicConfig(level=logging.INFO)
 LOGGER: logging.Logger = logging.getLogger(__package__)
@@ -42,7 +43,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
 
 def pytest_configure(config: pytest.Config) -> None:
     """Configure pytest with custom settings."""
-    max_examples: int = cast(int, config.getoption("--max-examples"))
+    max_examples: int = cast("int", config.getoption("--max-examples"))
     settings.register_profile(
         "default",
         max_examples=max_examples,
@@ -52,7 +53,7 @@ def pytest_configure(config: pytest.Config) -> None:
 
 
 @pytest.fixture(
-    params=sorted(load_bms_plugins(), key=lambda plugin: getattr(plugin, "__name__", "")),
+    params=sorted(_load_bms_plugins(), key=lambda plugin: getattr(plugin, "__name__", "")),
     ids=lambda param: param.__name__.rsplit(".", 1)[-1],
 )
 def plugin_fixture(request: pytest.FixtureRequest) -> ModuleType:
@@ -196,7 +197,7 @@ def bms_data_fixture(request: pytest.FixtureRequest) -> BMSSample:
         "current": request.param,
         "cycle_charge": 34,
         "cell_voltages": [3.456, 3.567],
-        "temperature": [TS(v) for v in (-273.15, 0.01, 35.555, 100.0)],
+        "temperatures": [TS(v) for v in (-273.15, 0.01, 35.555, 100.0)],
     }
 
 
@@ -247,7 +248,7 @@ class DefGATTChar(BleakGATTCharacteristic):
         obj: Any = None,
         properties: list[CharacteristicPropertyName] | None = None,
         max_write_without_response_size: Callable[[], int] | None = None,
-        service: BleakGATTService = BleakGATTService(None, 0, normalize_uuid_str("fff0")),
+        service: BleakGATTService | None = None,
     ) -> None:
         """Add default values for base class.
 
@@ -273,5 +274,5 @@ class DefGATTChar(BleakGATTCharacteristic):
             normalize_uuid_str(uuid),
             properties or ["read"],
             max_write_without_response_size or (lambda: 512),
-            service,
+            service or BleakGATTService(None, 0, normalize_uuid_str("fff0")),
         )

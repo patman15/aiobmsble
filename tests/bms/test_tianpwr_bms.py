@@ -1,4 +1,9 @@
-"""Test the TianPwr BMS implementation."""
+"""Test the TianPwr BMS implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 from collections.abc import Buffer
 from typing import Final
@@ -13,7 +18,7 @@ from aiobmsble import (
     BMSProblem,
     BMSSample,
     PrbType as PT,
-    Severity as SV,
+    Severity as Sv,
     TempSensor as TS,
     TSKind,
 )
@@ -53,11 +58,12 @@ _RESULT_DEFS: Final[BMSSample] = {
         3.422,
         3.429,
     ],
-    "temperature": [TS(23.0)] * 4 + [TS(23.0, TSKind.AMBIENT), TS(25.0, TSKind.MOSFET)],
+    "temperatures": [TS(23.0)] * 4 + [TS(23.0, TSKind.AMBIENT), TS(25.0, TSKind.MOSFET)],
     "delta_cell_voltage": 0.014,
+    "balancing_cells": 0,
     "balancer": False,
-    "chrg_mosfet": True,
-    "dischrg_mosfet": True,
+    "charge_mosfet": True,
+    "discharge_mosfet": True,
     "problem": False,
     "problem_code": 0,
     "problems": [],
@@ -137,7 +143,7 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
     patch_bleak_client(MockTianPwrBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS
 
@@ -234,19 +240,19 @@ async def test_missing_message(
         (
             b"\x00\x00\x00\x00\x00\x00\x00\x01",
             0x1,
-            [BMSProblem(PT.CELL_IMBALANCE, SV.WARN, "Cell voltage imbalance")],
+            [BMSProblem(PT.CELL_IMBALANCE, Sv.WARN, "Cell voltage imbalance")],
         ),
         (b"\x80\x00\x00\x00\x00\x00\x00\x00", 0x0, []),
         (
             b"\x40\x00\x00\x00\x00\x00\x00\x00",
             0x4000000000000000,
-            [BMSProblem(PT.UNKNOWN, SV.WARN, "Unknown problem bit 62")],
+            [BMSProblem(PT.UNKNOWN, Sv.WARN, "Unknown problem bit 62")],
         ),
         (b"\x00\x00\x00\x03\x00\x00\x00\x00", 0x0, []),
         (
             b"\x00\x00\x00\x04\x00\x00\x00\x00",
             0x400000000,
-            [BMSProblem(PT.CHARGE_OC, SV.PROTECT, "Charge overcurrent")],
+            [BMSProblem(PT.CHARGE_OC, Sv.PROTECT, "Charge overcurrent")],
         ),
     ],
     ids=["first_bit", "sleep_bit", "last_bit", "fet_bits", "charge_ocp"],

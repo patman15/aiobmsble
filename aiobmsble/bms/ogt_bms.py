@@ -1,27 +1,26 @@
 """Module to support Offgridtec Smart Pro BMS.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
 
-import logging
 from string import digits, hexdigits
-from typing import Final, NamedTuple
+from typing import ClassVar, Final, NamedTuple, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.backends.device import BLEDevice
-from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSConfig, BMSInfo, BMSSample, TempSensor as TS
+from aiobmsble import BMSInfo, BMSSample, TempSensor as TS
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSTimeoutError
-from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern
+from aiobmsble.plugin import BMSDp, BMSValue, GattDef, MatcherPattern
 
 
 class BMS(BaseBMS):
     """Offgridtec LiFePO4 Smart Pro type A and type B BMS implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "Offgridtec", "model": "LiFePo4 Smart Pro"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Offgridtec", "model": "LiFePo4 Smart Pro"}
+    GATT: ClassVar[GattDef] = GattDef(services=("fff0",), rx="fff4", tx="fff6")
     _SKIP_INFO_CHARS = True  # device reports mock values
     # magic crypt sequence of length 16
     _CRY_SEQ: Final[tuple[int, ...]] = (2, 5, 4, 3, 1, 4, 1, 6, 8, 3, 7, 2, 5, 8, 9, 3)
@@ -29,14 +28,14 @@ class BMS(BaseBMS):
         BMSDp("battery_level", 0, 1, False, idx=2),
         BMSDp("cycle_charge", 0, 3, False, lambda x: x / 1000, 4),
         BMSDp("voltage", 0, 2, False, lambda x: x / 1000, 8),
-        BMSDp("temperature", 0, 2, False, lambda x: [TS(round(x / 10 - 273.15, 3))], 12),
+        BMSDp("temperatures", 0, 2, False, lambda x: [TS(round(x / 10 - 273.15, 3))], 12),
         BMSDp("current", 0, 3, False, lambda x: x / 100, 16),
         BMSDp("runtime", 0, 2, False, lambda x: x * 60, 24),
         BMSDp("cycles", 0, 2, False, idx=44),
         BMSDp("design_capacity", 0, 3, False, lambda x: x // 1000, 60),
     )
     _FIELDS_B: Final[tuple[BMSDp[BMSValue], ...]] = (  # Fields for type B
-        BMSDp("temperature", 0, 2, False, lambda x: [TS(round(x / 10 - 273.15, 3))], 8),
+        BMSDp("temperatures", 0, 2, False, lambda x: [TS(round(x / 10 - 273.15, 3))], 8),
         BMSDp("voltage", 0, 2, False, lambda x: x / 1000, 9),
         BMSDp("current", 0, 3, False, lambda x: x / 1000, 10),
         BMSDp("battery_level", 0, 1, False, idx=13),
@@ -46,20 +45,21 @@ class BMS(BaseBMS):
         BMSDp("design_capacity", 0, 3, False, lambda x: x // 1000, 24),
     )
 
+    _NAME_PREFIX_LEN: Final[int] = 10  # "SmartBat-" + type char; serial starts after it
+    _MIN_RESP_LEN: Final[int] = 8  # minimum scrambled response length ("+RD," + reg + CRLF)
+    _RESP_16BIT_LEN: Final[int] = 12  # 16-bit response length; longer responses carry a multiplier
+
     class _Response(NamedTuple):
         reg: int  # 0: Err, -1: decode error
         value: int
 
-    def __init__(
-        self,
-        ble_device: BLEDevice,
-        config: BMSConfig | None = None,
-        logger: logging.Logger | None = None,
-    ) -> None:
+    @override
+    def _init_state(self) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config, logger)
         self._type: str = (
-            self.name[9] if len(self.name) > 10 and set(self.name[10:]).issubset(digits) else "?"
+            self.name[9]
+            if len(self.name) > self._NAME_PREFIX_LEN and set(self.name[10:]).issubset(digits)
+            else "?"
         )
         self._key: int = (
             sum(BMS._CRY_SEQ[int(c, 16)] for c in (f"{int(self.name[10:]):0>4X}"))
@@ -83,35 +83,23 @@ class BMS(BaseBMS):
             self._log.exception("unknown device type '%c'", self._type)
 
     @staticmethod
-    def matcher_dict_list() -> list[MatcherPattern]:
+    @override
+    def _device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
-        return [
+        return (
             {
                 "local_name": "SmartBat-[AB]*",
-                "service_uuid": BMS.uuid_services()[0],
+                "service_uuid": BMS.GATT.services[0],
                 "connectable": True,
-            }
-        ]
+            },
+        )
 
-    @staticmethod
-    def uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("fff0"),)
-
-    @staticmethod
-    def uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "fff4"
-
-    @staticmethod
-    def uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "fff6"
-
+    @override
     async def _fetch_device_info(self) -> BMSInfo:  # char "180a" contains garbage
         """Fetch the device information via BLE."""
         return {"serial_number": self.name[10:]}
 
+    @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         self._log.debug("RX BLE data: %s", data)
 
@@ -141,7 +129,7 @@ class BMS(BaseBMS):
 
         self._log.debug("response: %s", msg.rstrip("\r\n"))
         # verify correct response
-        if len(msg) < 8 or not msg.startswith("+RD,"):
+        if len(msg) < self._MIN_RESP_LEN or not msg.startswith("+RD,"):
             return BMS._Response(-1, 0)
         if msg[4:7] == "Err":
             return BMS._Response(0, 0)
@@ -150,7 +138,7 @@ class BMS(BaseBMS):
 
         # 16-bit value in network order (plus optional multiplier for 24-bit values)
         # multiplier has 1 as minimum due to current value in A type battery
-        signed: bool = len(msg) > 12
+        signed: bool = len(msg) > self._RESP_16BIT_LEN
         value: int = int.from_bytes(bytes.fromhex(msg[6:10]), byteorder="little", signed=signed) * (
             max(int(msg[10:12], 16), 1) if signed else 1
         )
@@ -164,6 +152,7 @@ class BMS(BaseBMS):
 
         return bytes(ord(cmd[i]) ^ self._key for i in range(len(cmd)))
 
+    @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
         result: BMSSample = {}

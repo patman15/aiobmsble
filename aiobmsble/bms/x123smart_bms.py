@@ -1,32 +1,37 @@
 r"""Module to support 123\\SmartBMS (123electric) generation 3.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 import asyncio
 from collections.abc import Iterable
-import logging
-from typing import Final, Literal
+from typing import ClassVar, Final, Literal, cast, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.backends.device import BLEDevice
-from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSConfig, BMSInfo, BMSLimits, BMSSample, Limit, TempSensor, Threshold, TSKind
+from aiobmsble import BMSInfo, BMSLimits, BMSSample, Limit, TempSensor, Threshold, TSKind
+from aiobmsble._validation import ensure
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSAuthError, BMSCommandRejectedError, BMSDataError
-from aiobmsble.plugin import BMSDp, BMSValue, LimitDp, MatcherPattern
+from aiobmsble.plugin import BMSDp, BMSValue, GattDef, LimitDp, MatcherPattern
 
 
 class BMS(BaseBMS):
     r"""123\\SmartBMS gen3 implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "123electric", "model": "123\\SmartBMS"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "123electric", "model": "123\\SmartBMS"}
 
-    ACCEPT_SECRET: bool = True  # requires a 4-digit PIN for authentication
+    GATT: ClassVar[GattDef] = GattDef(
+        services=("6e400001-b5a3-f393-e0a9-e50e24dcca9e",),
+        rx="6e400003-b5a3-f393-e0a9-e50e24dcca9e",
+        tx="6e400002-b5a3-f393-e0a9-e50e24dcca9e",
+    )
 
-    _ALIVE_INTERVAL = 1.0  # s, keep-alive poll rate (app uses 330 ms)
+    ACCEPT_SECRET: ClassVar[bool] = True  # requires a 4-digit PIN for authentication
+
+    _ALIVE_INTERVAL: ClassVar[float | None] = 1.0  # s, keep-alive poll rate (app uses 330 ms)
     _CR: Final[bytes] = b"\r"
     _SEP: Final[bytes] = b"_"
     _FIELDS: tuple[BMSDp[BMSValue], ...] = (
@@ -38,6 +43,8 @@ class BMS(BaseBMS):
     HEX_UPPER: Final[frozenset[int]] = frozenset(b"0123456789ABCDEF")
     _LMSG: Final[int] = -1  # last message index
     _MAX_HEX_LEN: Final[int] = 8  # maximum number of hex digits per value
+    _MIN_CELL_LINE_LEN: Final[int] = 7  # min cell line elements to read state2
+    _MIN_VERSION_LEN: Final[int] = 3  # minimum version string length (major, minor, build-start)
     _MSG_FMT: Final[dict[str, int]] = {
         "U": 5,
         "T": 5,
@@ -52,7 +59,7 @@ class BMS(BaseBMS):
     _REPLIES: Final[frozenset[bytes]] = frozenset({b"OK", b"NA", b"WRONG", b"KO"})
     _RESPS: frozenset[int] = frozenset(field.idx for field in _FIELDS)
     _T_OFFS: Final[int] = 0x114  # temperature offset
-    _TAGS: set[str] = set(_MSG_FMT.keys())
+    _TAGS: Final[frozenset[str]] = frozenset(_MSG_FMT)
     _V_SCALE: Final[float] = 0.005  # voltage scale factor
     # S2@ settings reply: field index in the ASCII message (checksum excluded)
     _LIMIT_FIELDS: Final[tuple[LimitDp, ...]] = (
@@ -64,49 +71,31 @@ class BMS(BaseBMS):
         LimitDp(Limit.DISCHARGE_UTP, "trip", 6, offset=_T_OFFS),  # discharge T-min
     )
 
-    def __init__(
-        self,
-        ble_device: BLEDevice,
-        config: BMSConfig | None = None,
-        logger: logging.Logger | None = None,
-    ) -> None:
+    @override
+    def _init_state(self) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config, logger)
         self._msg: dict[int, bytes] = {}
         self._cell_count: int = 0
 
     @staticmethod
-    def matcher_dict_list() -> list[MatcherPattern]:
+    @override
+    def _device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
-        return [
+        return (
             MatcherPattern(
                 local_name="123\\SmartBMS",
-                service_uuid=BMS.uuid_services()[0],
+                service_uuid=BMS.GATT.services[0],
                 connectable=True,
-            )
-        ]
+            ),
+        )
 
-    @staticmethod
-    def uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("6e400001-b5a3-f393-e0a9-e50e24dcca9e"),)
-
-    @staticmethod
-    def uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "6e400003-b5a3-f393-e0a9-e50e24dcca9e"
-
-    @staticmethod
-    def uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "6e400002-b5a3-f393-e0a9-e50e24dcca9e"
-
+    @override
     async def _fetch_device_info(self) -> BMSInfo:
         """Fetch the device information via BLE."""
         await self._cmd_expect_ok(b"D!")
         await self._await_msg(b"V@" + BMS._CR)
         ver: Final[str] = self._msg.get(BMS._LMSG, b"").decode("ascii").split("_", 1)[0]
-        if len(ver) < 3:
+        if len(ver) < BMS._MIN_VERSION_LEN:
             raise BMSDataError
         build: Final[str] = ver[2:]
         await self._cmd_expect_ok(b"E!")
@@ -141,6 +130,7 @@ class BMS(BaseBMS):
             )
         return {prot: Threshold(**attrs) for prot, attrs in values.items()}
 
+    @override
     async def _fetch_limits(self) -> BMSLimits:
         """Fetch the protection thresholds from the settings reply (S2@)."""
         self._msg.pop(BMS._LMSG, None)  # discard stale reply
@@ -148,6 +138,7 @@ class BMS(BaseBMS):
         reply: Final[bytes] = self._msg.pop(BMS._LMSG, b"")
         return BMS._parse_limits(reply.decode("ascii", errors="ignore").split("_")[:-1])
 
+    @override
     async def _alive(self) -> None:
         """Send the keep-alive ping while connected."""
         await self._await_msg(BMS._PING, await_notify=False)
@@ -160,11 +151,13 @@ class BMS(BaseBMS):
             if cmd.startswith(b"PW"):
                 raise BMSAuthError(message)
             if cmd == b"E!" and not self._cfg.secret and reply:
-                raise BMSAuthError("Secret required.")
+                msg = "Secret required."
+                raise BMSAuthError(msg)
             raise BMSCommandRejectedError(message)
         self._msg.clear()
         self._msg_event.clear()
 
+    @override
     async def _init_connection(
         self, char_notify: BleakGATTCharacteristic | int | str | None = None
     ) -> None:
@@ -178,6 +171,7 @@ class BMS(BaseBMS):
         await self._cmd_expect_ok(b"E!")
         await self._await_msg(BMS._PING, await_notify=False)
 
+    @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle notifications: split CR-terminated ASCII lines."""
         self._log.debug("RX BLE data: %s", data)
@@ -209,7 +203,7 @@ class BMS(BaseBMS):
                 if not (line[2:4].isdigit() and line[5:7].isdigit()):
                     self._log.debug("invalid cell message: %s", line)
                     continue
-                self._msg[line[0] << 8 + int(line[2:4])] = bytes(line)
+                self._msg[(line[0] << 8) + int(line[2:4])] = bytes(line)
                 self._cell_count = int(line[5:7])
             else:
                 self._msg[line[0] << 8] = bytes(line)
@@ -220,6 +214,7 @@ class BMS(BaseBMS):
     def _crc_sum(data: bytes | bytearray) -> int:
         return (sum(data) - data.count(0x5F) * 0x5F) & 0xFF
 
+    @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
 
@@ -241,6 +236,7 @@ class BMS(BaseBMS):
         return result
 
     @staticmethod
+    @override
     def _decode_data(
         fields: Iterable[BMSDp[BMSValue]],
         data: bytes | dict[int, bytes],
@@ -250,7 +246,9 @@ class BMS(BaseBMS):
     ) -> BMSSample:
         result: BMSSample = {}
         for field in fields:
-            assert isinstance(data, dict) and field.idx in data, "Invalid field index."
+            ensure(isinstance(data, dict), TypeError, "Invalid data type")
+            data = cast("dict[int, bytes]", data)
+            ensure(field.idx in data, KeyError, "Invalid field index")
 
             elements: list[bytes] = data[field.idx].split(BMS._SEP)
             pos: int = start + field.pos
@@ -273,19 +271,19 @@ class BMS(BaseBMS):
         cell_s: int = 0
 
         for cell in range(cells):
-            if (line := data.get(ord("C") << 8 + cell + 1)) is None:
+            if (line := data.get((ord("C") << 8) + cell + 1)) is None:
                 raise BMSDataError
             elements: list[str] = line.decode("ascii", errors="ignore").split("_")
             cell_v.append(BMS._parse_int(elements[3]) * BMS._V_SCALE)
             cell_t.append(TempSensor(BMS._parse_int(elements[4]) - BMS._T_OFFS, TSKind.CELL))
             cell_s |= BMS._parse_int(elements[5])
-            if len(elements) >= 7:
+            if len(elements) >= BMS._MIN_CELL_LINE_LEN:
                 cell_s |= BMS._parse_int(elements[6]) << 8
 
         return {
             "cell_voltages": cell_v,
-            "temperature": cell_t,
-            "chrg_mosfet": bool(cell_s & 0x1),
-            "dischrg_mosfet": bool(cell_s & 0x1),
+            "temperatures": cell_t,
+            "charge_mosfet": bool(cell_s & 0x1),
+            "discharge_mosfet": bool(cell_s & 0x2),
             "problem_code": cell_s & 0x0EFC,
         }

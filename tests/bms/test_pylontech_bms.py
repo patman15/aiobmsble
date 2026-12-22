@@ -1,11 +1,15 @@
-"""Test the Pylontech RT series BMS implementation."""
+"""Test the Pylontech RT series BMS implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 from collections.abc import Buffer
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 from uuid import UUID
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.backends.scanner import AdvertisementData
 from bleak.uuids import normalize_uuid_str
 import pytest
 
@@ -16,6 +20,9 @@ from aiobmsble.utils import adv_dict_to_advdata
 from tests.bluetooth import generate_ble_device
 from tests.conftest import MockBleakClient
 from tests.test_basebms import BMSBasicTests
+
+if TYPE_CHECKING:
+    from bleak.backends.scanner import AdvertisementData
 
 # Modbus request bytes (used as keys in mock response dict)
 _REQ_MAIN: Final[bytes] = b"\x01\x03\x10\x16\x00\x0d\x61\x0b"
@@ -39,7 +46,7 @@ _RESP_MAIN_COLD: Final[bytes] = (
 _RESP_SN_ZERO: Final[bytes] = b"\x01\x03\x10" + b"\x00" * 16 + b"\xe4\x59"
 _RESP_LIMITS: Final[bytes] = b"\x01\x03\x04\x05\x82\x04\x38\x59\xc5"
 
-TX_UUID: Final[str] = BMS.uuid_tx()
+TX_UUID: Final[str | None] = BMS.GATT.tx
 
 
 _RESULT_DEFS: Final[BMSSample] = {
@@ -51,7 +58,7 @@ _RESULT_DEFS: Final[BMSSample] = {
     "design_capacity": 100,
     "cycle_charge": 91.0,
     "cycle_energy": round(13.24 * 91.0, 3),
-    "temperature": [TS(15.0)] * 2,
+    "temperatures": [TS(15.0)] * 2,
     "cell_voltages": [3.312, 3.311],
     "delta_cell_voltage": 0.001,
     "cell_count": 2,
@@ -103,7 +110,7 @@ class MockPylontechBleakClient(MockBleakClient):
 async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
     """Test BMS data update returns correct values."""
     patch_bleak_client(MockPylontechBleakClient)
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS
 
@@ -158,7 +165,7 @@ async def test_negative_temperature(monkeypatch: pytest.MonkeyPatch, patch_bleak
     patch_bleak_client(MockPylontechBleakClient)
     bms = BMS(generate_ble_device())
     result: BMSSample = await bms.update()
-    assert result.get("temperature") == [TS(-2.0), TS(-2.0)]
+    assert result.get("temperatures") == [TS(-2.0), TS(-2.0)]
     await bms.disconnect()
 
 
@@ -231,8 +238,6 @@ async def test_device_info_sn_register_timeout(
         ("RT24100-000001", True, True),  # 24V variant
         ("RT48100-000001", True, True),  # 48V variant
         ("RT36050-000001", True, True),  # 36V variant
-        # ("GModule", True, True),  # Telink default full name
-        # ("GMod", True, True),  # Telink name truncated in BLE advertisement
         ("RT12100-710003", False, False),  # correct name but missing service UUID
         ("RT-fake", True, False),  # RT without digits
         ("SomeOther", True, False),  # unrelated device
@@ -255,7 +260,7 @@ async def test_device_info_sn_register_timeout(
 def test_matcher_covers_rt_variants(
     local_name: str, has_service_uuid: bool, should_match: bool
 ) -> None:
-    """Test that matcher_dict_list covers all RT voltage/capacity variants."""
+    """Test that _device_matchers covers all RT voltage/capacity variants."""
     # All variants advertise 0x180F in BLE advertisement packets.
     adv_dict: dict[str, Any] = {}
     if local_name:
@@ -263,5 +268,5 @@ def test_matcher_covers_rt_variants(
     if has_service_uuid:
         adv_dict["service_uuids"] = [normalize_uuid_str("180f")]
     adv: AdvertisementData = adv_dict_to_advdata(adv_dict)
-    matched: bool = any(advertisement_matches(m, adv, "") for m in BMS.matcher_dict_list())
+    matched: bool = any(advertisement_matches(m, adv, "") for m in BMS._device_matchers())
     assert matched is should_match

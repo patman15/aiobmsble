@@ -1,7 +1,6 @@
 """Reference script for 'aiobmsble' to detect and query BMSs in range.
 
-The OUI vendor check requires the `cli` extra: `pip install aiobmsble[cli]`.
-
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -43,8 +42,8 @@ async def _scan_devices() -> dict[str, tuple[BLEDevice, AdvertisementData]]:
         scan_result: dict[str, tuple[BLEDevice, AdvertisementData]] = await BleakScanner.discover(
             return_adv=True
         )
-    except BleakError as exc:
-        logger.error("Could not scan for BT devices: %s", exc)
+    except BleakError:
+        logger.exception("Could not scan for BT devices.")
         return {}
 
     logger.debug(scan_result)
@@ -73,7 +72,7 @@ async def _try_query(bms_cls: type[BaseBMS], ble_dev: BLEDevice, secret: str = "
         )
         logger.info("BMS data: %s", repr(data).replace(", '", ",\n\t'"))
     except BMSError as exc:
-        logger.error(
+        logger.exception(
             "Failed to query BMS%s: %s",
             " with secret" if secret else "",
             type(exc).__name__,
@@ -91,12 +90,14 @@ async def _log_advertisement_issues(adv_dict: dict[str, Any]) -> None:
 
     if adv_dict.get("connectable", False) is False:
         logger.error(
-            "Advertisement reports device is not actively connectable. This blocks communication with the device."
+            "Advertisement reports device is not actively connectable. "
+            "This blocks communication with the device."
         )
 
     if adv_dict.get("rssi", -127) < _MIN_RSSI:
         logger.warning(
-            "Advertisement RSSI %d dBm is below recommended level of %d dBm. Reduce distance to the device.",
+            "Advertisement RSSI %d dBm is below recommended level of %d dBm. "
+            "Reduce distance to the device.",
             adv_dict.get("rssi", -127),
             _MIN_RSSI,
         )
@@ -105,7 +106,8 @@ async def _log_advertisement_issues(adv_dict: dict[str, Any]) -> None:
     vendor: str | None = aiooui.get_vendor(adv_dict.get("source", ""))
     if vendor and vendor.startswith("Raspberry Pi"):
         logger.warning(
-            "Advertisement is received via a Raspberry Pi device. This is likely to cause reception issues. "
+            "Advertisement is received via a Raspberry Pi device. "
+            "This is likely to cause reception issues. "
             "See https://www.home-assistant.io/integrations/bluetooth/#cypress-based-adapters"
         )
 
@@ -118,8 +120,8 @@ async def _identify_bms_from_json(json_str: str) -> None:
     """
     try:
         adv_dict: dict[str, Any] = json.loads(json_str)
-    except json.JSONDecodeError as exc:
-        logger.error("Failed to parse JSON: %s", exc)
+    except json.JSONDecodeError:
+        logger.exception("Failed to parse JSON: %s")
         return
 
     # Map 'name' to 'local_name' if present
@@ -134,8 +136,8 @@ async def _identify_bms_from_json(json_str: str) -> None:
     try:
         # Convert dictionary to AdvertisementData
         adv_data: AdvertisementData = adv_dict_to_advdata(filtered_dict)
-    except BMSConfigError as exc:
-        logger.error("Failed to convert advertisement data: %s", exc)
+    except BMSConfigError:
+        logger.exception("Failed to convert advertisement data: %s")
         return
 
     await _log_advertisement_issues(adv_dict)  # Log any potential issues
@@ -165,10 +167,9 @@ async def _detect_bms() -> None:
         for bms_cls in await identify(advertisement, ble_dev.address):
             logger.info("Found matching BMS: %s", bms_cls.bms_descr())
 
-            if not await _try_query(bms_cls, ble_dev):
-                if bms_cls.ACCEPT_SECRET:
-                    secret: str = getpass.getpass(f"Enter secret for {bms_cls.__name__}: ")
-                    await _try_query(bms_cls, ble_dev, secret)
+            if not await _try_query(bms_cls, ble_dev) and bms_cls.ACCEPT_SECRET:
+                secret: str = getpass.getpass(f"Enter secret for {bms_cls.__name__}: ")
+                await _try_query(bms_cls, ble_dev, secret)
 
     logger.info("done.")
 
@@ -194,7 +195,10 @@ def _setup_logging(args: argparse.Namespace) -> None:
 def main() -> None:
     """Entry point for the script to run the BMS detection."""
     parser = argparse.ArgumentParser(
-        description="Reference script for 'aiobmsble' to show all recognized BMS in range or identify BMS from JSON advertisement."
+        description=(
+            "Reference script for 'aiobmsble' to show all recognized BMS in range "
+            "or identify BMS from JSON advertisement."
+        )
     )
     parser.add_argument(
         "-j",

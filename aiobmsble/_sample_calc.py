@@ -1,5 +1,6 @@
 """Private BMSSample helper functions to complete data set.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -13,7 +14,8 @@ from typing import Any, Final, cast, get_type_hints
 from aiobmsble import BMSSample, PackSample
 from aiobmsble.plugin import BMSPackValue, BMSValue, CommonValue
 
-_HRS_TO_SECS: Final[int] = 60 * 60
+HRS_TO_SECS: Final[int] = 60 * 60
+NO_RAW_VALUES: Final[frozenset[BMSValue]] = frozenset()
 
 # Shared helpers only touch keys that exist in both TypedDicts.
 _Sample = BMSSample | PackSample
@@ -21,7 +23,7 @@ _Sample = BMSSample | PackSample
 
 def _as_dict(data: _Sample) -> dict[str, Any]:
     """View a TypedDict as a plain dict for dynamic-key access (single cast point)."""
-    return cast(dict[str, Any], data)
+    return cast("dict[str, Any]", data)
 
 
 # --------------------------------------------------------------------------- #
@@ -95,11 +97,16 @@ def _c_battery_charging(data: BMSSample) -> bool:
     return True
 
 
+def _c_balancer(data: BMSSample) -> bool:
+    data["balancer"] = data.get("balancing_cells", 0) != 0
+    return True
+
+
 def _c_runtime(data: BMSSample) -> bool:
     current: Final[float] = data.get("current", 0)
     if current >= 0:
         return False
-    data["runtime"] = int(data.get("cycle_charge", 0) / abs(current) * _HRS_TO_SECS)
+    data["runtime"] = int(data.get("cycle_charge", 0) / abs(current) * HRS_TO_SECS)
     return True
 
 
@@ -125,6 +132,7 @@ _COMMON_CALCS: Final[tuple[_C, ...]] = (
 _BMS_ONLY_CALCS: Final[tuple[_C, ...]] = (
     _C("cycles", _fs("design_capacity", "total_charge"), _c_cycles),
     _C("battery_charging", _fs("current"), _c_battery_charging),
+    _C("balancer", _fs("balancing_cells"), _c_balancer),
     _C("runtime", _fs("current", "cycle_charge"), _c_runtime),
 )
 
@@ -133,28 +141,30 @@ def _validate_calc_registry(calculations: tuple[_C, ...], sample_type: type) -> 
     """Validate a calculation registry against its sample type."""
     name: Final[str] = sample_type.__name__
     known: Final[frozenset[BMSValue]] = cast(
-        frozenset[BMSValue], frozenset(get_type_hints(sample_type))
+        "frozenset[BMSValue]", frozenset(get_type_hints(sample_type))
     )
     outputs: set[BMSValue] = set()
 
     for calc in calculations:
         if calc.output in outputs:
-            raise ValueError(f"Duplicate calculation output '{calc.output}'.")
+            msg = f"Duplicate calculation output '{calc.output}'."
+            raise ValueError(msg)
         if calc.output not in known:
-            raise ValueError(f"Unknown {name} output in calculation registry: '{calc.output}'.")
+            msg = f"Unknown {name} output in calculation registry: '{calc.output}'."
+            raise ValueError(msg)
         if calc.output in calc.requires:
-            raise ValueError(f"Calculation output '{calc.output}' cannot depend on itself.")
+            msg = f"Calculation output '{calc.output}' cannot depend on itself."
+            raise ValueError(msg)
         if unknown := calc.requires - known:
-            raise ValueError(
-                f"Unknown {name} calculation requirements {sorted(unknown)} for '{calc.output}'."
-            )
+            msg = f"Unknown {name} calculation requirements {sorted(unknown)} for '{calc.output}'."
+            raise ValueError(msg)
         outputs.add(calc.output)
 
     return calculations
 
 
 @lru_cache
-def _bms_registry() -> tuple[_C, ...]:
+def bms_registry() -> tuple[_C, ...]:
     """Return the validated registry for BMSSample."""
     return _validate_calc_registry(_COMMON_CALCS + _BMS_ONLY_CALCS, BMSSample)
 
@@ -171,7 +181,7 @@ def _pack_registry() -> tuple[_C, ...]:
 def _apply_calculations(
     data: _Sample,
     calculations: tuple[_C, ...],
-    raw_values: frozenset[BMSValue] = frozenset(),
+    raw_values: frozenset[BMSValue] = NO_RAW_VALUES,
 ) -> None:
     """Fill missing values of `data` using the given calculations.
 
@@ -245,7 +255,7 @@ def _aggregate_packs(data: BMSSample, packs: list[PackSample]) -> None:
         )
 
 
-def derive_missing_fields(data: BMSSample, raw_values: frozenset[BMSValue] = frozenset()) -> None:
+def derive_missing_fields(data: BMSSample, raw_values: frozenset[BMSValue] = NO_RAW_VALUES) -> None:
     """Complete the sample: packs → main (from packs) → main (from itself)."""
     packs: Final[list[PackSample]] = data.get("packs", [])
 
@@ -253,4 +263,4 @@ def derive_missing_fields(data: BMSSample, raw_values: frozenset[BMSValue] = fro
         _apply_calculations(pack, _pack_registry())
 
     _aggregate_packs(data, packs)  # step 2: packs -> main
-    _apply_calculations(data, _bms_registry(), raw_values)  # step 3: complete main
+    _apply_calculations(data, bms_registry(), raw_values)  # step 3: complete main

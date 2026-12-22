@@ -1,4 +1,9 @@
-"""Test the Epoch Pro BMS implementation."""
+"""Test the Epoch Pro BMS implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 from collections.abc import Buffer
 from typing import Final
@@ -20,7 +25,7 @@ _RESULT_DEFS: Final[BMSSample] = {
     "battery_health": 100,
     "voltage": 53.21,
     "current": 0,
-    "temperature": [TS(27.0)],
+    "temperatures": [TS(27.0)],
     "pack_count": 2,
     "design_capacity": 60,
     "packs": [
@@ -49,7 +54,7 @@ _RESULT_DEFS: Final[BMSSample] = {
                 3.326,
             ],
             "cell_count": 16,
-            "temperature": [TS(27.0)] * 4,
+            "temperatures": [TS(27.0)] * 4,
             "delta_cell_voltage": 0.002,
             "power": 0.0,
         },
@@ -78,7 +83,7 @@ _RESULT_DEFS: Final[BMSSample] = {
                 3.327,
             ],
             "cell_count": 16,
-            "temperature": [TS(27.0)] * 4,
+            "temperatures": [TS(27.0)] * 4,
             "delta_cell_voltage": 0.003,
             "power": 0.0,
         },
@@ -155,9 +160,8 @@ class MockEpochProBleakClient(MockBleakClient):
         """Issue write command to GATT."""
 
         assert self._notify_callback, "write to characteristics but notification not enabled"
-        assert isinstance(char_specifier, str) and normalize_uuid_str(
-            char_specifier
-        ) == normalize_uuid_str("ffe1")
+        assert isinstance(char_specifier, str)
+        assert normalize_uuid_str(char_specifier) == normalize_uuid_str("ffe1")
 
         await self.send_frag_response(data)
 
@@ -168,13 +172,14 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
     patch_bleak_client(MockEpochProBleakClient)
 
     bms = BMS(
-        generate_ble_device("cc:cc:cc:cc:cc:cc", "MockBLEdevice"), BMSConfig(keep_alive_fixture)
+        generate_ble_device("cc:cc:cc:cc:cc:cc", "MockBLEdevice"),
+        config=BMSConfig(keep_alive=keep_alive_fixture),
     )
 
     assert await bms.update() == _RESULT_DEFS
     # query again to check already connected state
     assert await bms.update() == _RESULT_DEFS
-    assert bms._client and bms._client.is_connected is keep_alive_fixture
+    assert bms._client.is_connected is keep_alive_fixture
 
     await bms.disconnect()
 

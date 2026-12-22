@@ -1,4 +1,9 @@
-"""Test the ANT implementation."""
+"""Test the ANT implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 from collections.abc import Buffer
 from typing import Final
@@ -12,7 +17,7 @@ from aiobmsble import (
     BMSProblem,
     BMSSample,
     PrbType as PT,
-    Severity as SV,
+    Severity as Sv,
     TempSensor as TS,
     TSKind,
 )
@@ -62,14 +67,14 @@ _RESULT_DEFS: Final[BMSSample] = {
         2.337,
         2.335,
     ],
-    "temperature": [TS(29.0)] * 4 + [TS(30.0, TSKind.MOSFET), TS(30.0, TSKind.BALANCER)],
+    "temperatures": [TS(29.0)] * 4 + [TS(30.0, TSKind.MOSFET), TS(30.0, TSKind.BALANCER)],
     "delta_cell_voltage": 0.148,
     "problem": False,
     "problem_code": 0,
     "problems": [],
     "balancer": False,
-    "chrg_mosfet": True,
-    "dischrg_mosfet": True,
+    "charge_mosfet": True,
+    "discharge_mosfet": True,
 }
 
 
@@ -87,7 +92,7 @@ class MockANTBleakClient(MockBleakClient):
         0x02: b"\x7e\xa1\x02\x6c\x02\x20\x58\xc4\xaa\x55",
     }
     REQUIRE_PASS: bool = False
-    UNLOCKED = False
+    _unlocked = False
     DEFAULT_PASS_MSG = (  # password is "12345678" in ASCII
         b"\x7e\xa1\x23\x01\x6a\x08\x31\x32\x33\x34\x35\x36\x37\x38\xd9\xee\xaa\x55"
     )
@@ -121,9 +126,9 @@ class MockANTBleakClient(MockBleakClient):
         assert self._notify_callback, "write to characteristics but notification not enabled"
 
         if bytes(data) == self.DEFAULT_PASS_MSG:
-            self.UNLOCKED = True
+            self._unlocked = True
 
-        if not self.REQUIRE_PASS or self.UNLOCKED:
+        if not self.REQUIRE_PASS or self._unlocked:
             resp: Final[bytearray] = bytearray(self.RESP.get(int(bytes(data)[2]), b""))
             for notify_data in [
                 resp[i : i + BT_FRAME_SIZE] for i in range(0, len(resp), BT_FRAME_SIZE)
@@ -137,7 +142,7 @@ async def test_update(patch_bms_timeout, patch_bleak_client, keep_alive_fixture)
     patch_bms_timeout()
     patch_bleak_client(MockANTBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS
 
@@ -158,7 +163,7 @@ async def test_update_secret(
     monkeypatch.setattr(MockANTBleakClient, "REQUIRE_PASS", True)
     patch_bleak_client(MockANTBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(secret=secret))
+    bms = BMS(generate_ble_device(), config=BMSConfig(secret=secret))
     if secret == "wrong":
         with pytest.raises(TimeoutError):
             await bms.update()
@@ -289,24 +294,24 @@ async def test_problem_response(
         "problem_code": (0x202 if low else 0xE0E),
         "problems": (
             [
-                BMSProblem(PT.CELL_UV, SV.PROTECT, "Cell undervoltage"),
-                BMSProblem(PT.CELL_OV, SV.PROTECT, "Cell overvoltage"),
+                BMSProblem(PT.CELL_UV, Sv.PROTECT, "Cell undervoltage"),
+                BMSProblem(PT.CELL_OV, Sv.PROTECT, "Cell overvoltage"),
             ]
             if low
             else [
-                BMSProblem(PT.FET_FAILURE, SV.FAULT, "Discharge MOSFET failed to open"),
-                BMSProblem(PT.FET_LOCKED, SV.INFO, "Charge MOSFET manually closed"),
+                BMSProblem(PT.FET_FAILURE, Sv.FAULT, "Discharge MOSFET failed to open"),
+                BMSProblem(PT.FET_LOCKED, Sv.INFO, "Charge MOSFET manually closed"),
             ]
         ),
-        "chrg_mosfet": False,
-        "dischrg_mosfet": False,
+        "charge_mosfet": False,
+        "discharge_mosfet": False,
     }
 
     await bms.disconnect()
 
 
 @pytest.mark.parametrize(
-    ("dischrg_state", "chrg_state", "expected"),
+    ("discharge_state", "charge_state", "expected"),
     [
         (
             0x0B,
@@ -314,9 +319,9 @@ async def test_problem_response(
             {
                 "problem": False,
                 "problem_code": 0x000B,
-                "problems": [BMSProblem(PT.OTHER, SV.INFO, "Charger connected")],
-                "chrg_mosfet": True,
-                "dischrg_mosfet": False,
+                "problems": [BMSProblem(PT.OTHER, Sv.INFO, "Charger connected")],
+                "charge_mosfet": True,
+                "discharge_mosfet": False,
             },
         ),
         (
@@ -325,9 +330,9 @@ async def test_problem_response(
             {
                 "problem": False,
                 "problem_code": 0x0E00,
-                "problems": [BMSProblem(PT.FET_LOCKED, SV.INFO, "Charge MOSFET manually closed")],
-                "chrg_mosfet": False,
-                "dischrg_mosfet": True,
+                "problems": [BMSProblem(PT.FET_LOCKED, Sv.INFO, "Charge MOSFET manually closed")],
+                "charge_mosfet": False,
+                "discharge_mosfet": True,
             },
         ),
         (
@@ -336,9 +341,9 @@ async def test_problem_response(
             {
                 "problem": True,
                 "problem_code": 0x1300,
-                "problems": [BMSProblem(PT.UNKNOWN, SV.WARN, "Unknown problem value 0x13")],
-                "chrg_mosfet": False,
-                "dischrg_mosfet": True,
+                "problems": [BMSProblem(PT.UNKNOWN, Sv.WARN, "Unknown problem value 0x13")],
+                "charge_mosfet": False,
+                "discharge_mosfet": True,
             },
         ),
     ],
@@ -348,15 +353,15 @@ async def test_fet_states(
     monkeypatch: pytest.MonkeyPatch,
     patch_bms_timeout,
     patch_bleak_client,
-    dischrg_state: int,
-    chrg_state: int,
+    discharge_state: int,
+    charge_state: int,
     expected: BMSSample,
 ) -> None:
     """Test that charge and discharge MOSFET states are decoded independently."""
 
     frame: bytearray = bytearray(MockANTBleakClient.RESP[0x1])
     pos: Final[int] = 46 + (frame[BMS._TEMP_POS] + frame[BMS._CELL_COUNT]) * 2
-    frame[pos : pos + 2] = bytes([dischrg_state, chrg_state])
+    frame[pos : pos + 2] = bytes([discharge_state, charge_state])
     frame[-4:-2] = crc_modbus(frame[1:-4]).to_bytes(2, "little")
 
     patch_bms_timeout()

@@ -1,5 +1,6 @@
 """Plugin-author API for aiobmsble: types and helpers to implement BMS plugins.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -9,16 +10,24 @@ from dataclasses import dataclass
 from itertools import takewhile
 from typing import Any, Final, Literal, TypedDict
 
-from aiobmsble import BMSProblem, Limit, PrbType, Severity
+from bleak.uuids import normalize_uuid_str
+from crcmod.predefined import mkPredefinedCrcFun
+
+from aiobmsble import BMSProblem, Limit, PrbType, Severity, TSKind
 
 __all__: list[str] = [
+    "UINT8_MAX",
+    "UINT16_MAX",
     "BMSDp",
     "BMSPackValue",
     "BMSPrbDef",
     "BMSValue",
+    "CellDp",
     "CommonValue",
+    "GattDef",
     "LimitDp",
     "MatcherPattern",
+    "TempDp",
     "ThresholdAttr",
     "b2str",
     "crc8",
@@ -30,6 +39,10 @@ __all__: list[str] = [
     "lstr2int",
     "swap32",
 ]
+
+# unsigned integer limits used for range checks
+UINT8_MAX: Final[int] = 0xFF
+UINT16_MAX: Final[int] = 0xFFFF
 
 type CommonValue = Literal[
     "battery_health",
@@ -44,7 +57,7 @@ type CommonValue = Literal[
     "design_capacity",
     "power",
     "temp_count",
-    "temperature",
+    "temperatures",
     "voltage",
 ]
 
@@ -56,13 +69,14 @@ type BMSValue = Literal[
     "problem",
     "runtime",
     "balancer",
+    "balancing_cells",
     "balance_current",
     "heater_current",
     "pack_count",
     "problem_code",
     "problems",
-    "chrg_mosfet",
-    "dischrg_mosfet",
+    "charge_mosfet",
+    "discharge_mosfet",
     "heater",
 ]
 
@@ -99,6 +113,33 @@ class BMSDp[K: (BMSValue, BMSPackValue)]:
     idx: int = -1  # array index containing the message to be parsed
 
 
+@dataclass(frozen=True, slots=True)
+class CellDp:
+    """Location and conversion of a cell voltage array in a raw frame."""
+
+    start: int  # byte offset of the first cell
+    values: int = 1  # number of cells to read
+    size: int = 2  # size in bytes per cell
+    gap: int = 0  # bytes to skip between cells
+    byteorder: Literal["little", "big"] = "big"  # byte order of the values
+    divider: int = 1000  # raw value divided by, e.g. 1000 (mV -> V)
+
+
+@dataclass(frozen=True, slots=True)
+class TempDp:
+    """Location and conversion of a temperature sensor array in a raw frame."""
+
+    start: int  # byte offset of the first sensor
+    values: int = 1  # number of sensors to read
+    size: int = 2  # size in bytes per sensor
+    gap: int = 0  # bytes to skip between sensors
+    byteorder: Literal["little", "big"] = "big"  # byte order of the values
+    signed: bool = True  # signed value
+    offset: float = 0.0  # raw value shifted by before division (e.g. Kelvin 273.15)
+    divider: int = 1  # raw value divided by, e.g. 10 (°C x 10 -> °C)
+    types: tuple[TSKind, ...] = ()  # sensor types in parsing sequence, empty: GENERIC
+
+
 type ThresholdAttr = Literal["trip", "release", "delay"]
 
 
@@ -114,6 +155,25 @@ class LimitDp:
     offset: float = 0.0
     signed: bool = False
     invalid: int | None = None  # sentinel raw value meaning "disabled"
+
+
+@dataclass(frozen=True, slots=True)
+class GattDef:
+    """GATT services and characteristics used to communicate with a BMS.
+
+    Service UUIDs are normalized with `bleak.uuids.normalize_uuid_str()` upon initialization,
+    so that `services` always holds the 128-bit lower-case string form.
+    """
+
+    services: tuple[str, ...]  # UUIDs of the services required by the BMS
+    rx: str  # UUID (16/32/128-bit) of the characteristic providing notifications
+    tx: str | None = None  # UUID (16/32/128-bit) of the write characteristic, None: receive-only
+
+    def __post_init__(self) -> None:
+        """Normalize the service UUIDs."""
+        object.__setattr__(
+            self, "services", tuple(normalize_uuid_str(uuid) for uuid in self.services)
+        )
 
 
 class MatcherPattern(TypedDict, total=False):
@@ -132,7 +192,7 @@ class MatcherPattern(TypedDict, total=False):
     local_name: str  # name pattern that supports Unix shell-style wildcards
     manufacturer_data_start: list[int]  # start bytes of manufacturer data
     manufacturer_id: int  # required manufacturer ID
-    oui: str  # required OUI used in the MAC address (first 3 bytes)
+    oui: str  # required OUI "AA:BB:CC" (case-insensitive), the first 3 MAC bytes
     service_data_uuid: str  # service data for the service UUID
     service_uuid: str  # 128-bit UUID that the device must advertise
     connectable: bool  # True if active connections to the device are required
@@ -210,7 +270,7 @@ def lstr2int(string: str) -> int:
     return int("".join(takewhile(str.isdigit, string)))
 
 
-def swap32(value: int, signed: bool = False) -> int:
+def swap32(value: int, *, signed: bool = False) -> int:
     """Swap high and low 16bit in 32bit integer."""
     value = ((value >> 16) & 0xFFFF) | (value & 0xFFFF) << 16
     if signed and value & 0x80000000:
@@ -218,14 +278,12 @@ def swap32(value: int, signed: bool = False) -> int:
     return value
 
 
+_CRC_MODBUS: Final = mkPredefinedCrcFun("modbus")
+
+
 def crc_modbus(data: bytes | bytearray) -> int:
     """Calculate CRC-16/MODBUS."""
-    crc: int = 0xFFFF
-    for i in data:
-        crc ^= i & 0xFF
-        for _ in range(8):
-            crc = (crc >> 1) ^ 0xA001 if crc % 2 else (crc >> 1)
-    return crc & 0xFFFF
+    return _CRC_MODBUS(data)
 
 
 def lrc_modbus(data: bytes | bytearray) -> int:
@@ -233,26 +291,20 @@ def lrc_modbus(data: bytes | bytearray) -> int:
     return ((sum(data) ^ 0xFFFF) + 1) & 0xFFFF
 
 
+_CRC_XMODEM: Final = mkPredefinedCrcFun("xmodem")
+
+
 def crc_xmodem(data: bytes | bytearray) -> int:
     """Calculate CRC-16-CCITT XMODEM."""
-    crc: int = 0x0000
-    for byte in data:
-        crc ^= byte << 8
-        for _ in range(8):
-            crc = (crc << 1) ^ 0x1021 if (crc & 0x8000) else (crc << 1)
-    return crc & 0xFFFF
+    return _CRC_XMODEM(data)
+
+
+_CRC8_MAXIM: Final = mkPredefinedCrcFun("crc-8-maxim")
 
 
 def crc8(data: bytes | bytearray) -> int:
     """Calculate CRC-8/MAXIM-DOW."""
-    crc: int = 0x00
-
-    for byte in data:
-        crc ^= byte
-        for _ in range(8):
-            crc = (crc >> 1) ^ 0x8C if crc & 0x1 else crc >> 1
-
-    return crc & 0xFF
+    return _CRC8_MAXIM(data)
 
 
 def crc_sum(data: bytes | bytearray, size: int = 1) -> int:

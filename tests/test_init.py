@@ -1,4 +1,9 @@
-"""Test aiobmsble library interface classes."""
+"""Test aiobmsble library interface classes.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 from typing import Final
 
@@ -13,7 +18,7 @@ from aiobmsble import BMSConfig, TempSensor as TS, TSKind
     [("sensitive", True), ("", False)],
     ids=["secret-set", "secret-empty"],
 )
-def test_BMSConfig_repr_hides_secret(secret: str, expected: bool) -> None:
+def test_bmsconfig_repr_hides_secret(secret: str, expected: bool) -> None:
     """Indicate whether a secret is set without exposing its value."""
     config = BMSConfig(secret=secret)
 
@@ -28,7 +33,7 @@ def test_dropped_re_exports() -> None:
     assert not hasattr(aiobmsble, "bms_identify")
 
 
-def test_TempSensor() -> None:
+def test_tempsensor() -> None:
     """Test correct behaviour of TS and with int, float."""
     # Test equality with float
     assert TS(3.14) == 3.14
@@ -71,12 +76,13 @@ def test_TempSensor() -> None:
     assert len(s) == 1
 
     # Test __repr__
-    assert repr(TS(3.14)) == "TempSensor(3.14, <TSKind.GENERIC: 0>)"
-    assert repr(TS(5.0, TSKind.CELL)) == "TempSensor(5.0, <TSKind.CELL: 1>)"
-    assert repr(TS(25, TSKind.PCB)) == "TempSensor(25, <TSKind.PCB: 5>)"
+    assert repr(TS(3.14)) == "TempSensor(3.14)"
+    assert repr(TS(3.14, TSKind.GENERIC)) == "TempSensor(3.14)"
+    assert repr(TS(5.0, TSKind.CELL)) == "TempSensor(5.0, TSKind.CELL)"
+    assert repr(TS(25, TSKind.PCB)) == "TempSensor(25, TSKind.PCB)"
 
 
-def test_TempSensor_conversion() -> None:
+def test_tempsensor_conversion() -> None:
     """Test int() and round() operate on the value of TS."""
     assert int(TS(21.6, TSKind.CELL)) == 21
     assert int(TS(-2.7)) == -2
@@ -85,7 +91,7 @@ def test_TempSensor_conversion() -> None:
     assert round(TS(21.66), 1) == 21.7
 
 
-def test_TempSensor_format() -> None:
+def test_tempsensor_format() -> None:
     """Test format() delegates to the value of TS."""
     assert f"{TS(21.66):.1f}" == "21.7"
     assert f"{TS(-2.5, TSKind.CELL):06.2f}" == "-02.50"
@@ -94,7 +100,7 @@ def test_TempSensor_format() -> None:
     assert format(TS(7.0), "") == "7.0"
 
 
-def test_TempSensor_ordering() -> None:
+def test_tempsensor_ordering() -> None:
     """Test ordering of TS by value with TS, int and float."""
     assert TS(1.0, TSKind.CELL) < TS(2.0)
     assert TS(2.0, TSKind.CELL) <= TS(2.0, TSKind.MOSFET)
@@ -104,10 +110,10 @@ def test_TempSensor_ordering() -> None:
     assert 2 < TS(3) <= 3.0
     assert max([TS(1.0), TS(5.0, TSKind.MOSFET), TS(3.0)]) == TS(5.0, TSKind.MOSFET)
     with pytest.raises(TypeError):
-        assert TS(1.0) < "2"  # type: ignore[operator]
+        assert TS(1.0) < "2"
     with pytest.raises(TypeError):
-        assert TS(1.0) <= "2"  # type: ignore[operator]
+        assert TS(1.0) <= "2"
     with pytest.raises(TypeError):
-        assert TS(1.0) > "2"  # type: ignore[operator]
+        assert TS(1.0) > "2"
     with pytest.raises(TypeError):
-        assert TS(1.0) >= "2"  # type: ignore[operator]
+        assert TS(1.0) >= "2"

@@ -1,4 +1,9 @@
-"""Test the Rolls VB-series BMS implementation."""
+"""Test the Rolls VB-series BMS implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 from collections.abc import Buffer
 from typing import Final
@@ -44,7 +49,7 @@ _RESULT: Final[BMSSample] = {
     "cycle_charge": 117.1,
     "cycle_energy": 3114.86,
     "cycles": 2,
-    "temperature": [TS(17.0, TSKind.GENERIC), TS(17.0, TSKind.GENERIC)],
+    "temperatures": [TS(17.0, TSKind.GENERIC), TS(17.0, TSKind.GENERIC)],
     "cell_count": 8,
     "delta_cell_voltage": 0.003,
     "power": 0.0,
@@ -124,7 +129,7 @@ async def test_update(
     monkeypatch.setattr(MockRollsVBBleakClient, "RESP", _RESP)
     patch_bleak_client(MockRollsVBBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT
 

@@ -1,7 +1,12 @@
-"""Test the Saftkiste BMS implementation."""
+"""Test the Saftkiste BMS implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 from collections.abc import Buffer
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Final
 from uuid import UUID
 from zlib import crc32
@@ -67,7 +72,7 @@ _RESULT_DEFS: Final[BMSSample] = {
     "balancer": False,
     "heater": False,
     "problem_code": 0,
-    "temperature": [TS(6.89, TSKind.CELL), TS(7.66, TSKind.PCB)],
+    "temperatures": [TS(6.89, TSKind.CELL), TS(7.66, TSKind.PCB)],
 }
 
 
@@ -99,7 +104,7 @@ class MockSaftkisteBleakClient(MockBleakClient):
         if data_b.startswith(self._AUTH_PREFIX) and (
             data_b[3:9] != self._AUTH_SECRET
             or crc32(data_b[:-1]) & 0xFF != data_b[-1]
-            or not (0 < datetime.now().timestamp() - int.from_bytes(data_b[-5:-1], "little") < 1)
+            or not (0 < datetime.now(UTC).timestamp() - int.from_bytes(data_b[-5:-1], "little") < 1)
         ):
             self._notify_callback("MockSaftkisteBleakClient", self._AUTH_FAIL_MSG)
             return
@@ -114,8 +119,7 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
     patch_bleak_client(MockSaftkisteBleakClient)
 
     bms = BMS(
-        generate_ble_device(),
-        BMSConfig(keep_alive=keep_alive_fixture, secret="123456"),
+        generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture, secret="123456")
     )
 
     assert await bms.update() == _RESULT_DEFS
@@ -155,7 +159,7 @@ async def test_invalid_response(
     )
     patch_bleak_client(MockSaftkisteBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(secret="123456"))
+    bms = BMS(generate_ble_device(), config=BMSConfig(secret="123456"))
 
     result: BMSSample = {}
     with pytest.raises((TimeoutError, ValueError)):
@@ -182,7 +186,7 @@ async def test_invalid_secret(
 
     patch_bleak_client(MockSaftkisteBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(secret=secret))
+    bms = BMS(generate_ble_device(), config=BMSConfig(secret=secret))
 
     result: BMSSample = {}
     with pytest.raises(exception):
@@ -197,7 +201,7 @@ async def test_device_info(patch_bleak_client) -> None:
 
     patch_bleak_client(MockSaftkisteBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(secret="123456"))
+    bms = BMS(generate_ble_device(), config=BMSConfig(secret="123456"))
 
     assert await bms.device_info() == MockBleakClient.default_info | {
         "hw_version": "0.4",

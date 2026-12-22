@@ -1,4 +1,9 @@
-"""Test the C4S100-family BMS implementation (derived from VatrerBMS)."""
+"""Test the C4S100-family BMS implementation (derived from VatrerBMS).
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 from collections.abc import Buffer
 from typing import Final
@@ -38,7 +43,7 @@ _RESULT_DEFS: Final[BMSSample] = {
     "delta_cell_voltage": 0.01,
     "cell_count": 4,
     "cell_voltages": [3.337, 3.33, 3.329, 3.339],
-    "temperature": [TS(28.0, TSKind.MOSFET), TS(27.0, TSKind.AMBIENT)],
+    "temperatures": [TS(28.0, TSKind.MOSFET), TS(27.0, TSKind.AMBIENT)],
     "battery_charging": False,
     "cycle_energy": 1228.626,
     "power": -45.589,
@@ -75,7 +80,7 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
     patch_bleak_client(MockC4SBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS
 

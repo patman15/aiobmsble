@@ -1,4 +1,9 @@
-"""Test the LiPower BMS implementation."""
+"""Test the LiPower BMS implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 from collections.abc import Buffer
 from typing import Final
@@ -9,6 +14,7 @@ import pytest
 
 from aiobmsble import BMSConfig, BMSProblem, BMSSample, PrbType, Severity
 from aiobmsble.bms.lipower_bms import BMS
+from aiobmsble.plugin import crc_modbus
 from tests.bluetooth import generate_ble_device
 from tests.conftest import MockBleakClient
 from tests.test_basebms import BMSBasicTests
@@ -141,7 +147,7 @@ async def test_update(
     monkeypatch.setattr(MockLiPwrBleakClient, "_RESP", _PROTO_DEFS[protocol_type])
     patch_bleak_client(MockLiPwrBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS[protocol_type]
 
@@ -149,6 +155,30 @@ async def test_update(
     await bms.update()
     assert bms.is_connected is keep_alive_fixture
 
+    await bms.disconnect()
+
+
+async def test_charging_current(
+    monkeypatch: pytest.MonkeyPatch, patch_bleak_client, patch_bms_timeout
+) -> None:
+    """Test that a cleared direction byte results in a positive current."""
+
+    patch_bms_timeout()
+    frame: bytearray = bytearray(_PROTO_DEFS[0x22][:-2])
+    frame[12] = 0x00
+    monkeypatch.setattr(
+        MockLiPwrBleakClient,
+        "_RESP",
+        bytes(frame) + crc_modbus(frame).to_bytes(2, "little"),
+    )
+    patch_bleak_client(MockLiPwrBleakClient)
+
+    bms = BMS(generate_ble_device())
+    assert await bms.update() == _RESULT_DEFS[0x22] | {
+        "current": 0.08,
+        "power": 1.096,
+        "battery_charging": True,
+    }
     await bms.disconnect()
 
 

@@ -1,36 +1,37 @@
 """Module to support CBT Power VB series BMS.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 from functools import lru_cache
-import logging
 from string import hexdigits
-from typing import Final
+from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.backends.device import BLEDevice
 from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSConfig, BMSInfo, BMSSample
+from aiobmsble import BMSInfo, BMSSample
+from aiobmsble._validation import ensure
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
-from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, lrc_modbus
+from aiobmsble.plugin import BMSDp, BMSValue, CellDp, GattDef, MatcherPattern, TempDp, lrc_modbus
 
 
 class BMS(BaseBMS):
     """CBT Power VB series battery class implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "Creabest", "model": "VB series"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Creabest", "model": "VB series"}
+    GATT: ClassVar[GattDef] = GattDef(services=("ffe0", "ffe5"), rx="ffe4", tx="ffe9")
     _HEAD: Final[bytes] = b"\x7e"
     _TAIL: Final[bytes] = b"\x0d"
-    _CMD_VER: Final[int] = 0x11  # TX protocol version
-    _RSP_VER: Final[bytes] = b"\x22"  # RX protocol version
+    _CMD_VER: int = 0x11  # TX protocol version
+    _RSP_VER: bytes = b"\x22"  # RX protocol version
     _LEN_POS: Final[int] = 9
     _MIN_LEN: Final[int] = _LEN_POS + 3 + len(_HEAD) + len(_TAIL) + 4
-    _MAX_LEN: Final[int] = 255
-    _CELL_POS: Final[int] = 6
+    _MAX_DATA_LEN: Final[int] = 0xFFF
+    _CELL_POS: int = 6
 
     _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp("voltage", 2, 2, False, lambda x: x / 10),
@@ -41,43 +42,25 @@ class BMS(BaseBMS):
     )
     _FIELDS_END: Final[int] = max(field.pos + field.size for field in _FIELDS)
 
-    def __init__(
-        self,
-        ble_device: BLEDevice,
-        config: BMSConfig | None = None,
-        logger: logging.Logger | None = None,
-    ) -> None:
+    @override
+    def _init_state(self) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config, logger)
         self._msg: bytes = b""
         self._exp_len: int = 0
 
     @staticmethod
-    def matcher_dict_list() -> list[MatcherPattern]:
+    @override
+    def _device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
-        return [
+        return (
             {  # Creabest
                 "local_name": "VB?????????",
                 "service_uuid": normalize_uuid_str("fff0"),
                 "connectable": True,
             },
-        ]
+        )
 
-    @staticmethod
-    def uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("ffe0"), normalize_uuid_str("ffe5"))
-
-    @staticmethod
-    def uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "ffe4"
-
-    @staticmethod
-    def uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "ffe9"
-
+    @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
 
@@ -85,7 +68,7 @@ class BMS(BaseBMS):
             self._frame.clear()
             try:
                 length: Final[int] = int(data[BMS._LEN_POS : BMS._LEN_POS + 4], 16)
-                self._exp_len = length & 0xFFF
+                self._exp_len = length & BMS._MAX_DATA_LEN
                 if BMS._lencs(length) != length >> 12:
                     self._exp_len = 0
                     self._log.debug("incorrect length checksum")
@@ -131,7 +114,11 @@ class BMS(BaseBMS):
     @lru_cache(maxsize=32)
     def _cmd(cmd: int, dev_id: int = 1, data: bytes = b"") -> bytes:
         """Assemble a Seplos VB series command."""
-        assert len(data) <= 0xFFF
+        ensure(
+            len(data) <= BMS._MAX_DATA_LEN,
+            ValueError,
+            f"data length must be <= {BMS._MAX_DATA_LEN}, got {len(data)}",
+        )
         cdat: Final[bytes] = data + int.to_bytes(dev_id)
         frame = bytearray([BMS._CMD_VER, dev_id, 0x46, cmd])
         frame.extend(int.to_bytes(len(cdat) * 2 + (BMS._lencs(len(cdat) * 2) << 12), 2, "big"))
@@ -139,6 +126,7 @@ class BMS(BaseBMS):
         frame.extend(int.to_bytes(lrc_modbus(frame.hex().upper().encode()), 2, "big"))
         return BMS._HEAD + frame.hex().upper().encode() + BMS._TAIL
 
+    @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
 
@@ -151,13 +139,15 @@ class BMS(BaseBMS):
             raise BMSDataError
         result["temp_count"] = temp_count
         result["cell_voltages"] = BMS._decode_cells(
-            self._msg, cells=result.get("cell_count", 0), start=BMS._CELL_POS + 1
+            self._msg, CellDp(values=result.get("cell_count", 0), start=BMS._CELL_POS + 1)
         )
-        result["temperature"] = BMS._decode_temp(
+        result["temperatures"] = BMS._decode_temp(
             self._msg,
-            values=result.get("temp_count", 0),
-            start=temp_pos + 1,
-            divider=10,
+            TempDp(
+                start=temp_pos + 1,
+                values=result.get("temp_count", 0),
+                divider=10,
+            ),
         )
 
         result |= BMS._decode_data(

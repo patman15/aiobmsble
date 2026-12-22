@@ -1,4 +1,9 @@
-"""Test the E&J technology BMS implementation."""
+"""Test the E&J technology BMS implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 from collections.abc import Buffer
 from typing import Final
@@ -29,12 +34,13 @@ _RESULT_DEFS: Final[BMSSample] = {
     "design_capacity": 105,
     "cycle_energy": 1829.443,
     "runtime": 172825,
-    "temperature": [TS(23), TS(22), TS(-2)],
+    "temperatures": [TS(23), TS(22), TS(-2)],
     "temp_count": 3,
     "cycles": 3,
     "problem": False,
     "problem_code": 0,
-    "balancer": 0,
+    "balancing_cells": 0,
+    "balancer": False,
     "heater": False,
 }
 
@@ -85,7 +91,7 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
     patch_bleak_client(MockRedodoBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS
 
@@ -164,7 +170,7 @@ async def test_short_frame(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) 
 
     bms = BMS(generate_ble_device())
 
-    assert (await bms.update()).get("temperature") == []
+    assert (await bms.update()).get("temperatures") == []
 
     await bms.disconnect()
 
@@ -240,7 +246,7 @@ async def test_temp_sensor_detection(monkeypatch: pytest.MonkeyPatch, patch_blea
 
         assert await bms.update() == _RESULT_DEFS | {
             "temp_count": expected[0],
-            "temperature": expected[1],
+            "temperatures": expected[1],
         }
 
     await bms.disconnect()

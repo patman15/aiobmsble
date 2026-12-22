@@ -1,26 +1,25 @@
 """Module to support Pro BMS.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 import asyncio
-import logging
-from typing import Final
+from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.backends.device import BLEDevice
-from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSConfig, BMSInfo, BMSSample, TempSensor
+from aiobmsble import BMSInfo, BMSSample, TempSensor
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern
+from aiobmsble.plugin import BMSDp, BMSValue, GattDef, MatcherPattern
 
 
 class BMS(BaseBMS):
     """Pro BMS Smart Shunt class implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "Pro BMS", "model": "Smart Shunt"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Pro BMS", "model": "Smart Shunt"}
+    GATT: ClassVar[GattDef] = GattDef(services=("fff0",), rx="fff4", tx="fff3")
     _HEAD: Final[bytes] = b"\x55\xaa"
     _MIN_LEN: Final[int] = 5
     _INIT_RESP: Final[int] = 0x03
@@ -43,7 +42,7 @@ class BMS(BaseBMS):
         ),
         BMSDp("problem_code", 15, 4, False, lambda x: x & 0x7F),
         BMSDp(
-            "temperature",
+            "temperatures",
             16,
             3,
             False,
@@ -54,43 +53,25 @@ class BMS(BaseBMS):
         BMSDp("power", 32, 4, False, lambda x: x / 100),
     )
 
-    def __init__(
-        self,
-        ble_device: BLEDevice,
-        config: BMSConfig | None = None,
-        logger: logging.Logger | None = None,
-    ) -> None:
+    @override
+    def _init_state(self) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config, logger)
         self._valid_reply: int = BMS._RT_DATA
         self._msg: bytes = b""
 
     @staticmethod
-    def matcher_dict_list() -> list[MatcherPattern]:
+    @override
+    def _device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
-        return [
+        return (
             MatcherPattern(
                 local_name="Pro BMS",
-                service_uuid=BMS.uuid_services()[0],
+                service_uuid=BMS.GATT.services[0],
                 connectable=True,
-            )
-        ]
+            ),
+        )
 
-    @staticmethod
-    def uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("fff0"),)
-
-    @staticmethod
-    def uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "fff4"
-
-    @staticmethod
-    def uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "fff3"
-
+    @override
     async def _init_connection(
         self, char_notify: BleakGATTCharacteristic | int | str | None = None
     ) -> None:
@@ -105,6 +86,7 @@ class BMS(BaseBMS):
 
         self._valid_reply = BMS._RT_DATA
 
+    @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         self._log.debug("RX BLE data: %s", data)
 
@@ -124,6 +106,7 @@ class BMS(BaseBMS):
         self._msg = bytes(data)
         self._msg_event.set()
 
+    @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
 

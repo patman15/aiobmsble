@@ -1,20 +1,32 @@
 """Module to support LULIS BMS (LK86xx Telink BLE module).
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 from functools import lru_cache
-import logging
-from typing import Final
+from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.backends.device import BLEDevice
 
-from aiobmsble import BMSConfig, BMSInfo, BMSLimits, BMSSample, Limit, PrbType as PT, Severity
+from aiobmsble import BMSInfo, BMSLimits, BMSSample, Limit, PrbType as PT, Severity
+from aiobmsble._validation import ensure
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
-from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, LimitDp, MatcherPattern, b2str, crc_sum
+from aiobmsble.plugin import (
+    UINT8_MAX,
+    BMSDp,
+    BMSPrbDef,
+    BMSValue,
+    CellDp,
+    GattDef,
+    LimitDp,
+    MatcherPattern,
+    TempDp,
+    b2str,
+    crc_sum,
+)
 
 # problem code: alarm (4 bytes), protection (4 bytes) and fault (2 bytes) words, little endian
 _PRB_SHIFT_PROTECT: Final[int] = 32
@@ -24,7 +36,12 @@ _PRB_SHIFT_FAULT: Final[int] = 64
 class BMS(BaseBMS):
     """LULIS BMS implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "LULIS", "model": "LK86xx"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "LULIS", "model": "LK86xx"}
+    GATT: ClassVar[GattDef] = GattDef(
+        services=("00010203-0405-0607-0809-0a0b0c0dffe0",),
+        rx="00010203-0405-0607-0809-0a0b0c0dffe1",
+        tx="00010203-0405-0607-0809-0a0b0c0dffe2",
+    )
     _HEAD: Final[bytes] = b"\x3b\x7e"  # start of response
     _REQ_HEAD: Final[bytes] = b"\x3a\x7e\x01\x01"  # start of read request
     _MIN_LEN: Final[int] = 7  # head (3), flag, cmd, length, checksum
@@ -42,8 +59,8 @@ class BMS(BaseBMS):
         BMSDp("battery_level", 4, 2, True, lambda x: x / 50, _CMD_PACK),
         BMSDp("battery_health", 6, 2, True, idx=_CMD_PACK),
         BMSDp("problem_code", 26, 10, False, lambda x: x & BMS._PRB_MASK, _CMD_PACK),
-        BMSDp("chrg_mosfet", 36, 1, False, lambda x: bool(x & 0x40), _CMD_PACK),
-        BMSDp("dischrg_mosfet", 36, 1, False, lambda x: bool(x & 0x80), _CMD_PACK),
+        BMSDp("charge_mosfet", 36, 1, False, lambda x: bool(x & 0x40), _CMD_PACK),
+        BMSDp("discharge_mosfet", 36, 1, False, lambda x: bool(x & 0x80), _CMD_PACK),
         BMSDp("cycles", 2, 2, True, idx=_CMD_CYCLES),
         BMSDp("design_capacity", 6, 2, True, lambda x: x // 100, _CMD_CYCLES),
     )
@@ -161,7 +178,7 @@ class BMS(BaseBMS):
         (PT.SYSTEM_UT, ""),
         (PT.DISCHARGE_OC, "Discharge overcurrent (instant)"),
     )
-    _PROBLEMS: tuple[BMSPrbDef, ...] = (
+    _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = (
         *(
             BMSPrbDef(1 << bit, kind, Severity.WARN, text=text)
             for bit, (kind, text) in enumerate(_STATUS_PROBLEMS)
@@ -177,45 +194,27 @@ class BMS(BaseBMS):
         BMSPrbDef(1 << (_PRB_SHIFT_FAULT + 4), PT.SHORT_CIRCUIT),
     )
 
-    def __init__(
-        self,
-        ble_device: BLEDevice,
-        config: BMSConfig | None = None,
-        logger: logging.Logger | None = None,
-    ) -> None:
+    @override
+    def _init_state(self) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config, logger)
         self._msg: dict[int, bytes] = {}
         self._exp_cmd: int = -1
 
     @staticmethod
-    def matcher_dict_list() -> list[MatcherPattern]:
+    @override
+    def _device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the advertisement patterns used to identify the BMS."""
-        return [{"local_name": "LK86??-??????", "connectable": True}]
-
-    @staticmethod
-    def uuid_services() -> tuple[str, ...]:
-        """Return list of 128-bit UUIDs of services required by BMS."""
-        return ("00010203-0405-0607-0809-0a0b0c0dffe0",)
-
-    @staticmethod
-    def uuid_rx() -> str:
-        """Return 128-bit UUID of characteristic that provides notification/read property."""
-        return "00010203-0405-0607-0809-0a0b0c0dffe1"
-
-    @staticmethod
-    def uuid_tx() -> str:
-        """Return 128-bit UUID of characteristic that provides write property."""
-        return "00010203-0405-0607-0809-0a0b0c0dffe2"
+        return ({"local_name": "LK86??-??????", "connectable": True},)
 
     @staticmethod
     @lru_cache(maxsize=8)
     def _cmd(cmd: int) -> bytes:
         """Return the read request frame for the given command."""
-        assert 0 <= cmd <= 0xFF
+        ensure(0 <= cmd <= UINT8_MAX, ValueError, f"unsupported command: {cmd}")
         frame: Final[bytes] = BMS._REQ_HEAD + cmd.to_bytes(1) + b"\x00"
         return frame + crc_sum(frame).to_bytes(1)
 
+    @override
     async def _fetch_device_info(self) -> BMSInfo:
         """Fetch the device information via BLE."""
         return BMSInfo(
@@ -223,6 +222,7 @@ class BMS(BaseBMS):
             serial_number=b2str(await self._request(BMS._CMD_SERIAL)),
         )
 
+    @override
     async def _fetch_limits(self) -> BMSLimits:
         """Fetch the protection thresholds via BLE."""
         limits: BMSLimits = {}
@@ -234,6 +234,7 @@ class BMS(BaseBMS):
             limits |= BMS._decode_limits(fields, payload, byteorder="little")
         return limits
 
+    @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
         self._log.debug("RX BLE data: %s", data)
@@ -266,6 +267,7 @@ class BMS(BaseBMS):
         await self._await_msg(BMS._cmd(cmd))
         return self._msg[cmd]
 
+    @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
         for cmd in (BMS._CMD_PACK, BMS._CMD_TEMPS, BMS._CMD_CELLS, BMS._CMD_CYCLES):
@@ -276,16 +278,18 @@ class BMS(BaseBMS):
         temps: Final[bytes] = self._msg[BMS._CMD_TEMPS]
         cells: Final[bytes] = self._msg[BMS._CMD_CELLS]
         cell_cnt: Final[int] = int.from_bytes(cells[:2], "little")
-        result["temperature"] = BMS._decode_temp(
+        result["temperatures"] = BMS._decode_temp(
             temps,
-            start=2,
-            values=int.from_bytes(temps[:2], "little"),
-            byteorder="little",
-            offset=BMS._TEMP_OFFSET,
-            divider=10,
+            TempDp(
+                values=int.from_bytes(temps[:2], "little"),
+                start=2,
+                byteorder="little",
+                offset=BMS._TEMP_OFFSET,
+                divider=10,
+            ),
         )
-        result["balancer"] = int.from_bytes(cells[2 : 2 + (cell_cnt + 7) // 8], "little")
+        result["balancing_cells"] = int.from_bytes(cells[2 : 2 + (cell_cnt + 7) // 8], "little")
         result["cell_voltages"] = BMS._decode_cells(
-            cells, cells=cell_cnt, start=2 + (cell_cnt + 7) // 8, byteorder="little"
+            cells, CellDp(values=cell_cnt, start=2 + (cell_cnt + 7) // 8, byteorder="little")
         )
         return result

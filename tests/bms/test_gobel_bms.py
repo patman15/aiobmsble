@@ -1,4 +1,9 @@
-"""Test the Gobel Power BLE BMS implementation."""
+"""Test the Gobel Power BLE BMS implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 from collections.abc import Buffer
 from typing import Final
@@ -48,19 +53,19 @@ _RESULT_MAIN_DATA: Final[BMSSample] = {
     "battery_level": 97,
     "cell_count": 4,
     "cell_voltages": [3.327, 3.33, 3.33, 3.329],
-    "chrg_mosfet": True,
+    "charge_mosfet": True,
     "current": 0.0,
     "cycle_energy": 4193.316,
     "cycle_charge": 315.05,
     "cycles": 1,
     "delta_cell_voltage": 0.003,
     "design_capacity": 324,
-    "dischrg_mosfet": True,
+    "discharge_mosfet": True,
     "power": 0.0,
     "problem": False,
     "problem_code": 0,
     "temp_count": 1,
-    "temperature": [TS(20.9), TS(21.1, TSKind.MOSFET)],
+    "temperatures": [TS(20.9), TS(21.1, TSKind.MOSFET)],
     "voltage": 13.31,
 }
 
@@ -137,7 +142,7 @@ async def test_update(
     monkeypatch.setattr(MockGobelBleakClient, "_RESP", _FRAME_MAIN_DATA)
     patch_bleak_client(MockGobelBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT_MAIN_DATA
 
@@ -281,7 +286,7 @@ def _build_test_frame(reg_values: dict[int, int]) -> bytearray:
         # Zero cells - empty cell_voltages list
         ({15: 0}, "cell_voltages", []),
         # Zero temp sensors with invalid MOSFET temp - empty temperature list
-        ({46: 0, 57: 0xFFFF}, "temperature", []),
+        ({46: 0, 57: 0xFFFF}, "temperatures", []),
         # Alarm flags set (6-byte big-endian: 0x000100020003)
         ({8: 0x0001, 9: 0x0002, 10: 0x0003}, "problem_code", 0x000100020003),
         # Zero capacity values are included as 0 (framework pattern)
@@ -328,7 +333,7 @@ async def test_fet_temp_ffff_invalid(monkeypatch: pytest.MonkeyPatch, patch_blea
     result: BMSSample = await bms.update()
 
     # Should only have one temperature (not the invalid MOSFET temp)
-    assert result.get("temperature", []) == [25.0]
+    assert result.get("temperatures", []) == [25.0]
 
     await bms.disconnect()
 

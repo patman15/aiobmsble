@@ -1,4 +1,9 @@
-"""Test the Buknuwo BMS implementation."""
+"""Test the Buknuwo BMS implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 from collections.abc import Buffer
 from typing import Final
@@ -32,11 +37,11 @@ class MockBuknuwoBleakClient(MockBleakClient):
             b"\x00\x00\xdb\x32"
         ),  #  cell temperature
         b"\x01\x03\x00\x2e\x00\x01\xe4\x03": (b"\x01\x03\x02\x00\x01\x79\x84"),  #  info
-        b"\x01\x03\x00\x39\x00\x01\x54\x07": b"\x01\x03\x02\x00\xbb\xf8\x37",  #  MOS FET temperature
-        b"\x01\x03\x00\x09\x00\x03\xd5\xc9": b"\x01\x03\x06\x00\x00\x00\x00\x0c\x00\x24\x75",  #  info
+        b"\x01\x03\x00\x39\x00\x01\x54\x07": b"\x01\x03\x02\x00\xbb\xf8\x37",  #  MOSFET temperature
+        b"\x01\x03\x00\x09\x00\x03\xd5\xc9": b"\x01\x03\x06\x00\x00\x00\x00\x0c\x00\x24\x75",
         b"\x01\x03\x00\x02\x00\x01\x25\xca": (b"\x01\x03\x02\x00\x61\x79\xac"),  #  SoC
-        b"\x01\x03\x00\x01\x00\x01\xd5\xca": b"\x01\x03\x02\x05\x46\x3a\xe6",  #  voltage
-        b"\x01\x03\x00\x00\x00\x01\x84\x0a": b"\x01\x03\x02\xde\x78\xe1\xc6",  #  current
+        b"\x01\x03\x00\x01\x00\x01\xd5\xca": b"\x01\x03\x02\x05\x46\x3a\xe6",  # voltage
+        b"\x01\x03\x00\x00\x00\x01\x84\x0a": b"\x01\x03\x02\xde\x78\xe1\xc6",  # current
         b"\x01\x03\x00\xa2\x00\x01\x25\xe8": b"\x01\x03\x02\x23\x28\xa1\x6a",
         b"\x01\x03\x00\x00\x00\x0d\x84\x0f": (
             b"\x01\x03\x1a\x01\x84\x05\x59\x00\x63\x00\x64\x20\x56\x20\xa1\x23\x28\x00\x01\x00\x00"
@@ -73,14 +78,14 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
     patch_bleak_client(MockBuknuwoBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == {
         "battery_level": 99,
         "battery_health": 100,
         "cycles": 1,
-        "chrg_mosfet": True,
-        "dischrg_mosfet": True,
+        "charge_mosfet": True,
+        "discharge_mosfet": True,
         "voltage": 13.69,
         "current": 3.88,
         "battery_charging": True,
@@ -88,7 +93,7 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
         "cycle_charge": 82.78,
         "design_capacity": 90,
         "temp_count": 1,
-        "temperature": [TS(18.7, TSKind.MOSFET), TS(19.5, TSKind.CELL)],
+        "temperatures": [TS(18.7, TSKind.MOSFET), TS(19.5, TSKind.CELL)],
         "power": 53.117,
         "problem": True,
         "problem_code": 0x480000000,

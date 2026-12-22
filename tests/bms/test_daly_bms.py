@@ -1,4 +1,9 @@
-"""Test the Daly BMS implementation."""
+"""Test the Daly BMS implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 from collections.abc import Buffer
 from typing import Final
@@ -28,9 +33,9 @@ _PROTO_DEFS: Final[dict[int, dict[bytes, bytes]]] = {
             b"\x00\x00\x00\x00\x8c\x75\x4e\x03\x84\x10\x3d\x10\x1f\x00\x00\x00\x00\x00\x00\x0d"
             b"\x80\x00\x04\x00\x04\x00\x39\x00\x01\x00\x00\x00\x01\x10\x2e\x01\x41\x00\x2a\x00"
             b"\x00\x00\x00\x00\x00\x00\x00\xa0\xdf"
-        ),  # 'voltage': 14.0, 'current': 3.0, 'battery_level': 90.0, 'cycles': 57,
-        # 'cycle_charge': 345.6, 'numTemp': 4, 'temperature': 21.5, 'cycle_energy': 4838.400000000001,
-        # 'power': 42.0, 'battery_charging': True, 'runtime': none!, 'delta_cell_voltage': 0.321
+        ),  # voltage 14.0 V, current 3.0 A, battery_level 90 %, cycles 57,
+        # cycle_charge 345.6 Ah, numTemp 4, temperature 21.5 C, cycle_energy 4838.4 Wh,
+        # power 42.0 W, charging, runtime none, delta_cell_voltage 0.321 V
         FET_INFO: (
             b"\xd2\x03\x12\x00\x00\x00\x00\x75\x30\x00\x00\x00\x4e\xff\xff\xff\xff\xff\xff\xff"
             b"\xff\x0b\x4e"
@@ -90,10 +95,11 @@ _RESULT_DEFS: Final[dict[int, BMSSample]] = {
         "battery_charging": True,
         "problem": False,
         "problem_code": 0,
-        "chrg_mosfet": False,
-        "dischrg_mosfet": True,
+        "charge_mosfet": False,
+        "discharge_mosfet": True,
+        "balancing_cells": 1,
         "balancer": True,
-        "temperature": [
+        "temperatures": [
             TS(38.0, TSKind.MOSFET),
             TS(20.0, TSKind.GENERIC),
             TS(21.0, TSKind.GENERIC),
@@ -113,17 +119,18 @@ _RESULT_DEFS: Final[dict[int, BMSSample]] = {
             3.235,
             3.284,
         ],
-        "temperature": [TS(215.0, TSKind.GENERIC), TS(215.0, TSKind.GENERIC)],
+        "temperatures": [TS(215.0, TSKind.GENERIC), TS(215.0, TSKind.GENERIC)],
         "battery_charging": False,
         "delta_cell_voltage": 0.068,
         "power": -10.4,
         "problem": False,
-        "balancer": 0,
-        "chrg_mosfet": True,
+        "balancing_cells": 0,
+        "balancer": False,
+        "charge_mosfet": True,
         "cycle_energy": 261.3,
         "cycle_charge": 20.1,
         "cycles": 0,
-        "dischrg_mosfet": True,
+        "discharge_mosfet": True,
         "heater": False,
         "problem_code": 0,
         "runtime": 90450,
@@ -226,7 +233,7 @@ async def test_update(
     monkeypatch.setattr(MockDalyBleakClient, "RESP", _PROTO_DEFS[protocol_type])
     patch_bleak_client(MockDalyBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS[protocol_type]
 
@@ -247,10 +254,10 @@ async def test_update_nomos(
 
     patch_bleak_client(MockDalyBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig())
+    bms = BMS(generate_ble_device(), config=BMSConfig())
 
     assert await bms.update() == _RESULT_DEFS[0xD2] | {
-        "temperature": [20.0, 21.0, 22.0, 23.0],
+        "temperatures": [20.0, 21.0, 22.0, 23.0],
     }
 
     await bms.disconnect()
@@ -301,7 +308,7 @@ async def test_fet_excl(
             _PROTO_DEFS[0xD2] | {FET_INFO: fet_info},
         )
         assert await bms.update() == _RESULT_DEFS[0xD2] | {
-            "temperature": [TS(v, TSKind.MOSFET) for v in expected]
+            "temperatures": [TS(v, TSKind.MOSFET) for v in expected]
             + [TS(v) for v in (20.0, 21.0, 22.0, 23.0)],
         }
 

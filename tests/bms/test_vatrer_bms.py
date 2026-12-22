@@ -1,4 +1,9 @@
-"""Test the Vatrer BMS implementation."""
+"""Test the Vatrer BMS implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 from collections.abc import Buffer
 from typing import Final
@@ -26,12 +31,13 @@ _RESULT_DEFS: Final[BMSSample] = {
     "cell_count": 16,
     "runtime": 28814,
     "temp_count": 4,
-    "temperature": [TS(v) for v in (18.0, 20.0, 19.0, 20.0, 20.0)] + [TS(20.0, TSKind.MOSFET)],
+    "temperatures": [TS(v) for v in (18.0, 20.0, 19.0, 20.0, 20.0)] + [TS(20.0, TSKind.MOSFET)],
     "battery_charging": False,
     "power": -261.243,
+    "balancing_cells": 0,
     "balancer": False,
-    "chrg_mosfet": True,
-    "dischrg_mosfet": True,
+    "charge_mosfet": True,
+    "discharge_mosfet": True,
     "problem": False,
     "cell_voltages": [
         3.295,
@@ -98,7 +104,7 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
     patch_bleak_client(MockVatrerBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS
 

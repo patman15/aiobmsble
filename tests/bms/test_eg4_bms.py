@@ -1,4 +1,9 @@
-"""Test the EG4 BMS implementation."""
+"""Test the EG4 BMS implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 from collections.abc import Buffer
 from typing import Final
@@ -13,7 +18,7 @@ from aiobmsble import (
     BMSProblem,
     BMSSample,
     PrbType as PT,
-    Severity as SV,
+    Severity as Sv,
     TempSensor as TS,
     TSKind,
 )
@@ -27,7 +32,8 @@ CMD_STATUS: Final[bytes] = b"\x01\x03\x00\x00\x00\x27\x05\xd0"
 CMD_INFO: Final[bytes] = b"\x01\x03\x00\x69\x00\x2e\x15\xca"
 
 _RESULT_DEFS: Final[BMSSample] = {
-    "balancer": 0,
+    "balancing_cells": 0,
+    "balancer": False,
     "voltage": 13.24,
     "current": -6.2,
     "cycles": 1,  # not in recording
@@ -41,7 +47,7 @@ _RESULT_DEFS: Final[BMSSample] = {
     "problem_code": 0,
     "problem": False,
     "problems": [],
-    "temperature": [TS(17.0, TSKind.PCB)]
+    "temperatures": [TS(17.0, TSKind.PCB)]
     + [TS(v, TSKind.CELL) for v in (17.0, -56.0, 0.0, 0.0, 0.0, 0.0)],
 }
 
@@ -61,8 +67,8 @@ class MockEG4BleakClient(MockBleakClient):
             b"\x01\x03\x4e\x05\x2c\xff\xc2\x0c\xee\x0c\xf1\x0c\xed\x0c\xf1\x00\x00\x00\x00\x00\x00"
             b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x11\x00"
             b"\x11\x00\x11\x00\x00\x02\xee\x00\x64\x00\x30\x00\x02\x00\x00\x00\x00\x00\x00\x00\x00"
-            b"\x00\x01\x00\x00\x00\x00\x11\xc8\x00\x00\x00\x00\x00\x04\x00\x00\x00\x00\x95\xa4"  # \xc4\x34"
-        ),  # 13.24V, -6.2A, 17°C, 48%, dischrg, ver 1.5(7), 3.309V, 3.314V, 3.309V, 3.312V
+            b"\x00\x01\x00\x00\x00\x00\x11\xc8\x00\x00\x00\x00\x00\x04\x00\x00\x00\x00\x95\xa4"
+        ),  # 13.24V, -6.2A, 17°C, 48%, discharge, ver 1.5(7), 3.309V, 3.314V, 3.309V, 3.312V
         CMD_INFO: (
             b"\x01\x03\x2e\x32\x34\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x30"
             b"\x36\x00\x00\x00\x00\x30"
@@ -103,13 +109,13 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
     patch_bleak_client(MockEG4BleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS
 
     # query again to check already connected state
     await bms.update()
-    assert bms._client and bms._client.is_connected is keep_alive_fixture
+    assert bms._client.is_connected is keep_alive_fixture
 
     await bms.disconnect()
 
@@ -188,9 +194,9 @@ async def test_problem_response(
         "problem": True,
         "problem_code": (1 if request.node.callspec.id == "first_bit" else 2**47),
         "problems": (
-            [BMSProblem(PT.OTHER, SV.FAULT, "Voltage")]
+            [BMSProblem(PT.OTHER, Sv.FAULT, "Voltage")]
             if request.node.callspec.id == "first_bit"
-            else [BMSProblem(PT.UNKNOWN, SV.WARN, "Unknown problem bit 47")]
+            else [BMSProblem(PT.UNKNOWN, Sv.WARN, "Unknown problem bit 47")]
         ),
     }
 

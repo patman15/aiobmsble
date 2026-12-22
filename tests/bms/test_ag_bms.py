@@ -1,4 +1,9 @@
-"""Test the AG Automotive (E&J) BMS implementation."""
+"""Test the AG Automotive (E&J) BMS implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 from collections.abc import Buffer
 from uuid import UUID
@@ -70,27 +75,28 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
     patch_bleak_client(MockAGBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == {
         "voltage": 13.185,
         "current": -3.34,
         "battery_level": 60,
         "battery_charging": False,
-        "chrg_mosfet": True,
+        "charge_mosfet": True,
         "cycle_energy": 777.915,
         "cycle_charge": 59.0,
         "cycles": 63,
         "cell_count": 4,
         "cell_voltages": [3.296, 3.297, 3.295, 3.297],
         "delta_cell_voltage": 0.002,
-        "dischrg_mosfet": True,
+        "discharge_mosfet": True,
         "power": -44.038,
-        "temperature": [TS(6.0)],
+        "temperatures": [TS(6.0)],
         "problem": False,
         "problem_code": 0,
         "problems": [],
-        "balancer": 0,
+        "balancing_cells": 0,
+        "balancer": False,
         "heater": False,
         "runtime": 63592,
     }

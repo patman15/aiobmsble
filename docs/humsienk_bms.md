@@ -119,7 +119,7 @@ Checksum: 16-bit LE sum of bytes from CMD through end of DATA.
 Each is a 24-bit bitmap where bit 0 = cell 1, bit 1 = cell 2, etc.
 
 - **cell_balance**: a set bit means that cell is actively being balanced.
-  Exposed directly as the `balancer` bit mask. Note this reports which cells are
+  Exposed directly as the `balancing_cells` bit mask. Note this reports which cells are
   balancing *at this instant*; whether balancing is enabled is not reported by
   the BMS.
 - **cell_disconnect**: a set bit indicates a physically disconnected cell

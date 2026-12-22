@@ -1,4 +1,9 @@
-"""Test the Super-B BMS implementation."""
+"""Test the Super-B BMS implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 from collections.abc import Awaitable, Callable
 from typing import Final
@@ -77,7 +82,7 @@ async def test_update(
     monkeypatch.setattr(MockSuperBBleakClient, "_RESP", _PROTO_DEFS)
     patch_bleak_client(MockSuperBBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS
 
@@ -88,7 +93,7 @@ async def test_update(
     await bms.disconnect()
 
 
-async def test_update_chrg(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) -> None:
+async def test_update_charge(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) -> None:
     """Test Super-B BMS data update with positive current (charging)."""
 
     monkeypatch.setattr(
@@ -109,15 +114,9 @@ async def test_update_chrg(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) 
     assert await bms.update() == result
 
 
-async def test_tx_notimplemented(patch_bleak_client) -> None:
-    """Test Super-B BMS uuid_tx not implemented for coverage."""
-
-    patch_bleak_client(MockSuperBBleakClient)
-
-    bms = BMS(generate_ble_device(), BMSConfig(False))
-
-    with pytest.raises(NotImplementedError):
-        _ret = bms.uuid_tx()
+def test_receive_only() -> None:
+    """Test that Super-B BMS has no TX characteristic."""
+    assert BMS.GATT.tx is None
 
 
 @pytest.mark.parametrize(
@@ -156,7 +155,7 @@ async def test_invalid_response(
         b"\x00\x74\x5e\x64\x00\x00\x01\xa4\xbe\xcc\xcc\xcd\x41\x62\x89\xc5\x00\x00\x00\x00",
         b"\x00\x72\x5e\x64\x00\x00\x01\xa4\xbe\xcc\xcc\xcd\x41\x62\x89\xc5\x00\x00\x00\x00",
     ],
-    ids=["chrg_warning", "dischrg_warning"],
+    ids=["charge_warning", "discharge_warning"],
 )
 async def test_problem_response(
     monkeypatch: pytest.MonkeyPatch, patch_bleak_client, problem_response

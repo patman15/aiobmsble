@@ -1,4 +1,9 @@
-"""Test the LULIS BMS implementation."""
+"""Test the LULIS BMS implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 from collections.abc import Buffer
 from typing import Final
@@ -7,7 +12,15 @@ from uuid import UUID
 from bleak.backends.characteristic import BleakGATTCharacteristic
 import pytest
 
-from aiobmsble import BMSConfig, BMSSample, Limit, PrbType as PT, Severity, TempSensor, Threshold
+from aiobmsble import (
+    BMSConfig,
+    BMSSample,
+    Limit,
+    PrbType as PT,
+    Severity,
+    TempSensor as TS,
+    Threshold,
+)
 from aiobmsble.bms.lulis_bms import BMS
 from aiobmsble.exceptions import BMSDataError
 from tests.bluetooth import generate_ble_device
@@ -16,10 +29,10 @@ from tests.test_basebms import BMSBasicTests
 
 # Captured payloads from LULIS 72V 40Ah pack, see BMS_BLE-HA issue #879,
 # wrapped in response frames using the protocol header and checksum.
-# payload is 7 little endian int16: trip (A), release (B), alarm (C), delays (D/E/F, x100 ms), enable (G).
+# payload is 7 LE int16: trip (A), release (B), alarm (C), delays (D/E/F, x100 ms), enable (G).
 # Replies include a trailing 0x3032 marker after the 14-byte threshold data.
-# 0x28-0x31 (voltage/current/temperature).
-# 0x32-0x35 (soc, imbalances), 0x36/0x37 (temperature, unit undocumented) and 0x38 (overcurrent, undocumented)
+# 0x28-0x31 voltage/current/temperature, 0x32-0x35 (soc, imbalances)
+# 0x36/0x37 temperature (unit undocumented) and 0x38 (overcurrent, undocumented)
 _PROTO_DEFS: Final[dict[int, bytes]] = {
     0x02: bytes.fromhex("3b7e010102144c523335395631335f4e303331783630410000002a"),
     0x05: bytes.fromhex("3b7e0101051a41454a4342483130414d423131303032000000000000000000009c"),
@@ -54,15 +67,16 @@ _PROTO_DEFS: Final[dict[int, bytes]] = {
 _RESULT_DEFS: Final[BMSSample] = {
     "voltage": 79.94,
     "current": 0.0,
-    "balancer": 0,
+    "balancer": False,
+    "balancing_cells": 0,
     "battery_level": 99.2,
     "battery_health": 99,
     "battery_charging": False,
     "power": 0.0,
     "problem": False,
     "problem_code": 0,
-    "chrg_mosfet": False,
-    "dischrg_mosfet": True,
+    "charge_mosfet": False,
+    "discharge_mosfet": True,
     "cycles": 20,
     "design_capacity": 40,
     "cycle_charge": 39.68,
@@ -71,7 +85,7 @@ _RESULT_DEFS: Final[BMSSample] = {
     "delta_cell_voltage": 0.003,
     "cycle_energy": 3172.019,
     "problems": [],
-    "temperature": [TempSensor(18.9), TempSensor(18.6), TempSensor(19.5)],
+    "temperatures": [TS(18.9), TS(18.6), TS(19.5)],
 }
 
 
@@ -138,7 +152,7 @@ async def test_update(
     patch_bleak_client(MockLulisBleakClient)
     monkeypatch.setattr(MockLulisBleakClient, "CHUNK", chunk)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
     assert await bms.update() == _RESULT_DEFS
 
     await bms.update()
@@ -186,7 +200,7 @@ async def test_balancer(patch_bleak_client, monkeypatch: pytest.MonkeyPatch) -> 
 
     bms = BMS(generate_ble_device())
     result: BMSSample = await bms.update()
-    assert result.get("balancer") == 0x5
+    assert result.get("balancing_cells") == 0x5
     await bms.disconnect()
 
 

@@ -4,13 +4,17 @@ Note: Test values updated on 2025-08-06 to match corrected field offsets:
 - All field offsets validated against 987 Pro BMS packets
 - Power field: Confirmed at data_section offset 28 (packet bytes 32-35)
 - Power values cross-validated with V*I calculation (0.019% average error)
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 import asyncio
 import contextlib
 import logging
+from typing import TYPE_CHECKING
 
-from bleak.backends.device import BLEDevice
 import pytest
 
 from aiobmsble import BMSConfig, BMSSample, TempSensor as TS
@@ -19,25 +23,35 @@ from tests.bluetooth import generate_ble_device
 from tests.conftest import MockBleakClient
 from tests.test_basebms import BMSBasicTests
 
+if TYPE_CHECKING:
+    from bleak.backends.device import BLEDevice
+
 # Actual recorded packets from device logs
 RECORDED_PACKETS: dict[str, bytes] = {
-    "init_response": bytes.fromhex(
-        "55aa080380aa01040000002c52"
-    ),  # Initialization response packet fct. 0x04
-    "data_discharging": bytes.fromhex(
-        "55aa2d0480aa01701c05000096090080e2000000ad19000033000000ca050000890c0000770b0000044e000082648e684000"
+    "init_response": b"\x55\xaa\x08\x03\x80\xaa\x01\x04\x00\x00\x00\x2c\x52",  # fct. 0x04
+    "data_discharging": (
+        b"\x55\xaa\x2d\x04\x80\xaa\x01\x70\x1c\x05\x00\x00\x96\x09\x00\x80\xe2\x00\x00\x00\xad\x19"
+        b"\x00\x00\x33\x00\x00\x00\xca\x05\x00\x00\x89\x0c\x00\x00\x77\x0b\x00\x00\x04\x4e\x00\x00"
+        b"\x82\x64\x8e\x68\x40\x00"
     ),  # fct. 0x70, 13.08V, -2.454A, 22.6°C, 51% SOC
-    "data_charging": bytes.fromhex(
-        "55aa2d0480aa01703b05000066340000da00000057100000200000008601000029460000580a0000eb4600000bd98c68afff"
+    "data_charging": (
+        b"\x55\xaa\x2d\x04\x80\xaa\x01\x70\x3b\x05\x00\x00\x66\x34\x00\x00\xda\x00\x00\x00\x57\x10"
+        b"\x00\x00\x20\x00\x00\x00\x86\x01\x00\x00\x29\x46\x00\x00\x58\x0a\x00\x00\xeb\x46\x00\x00"
+        b"\x0b\xd9\x8c\x68\xaf\xff"
     ),  # fct. 0x70, 13.39V, 13.414A, 21.8°C, 32% SOC
-    "data_with_protection": bytes.fromhex(
-        "55aa2d0480aa01701c05000096090081e2000000ad19000033000000ca050000890c0000770b0000044e000082648e684000"
+    "data_with_protection": (
+        b"\x55\xaa\x2d\x04\x80\xaa\x01\x70\x1c\x05\x00\x00\x96\x09\x00\x81\xe2\x00\x00\x00\xad\x19"
+        b"\x00\x00\x33\x00\x00\x00\xca\x05\x00\x00\x89\x0c\x00\x00\x77\x0b\x00\x00\x04\x4e\x00\x00"
+        b"\x82\x64\x8e\x68\x40\x00"
     ),  # fct. 0x70, Same as discharging but with protection bit
-    "data_zero_soc": bytes.fromhex(
-        "55aa2d0480aa01703b05000066340000da00000057100000000000008601000029460000580a0000eb4600000bd98c68afff"
+    "data_zero_soc": (
+        b"\x55\xaa\x2d\x04\x80\xaa\x01\x70\x3b\x05\x00\x00\x66\x34\x00\x00\xda\x00\x00\x00\x57\x10"
+        b"\x00\x00\x00\x00\x00\x00\x86\x01\x00\x00\x29\x46\x00\x00\x58\x0a\x00\x00\xeb\x46\x00\x00"
+        b"\x0b\xd9\x8c\x68\xaf\xff"
     ),  # fct. 0x70, Same as charging but with 0% SOC
-    "basic_machine_info": bytes.fromhex(
-        "55aa200380aa0140008000000002000000f7040000c800000004010000065eaf7a4ee0f700"
+    "basic_machine_info": (
+        b"\x55\xaa\x20\x03\x80\xaa\x01\x40\x00\x80\x00\x00\x00\x02\x00\x00\x00\xf7\x04\x00\x00\xc8"
+        b"\x00\x00\x00\x04\x01\x00\x00\x06\x5e\xaf\x7a\x4e\xe0\xf7\x00"
     ),  # fct. 0x40, SW version 0x0104 => 1.4
 }
 
@@ -83,12 +97,11 @@ class MockProBMSBleakClient(MockBleakClient):
             if self._notify_callback:
                 self._notify_callback(None, bytearray(self._init_packet))
 
-        elif data == BMS._HEAD + BMS._CMD_TRIGGER_DATA:
+        elif data == BMS._HEAD + BMS._CMD_TRIGGER_DATA and not self._streaming_task:
             # Start streaming data packets
-            if not self._streaming_task:
-                self._stop_streaming = False
-                self._streaming_task = asyncio.create_task(self._stream_data(), name="send_loop")
-                await asyncio.sleep(0)  # yield control to allow task to start
+            self._stop_streaming = False
+            self._streaming_task = asyncio.create_task(self._stream_data(), name="send_loop")
+            await asyncio.sleep(0)  # yield control to allow task to start
 
     async def disconnect(self) -> None:
         """Stop streaming on disconnect."""
@@ -113,7 +126,7 @@ async def test_update_discharging(patch_bleak_client) -> None:
     assert await bms.update() == {
         "voltage": 13.08,
         "current": -2.454,  # 0x96090080: discharge
-        "temperature": [TS(22.6)],
+        "temperatures": [TS(22.6)],
         "battery_level": 51,
         "battery_charging": False,
         "cycle_charge": 65.73,
@@ -140,7 +153,7 @@ async def test_update_charging(patch_bleak_client) -> None:
     assert await bms.update() == {
         "voltage": 13.39,
         "current": 13.414,
-        "temperature": [TS(21.8)],
+        "temperatures": [TS(21.8)],
         "battery_level": 32,
         "battery_charging": True,
         "cycle_charge": 41.83,
@@ -165,7 +178,7 @@ async def test_update_with_protection(patch_bleak_client) -> None:
     assert await bms.update() == {
         "voltage": 13.08,
         "current": -2.454,  # 0x96090080: discharge
-        "temperature": [TS(22.6)],
+        "temperatures": [TS(22.6)],
         "battery_level": 51,
         "battery_charging": False,
         "cycle_charge": 65.73,
@@ -184,7 +197,7 @@ async def test_update_incomplete_data(patch_bleak_client, patch_bms_timeout) -> 
     device: BLEDevice = generate_ble_device("AA:BB:CC:DD:EE:FF", "Pro BMS")
     mock_client: MockProBMSBleakClient = MockProBMSBleakClient(device)
     # Set incomplete data (too short)
-    mock_client.set_test_packet(bytes.fromhex("55aa0d0480aa0170"))
+    mock_client.set_test_packet(b"\x55\xaa\x0d\x04\x80\xaa\x01\x70")
     patch_bms_timeout("pro_bms")
     patch_bleak_client(lambda *args, **kwargs: mock_client)
 
@@ -206,7 +219,7 @@ async def test_update_already_streaming(patch_bleak_client) -> None:
     mock_client.set_test_packet(RECORDED_PACKETS["data_charging"])
     patch_bleak_client(lambda *args, **kwargs: mock_client)
 
-    bms = BMS(device, BMSConfig(keep_alive=True))
+    bms = BMS(device, config=BMSConfig(keep_alive=True))
 
     # First update to initialize
     await bms.update()
@@ -215,7 +228,7 @@ async def test_update_already_streaming(patch_bleak_client) -> None:
     assert await bms.update() == {
         "voltage": 13.39,
         "current": 13.414,
-        "temperature": [TS(21.8)],
+        "temperatures": [TS(21.8)],
         "battery_level": 32,
         "battery_charging": True,
         "cycle_charge": 41.83,

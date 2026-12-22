@@ -1,25 +1,34 @@
 """Module to support PowerBoozt Batteries.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 from string import hexdigits
-from typing import Final
+from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, PrbType as PT
-from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, crc_sum
-
-from .ej_bms import BMS as EJBMS
+from aiobmsble.bms.ej_bms import BMS as EJBMS
+from aiobmsble.plugin import (
+    BMSDp,
+    BMSPrbDef,
+    BMSValue,
+    CellDp,
+    GattDef,
+    MatcherPattern,
+    TempDp,
+    crc_sum,
+)
 
 
 class BMS(EJBMS):
     """PowerBoozt battery implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "Powerboozt", "model": "battery"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Powerboozt", "model": "battery"}
+    GATT: ClassVar[GattDef] = GattDef(services=("fff0",), rx="fff1", tx="fff2")
     _FIELDS: tuple[BMSDp[BMSValue], ...] = (
         BMSDp("battery_charging", 45, 1, False, lambda x: bool(x & 0x1)),
         BMSDp("battery_level", 69, 1, False),
@@ -30,7 +39,7 @@ class BMS(EJBMS):
         BMSDp("problem_code", 44, 2, False, lambda x: x & BMS._PRB_MASK),
         BMSDp("heater", 104, 4, False, bool),
     )
-    _PROBLEMS: tuple[BMSPrbDef, ...] = (
+    _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = (
         BMSPrbDef(1 << 4, PT.CHARGE_OC),
         BMSPrbDef(1 << 5, PT.SHORT_CIRCUIT),
         BMSPrbDef(1 << 6, PT.DISCHARGE_OC),
@@ -44,32 +53,19 @@ class BMS(EJBMS):
     )
 
     @staticmethod
-    def matcher_dict_list() -> list[MatcherPattern]:
+    @override
+    def _device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
-        return [
+        return (
             {
                 "local_name": "BT-Battery*",
                 "manufacturer_id": 32516,
-                "service_uuid": BMS.uuid_services()[0],
+                "service_uuid": BMS.GATT.services[0],
                 "connectable": True,
             },
-        ]
+        )
 
-    @staticmethod
-    def uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("fff0"),)
-
-    @staticmethod
-    def uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "fff1"
-
-    @staticmethod
-    def uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "fff2"
-
+    @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
 
@@ -87,7 +83,8 @@ class BMS(EJBMS):
 
         exp_frame_len: Final[int] = (
             min(int(self._frame[7:11], 16), BMS._MAX_MSG_LEN)
-            if len(self._frame) > 10 and all(chr(c) in hexdigits for c in self._frame[7:11])
+            if len(self._frame) > BMS._HEX_LEN_END
+            and all(chr(c) in hexdigits for c in self._frame[7:11])
             else BMS._MAX_MSG_LEN
         )
         self._frame = self._frame.replace(b"\x00", b"")
@@ -127,6 +124,7 @@ class BMS(EJBMS):
         self._msg = msg
         self._msg_event.set()
 
+    @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
 
@@ -135,9 +133,9 @@ class BMS(EJBMS):
 
         return self._decode_data(BMS._FIELDS, self._msg) | {
             "cell_voltages": BMS._decode_cells(
-                self._msg, cells=BMS._MAX_CELLS, start=BMS._CELL_POS
+                self._msg, CellDp(values=BMS._MAX_CELLS, start=BMS._CELL_POS)
             ),
-            "temperature": BMS._decode_temp(
-                self._msg, start=48, values=4, size=1, signed=False, offset=40
+            "temperatures": BMS._decode_temp(
+                self._msg, TempDp(start=48, values=4, size=1, signed=False, offset=40)
             ),
         }

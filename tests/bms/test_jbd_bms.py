@@ -1,4 +1,9 @@
-"""Test the JBD BMS implementation."""
+"""Test the JBD BMS implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 import asyncio
 from collections.abc import Buffer, Callable, Iterable
@@ -42,14 +47,15 @@ _RESULT_DEFS: Final[BMSSample] = {
     "runtime": 6246,
     "cell_count": 4,
     "cell_voltages": [3.43, 3.425, 3.432, 3.417],
-    "temperature": [TS(t, TSKind.CELL) for t in (22.4, 22.3, 21.7)],
+    "temperatures": [TS(t, TSKind.CELL) for t in (22.4, 22.3, 21.7)],
     "delta_cell_voltage": 0.015,
     "problem": False,
     "problem_code": 0,
     "problems": [],
-    "balancer": 0,
-    "chrg_mosfet": True,
-    "dischrg_mosfet": True,
+    "balancing_cells": 0,
+    "balancer": False,
+    "charge_mosfet": True,
+    "discharge_mosfet": True,
 }
 
 
@@ -67,14 +73,15 @@ _RESULT_UNIT_BASE: Final[BMSSample] = {
     "runtime": 292903,
     "cell_count": 4,
     "cell_voltages": [3.43, 3.425, 3.432, 3.417],
-    "temperature": [TS(t, TSKind.CELL) for t in (19.9, 18.1, 18.2)],
+    "temperatures": [TS(t, TSKind.CELL) for t in (19.9, 18.1, 18.2)],
     "delta_cell_voltage": 0.015,
     "problem": False,
     "problem_code": 0,
     "problems": [],
-    "balancer": 0,
-    "chrg_mosfet": True,
-    "dischrg_mosfet": True,
+    "balancing_cells": 0,
+    "balancer": False,
+    "charge_mosfet": True,
+    "discharge_mosfet": True,
 }
 # Fogstar Drift 628 Ah capture (control byte 0x88 after NTC temps): 100 mA/100 mAh
 _RESULT_10D: Final[BMSSample] = _RESULT_UNIT_BASE | {
@@ -101,13 +108,14 @@ class MockJBDBleakClient(MockBleakClient):
     HW_INFO = b"\xa5\x05"
     ACK_MSG = b"\xff\xaa\x15\x01\x00\x16"
     REQUIRE_PASS = False
-    UNLOCKED = False
+    _unlocked = False
     DEFAULT_SECRET = b"000000"
     RESP: dict[bytes, bytes] = {
         CMD_INFO: (
             b"\xdd\x03\x00\x1d\x06\x18\xfe\xe1\x01\xf2\x01\xf4\x00\x2a\x2c\x7c\x00\x00\x00"
             b"\x00\x00\x00\x80\x64\x03\x04\x03\x0b\x8b\x0b\x8a\x0b\x84\xf8\x84\x77"
-        ),  # {'voltage': 15.6, 'current': -2.87, 'battery_level': 100, 'cycle_charge': 4.98, 'cycles': 42, 'temperature': 22.133333333333347}
+        ),  # {'voltage': 15.6, 'current': -2.87, 'battery_level': 100, 'cycle_charge': 4.98,
+        # 'cycles': 42, 'temperatures': 22.133333333333347}
         CMD_CELL: (
             b"\xdd\x04\x00\x08\x0d\x66\x0d\x61\x0d\x68\x0d\x59\xfe\x3c\x77"
         ),  # {'cell#0': 3.43, 'cell#1': 3.425, 'cell#2': 3.432, 'cell#3': 3.417}
@@ -138,9 +146,9 @@ class MockJBDBleakClient(MockBleakClient):
             isinstance(char_specifier, str)
             and normalize_uuid_str(char_specifier) == normalize_uuid_str("ff02")
             and _msg.startswith(b"\xff\xaa\x15")
-            and not self.UNLOCKED
+            and not self._unlocked
         ):
-            self.UNLOCKED = True
+            self._unlocked = True
             return (
                 MockJBDBleakClient.ACK_MSG
                 if sum(_msg[2:-1]) & 0xFF == _msg[-1] and _msg[4:-1] == self.DEFAULT_SECRET
@@ -151,7 +159,7 @@ class MockJBDBleakClient(MockBleakClient):
             isinstance(char_specifier, str)
             and normalize_uuid_str(char_specifier) == normalize_uuid_str("ff02")
             and _msg[0] == self.HEAD_CMD
-            and self.REQUIRE_PASS == self.UNLOCKED
+            and self._unlocked == self.REQUIRE_PASS
         ):
             return self.RESP.get(_msg[1:3], b"")
         return b""
@@ -198,7 +206,8 @@ class MockOversizedBleakClient(MockJBDBleakClient):
             b"\xdd\x03\x00\x1d\x06\x18\xfe\xe1\x01\xf2\x01\xf4\x00\x2a\x2c\x7c\x00\x00\x00"
             b"\x00\x00\x00\x80\x64\x03\x04\x03\x0b\x8b\x0b\x8a\x0b\x84\xf8\x84\x77"
             b"\00\00\00\00\00\00"  # oversized response
-        ),  # {'voltage': 15.6, 'current': -2.87, 'battery_level': 100, 'cycle_charge': 4.98, 'cycles': 42, 'temperature': 22.133333333333347}
+        ),  # {'voltage': 15.6, 'current': -2.87, 'battery_level': 100, 'cycle_charge': 4.98,
+        # 'cycles': 42, 'temperatures': 22.133333333333347}
         MockJBDBleakClient.CMD_CELL: (
             b"\xdd\x04\x00\x08\x0d\x66\x0d\x61\x0d\x68\x0d\x59\xfe\x3c\x77"
             b"\00\00\00\00\00\00\00\00\00\00\00\00"  # oversized response
@@ -264,7 +273,7 @@ async def test_update_unit_scale(
 
     patch_bleak_client(client)
 
-    bms = BMS(generate_ble_device(), BMSConfig())
+    bms = BMS(generate_ble_device(), config=BMSConfig())
 
     assert await bms.update() == expected
 
@@ -276,7 +285,7 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
     patch_bleak_client(MockJBDBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS
 
@@ -296,7 +305,7 @@ async def test_update_secret(
     monkeypatch.setattr(MockJBDBleakClient, "REQUIRE_PASS", True)
     patch_bleak_client(MockJBDBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(secret=secret))
+    bms = BMS(generate_ble_device(), config=BMSConfig(secret=secret))
     if secret == "wrong":
         with pytest.raises(PermissionError):
             await bms.update()
@@ -330,7 +339,7 @@ async def test_invalid_init(
     monkeypatch.setattr(MockJBDBleakClient, "ACK_MSG", wrong_init)
     patch_bleak_client(MockJBDBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(secret="000000"))
+    bms = BMS(generate_ble_device(), config=BMSConfig(secret="000000"))
 
     with pytest.raises(TimeoutError):
         _result: BMSSample = await bms.update()

@@ -1,4 +1,9 @@
-"""Test the Allpowers portable power station BMS implementation."""
+"""Test the Allpowers portable power station BMS implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 import asyncio
 from collections.abc import Awaitable, Callable, Iterable
@@ -28,23 +33,23 @@ _RESULT_DEFS: Final[dict[str, BMSSample]] = {
     "discharging": {
         "battery_level": 72,
         "power": float(85 - 120),
-        "chrg_mosfet": True,
-        "dischrg_mosfet": True,
+        "charge_mosfet": True,
+        "discharge_mosfet": True,
         "runtime": 240 * 60,
         "problem": False,
     },
     "charging": {
         "battery_level": 45,
         "power": float(900 - 0),
-        "chrg_mosfet": True,
-        "dischrg_mosfet": False,
+        "charge_mosfet": True,
+        "discharge_mosfet": False,
         "problem": False,
     },
     "idle": {
         "battery_level": 100,
         "power": 0.0,
-        "chrg_mosfet": False,
-        "dischrg_mosfet": False,
+        "charge_mosfet": False,
+        "discharge_mosfet": False,
         "problem": False,
     },
 }
@@ -134,7 +139,7 @@ async def test_update_discharging(
 ) -> None:
     """Test Allpowers BMS data update while discharging."""
     patch_bleak_client(MockAllpowersBleakClient)
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive=keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     result = await bms.update()
     assert result == _RESULT_DEFS["discharging"]
@@ -191,10 +196,9 @@ async def test_settings_frame_ignored(
     await bms.disconnect()
 
 
-def test_uuid_tx_not_implemented() -> None:
-    """Test that TX UUID is intentionally not implemented for stream-only protocol."""
-    with pytest.raises(NotImplementedError):
-        BMS.uuid_tx()
+def test_receive_only() -> None:
+    """Test that the stream-only protocol has no TX characteristic."""
+    assert BMS.GATT.tx is None
 
 
 @pytest.mark.parametrize(

@@ -1,4 +1,9 @@
-"""Test the PowerXtreme BMS implementation."""
+"""Test the PowerXtreme BMS implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 import asyncio
 from collections.abc import Buffer
@@ -35,7 +40,7 @@ _RESULT_DEFS: Final[dict[int, BMSSample]] = {
         "battery_level": 99,
         "cycle_charge": 212.0,
         "cycles": 2,
-        "temperature": [TS(20.45, TSKind.GENERIC)],
+        "temperatures": [TS(20.45, TSKind.GENERIC)],
         "problem_code": 0,
         "cell_voltages": [3.34, 3.339, 3.34, 3.337],
         "battery_charging": False,
@@ -87,7 +92,7 @@ class MockPwrXtremeBleakClient(MockBleakClient):
 
         assert self._notify_callback, "write to characteristics but notification not enabled"
 
-        reply: bytes = b""
+        reply: bytes
         match bytes(data):
             case b"<N:NA>":
                 reply = b"<N:X210-24092528>"
@@ -97,6 +102,8 @@ class MockPwrXtremeBleakClient(MockBleakClient):
                 reply = b"<B:AN>"
             case b"<H:ST>":
                 reply = b"<H:NO>"
+            case _:
+                reply = b""
         if reply:
             self._notify_callback("MockPwrXtremeBleakClient", bytearray(reply))
 
@@ -167,8 +174,12 @@ async def test_alive_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
     async def await_msg(_data: bytes) -> None:
         raise TimeoutError
 
+    bms._msg_event.set()
     monkeypatch.setattr(bms, "_await_msg", await_msg)
     await bms._alive()
+
+    assert bms._ctrl_proto == b""
+    assert not bms._msg_event.is_set()
 
 
 @pytest.mark.parametrize("protocol_type", _PROTO_DEFS.keys())
@@ -183,7 +194,7 @@ async def test_update(
     monkeypatch.setattr(MockPwrXtremeBleakClient, "_RESP", _PROTO_DEFS[protocol_type])
     patch_bleak_client(MockPwrXtremeBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS[protocol_type]
 

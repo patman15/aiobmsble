@@ -1,4 +1,9 @@
-"""Test the ABC BMS implementation."""
+"""Test the ABC BMS implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 import asyncio
 from collections.abc import Buffer
@@ -14,7 +19,7 @@ from aiobmsble import (
     BMSProblem,
     BMSSample,
     PrbType as PT,
-    Severity as SV,
+    Severity as Sv,
     TempSensor as TS,
     TSKind,
 )
@@ -32,16 +37,17 @@ _RESULT_DEFS: Final[BMSSample] = {
     "cycles": 7,
     "cell_count": 8,
     "cell_voltages": [3.442, 3.496, 3.375, 3.464, 3.457, 3.429, 3.359, 3.42],
-    "temperature": [TS(20, TSKind.GENERIC)],
+    "temperatures": [TS(20, TSKind.GENERIC)],
     "delta_cell_voltage": 0.137,
     "design_capacity": 100,
     "cycle_energy": 2922.047,
     "power": 0.0,
     "battery_charging": False,
     "problem": False,
+    "balancing_cells": 0,
     "balancer": False,
-    "chrg_mosfet": True,
-    "dischrg_mosfet": True,
+    "charge_mosfet": True,
+    "discharge_mosfet": True,
     "heater": False,
 }
 
@@ -116,7 +122,7 @@ async def test_update(patch_bleak_client, patch_bms_timeout, keep_alive_fixture:
     patch_bms_timeout()  # required for optional F9 response
     patch_bleak_client(MockABCBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS
 
@@ -244,9 +250,9 @@ async def test_problem_response(
     assert result.get("problem", False)  # expect a problem report
     assert result.get("problem_code", 0) == (0x1 if problem_response[1] == "first_bit" else 0x8000)
     assert result.get("problems") == (
-        [BMSProblem(PT.CELL_OV, SV.PROTECT, "Cell overvoltage")]
+        [BMSProblem(PT.CELL_OV, Sv.PROTECT, "Cell overvoltage")]
         if problem_response[1] == "first_bit"
-        else [BMSProblem(PT.PACK_OV, SV.PROTECT, "Pack overvoltage")]
+        else [BMSProblem(PT.PACK_OV, Sv.PROTECT, "Pack overvoltage")]
     )
 
     await bms.disconnect()

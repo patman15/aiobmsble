@@ -1,4 +1,9 @@
-"""Test the Wattstunde Nova BMS implementation."""
+"""Test the Wattstunde Nova BMS implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 from collections.abc import Buffer
 from typing import Final, cast
@@ -41,7 +46,7 @@ _RESULT_DEFS: Final[BMSSample] = {
     "cycle_charge": 110.849,
     "cycles": 5,
     "design_capacity": 200,
-    "temperature": [TS(9.0)] * 4,
+    "temperatures": [TS(9.0)] * 4,
     "cell_voltages": [
         3.253,
         3.253,
@@ -77,7 +82,7 @@ class MockWSNovaBleakClient(MockBleakClient):
         """Issue write command to GATT."""
         await super().write_gatt_char(char_specifier, data, response)
         assert self._notify_callback is not None
-        if char_specifier != "FFF1":
+        if char_specifier != "fff1":
             return
         for notify_data in [
             self._RESP[i : i + BT_FRAME_SIZE] for i in range(0, len(self._RESP), BT_FRAME_SIZE)
@@ -107,7 +112,7 @@ async def test_update(
     monkeypatch.setattr(MockWSNovaBleakClient, "_RESP", _PROTO_DEFS)
     patch_bleak_client(MockWSNovaBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
     assert await bms.update() == _RESULT_DEFS
 
@@ -133,7 +138,7 @@ async def test_stream_update(
     assert bms._msg_event.is_set() is False, "BMS does not request fresh data"
     assert "requesting BMS data" in caplog.text
 
-    _client: MockStreamBleakClient = cast(MockStreamBleakClient, bms._client)
+    _client: MockStreamBleakClient = cast("MockStreamBleakClient", bms._client)
     caplog.clear()
     _frame: bytearray = bytearray(_PROTO_DEFS)
     _frame[135:139] = b"2029"  # change cycles from 5 to 9
