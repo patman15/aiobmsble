@@ -13,7 +13,7 @@ from bleak.exc import BleakCharacteristicNotFoundError
 from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, TSKind
-from aiobmsble._validation import raise_if
+from aiobmsble._validation import ensure
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError, BMSTimeoutError
 from aiobmsble.plugin import (
@@ -33,11 +33,7 @@ class BMS(BaseBMS):
     """TDT BMS implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "TDT", "model": "smart BMS"}
-    GATT: ClassVar[GattDef] = GattDef(
-        services=(normalize_uuid_str("fff0"),),
-        rx="fff1",
-        tx="fff2",
-    )
+    GATT: ClassVar[GattDef] = GattDef(services=("fff0",), rx="fff1", tx="fff2")
     _UUID_CFG: Final[str] = "fffa"
     _RSP_HEAD: Final[int] = 0x7E
     _CMD_HEADS: Final[set[int]] = {0x7E, 0x1E}  # alternative command head
@@ -212,7 +208,7 @@ class BMS(BaseBMS):
     @lru_cache(maxsize=32)
     def _cmd(cmd: int, data: bytes = b"", cmd_head: int = _RSP_HEAD) -> bytes:
         """Assemble a TDT BMS (only read) command."""
-        raise_if(
+        ensure(
             cmd in (0x8C, BMS._MOSFETS_MSG, BMS._DEVICE_INFO_MSG),
             ValueError,
             f"unsupported command: {cmd}",

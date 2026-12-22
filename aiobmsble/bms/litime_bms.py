@@ -1,5 +1,6 @@
 """Module to support LiTime smart shunt.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -8,17 +9,18 @@ from functools import lru_cache
 from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample
+from aiobmsble._validation import ensure
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, b2str
+from aiobmsble.plugin import BMSDp, BMSValue, GattDef, MatcherPattern, b2str
 
 
 class BMS(BaseBMS):
     """LiTime smart shunt implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "LiTime", "model": "500A smart shunt"}
+    GATT: ClassVar[GattDef] = GattDef(services=("ffe0",), rx="ffe1", tx="ffe2")
     _HEAD_LEN: Final[int] = 2  # command ID and argument
     _CMD_ARG: Final[int] = 0x01  # second byte of every command and its reply
     _CMD_LIVE: Final[int] = 0xFB
@@ -53,29 +55,11 @@ class BMS(BaseBMS):
         return (
             MatcherPattern(
                 local_name="L-S500A*",
-                service_uuid=BMS._uuid_services()[0],
+                service_uuid=BMS.GATT.services[0],
                 manufacturer_id=0x585A,
                 connectable=True,
             ),
         )
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("ffe0"),)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "ffe1"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "ffe2"
 
     @override
     async def _fetch_device_info(self) -> BMSInfo:
@@ -117,7 +101,7 @@ class BMS(BaseBMS):
     @lru_cache(maxsize=len(_FRAME_LEN))
     def _cmd(cmd: int) -> bytes:
         """Assemble a LiTime smart shunt command."""
-        assert cmd in BMS._FRAME_LEN
+        ensure(cmd in BMS._FRAME_LEN, ValueError, f"unsupported command: {cmd}")
         return bytes([cmd, BMS._CMD_ARG])
 
     async def _query(self, cmd: int) -> None:

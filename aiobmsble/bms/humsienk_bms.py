@@ -9,7 +9,6 @@ from functools import lru_cache
 from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSLimits, BMSSample, Limit, PrbType as PT, Severity as Sv, TSKind
 from aiobmsble.basebms import BaseBMS
@@ -35,11 +34,7 @@ class BMS(BaseBMS):
     """
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Humsienk", "model": "BMC"}
-    GATT: ClassVar[GattDef] = GattDef(
-        services=(normalize_uuid_str("0001"),),
-        rx="0003",
-        tx="0002",
-    )
+    GATT: ClassVar[GattDef] = GattDef(services=("0001",), rx="0003", tx="0002")
     _HEAD: Final[bytes] = b"\xaa"  # beginning of frame
     _MIN_LEN: Final[int] = 5  # minimal frame len
     _PRB_MASK: Final[int] = 0xFF7F7F7F  # bits 7, 15, 23 are charge FET, heater, discharge FET

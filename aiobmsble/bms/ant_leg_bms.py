@@ -11,10 +11,9 @@ from functools import lru_cache
 from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as Sv
-from aiobmsble._validation import raise_if
+from aiobmsble._validation import ensure
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.plugin import (
     UINT16_MAX,
@@ -44,15 +43,8 @@ class BMS(BaseBMS):
         STATUS = 0x00
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "ANT", "model": "legacy smart BMS"}
-    GATT: ClassVar[GattDef] = GattDef(
-        services=(normalize_uuid_str("ffe0"),),
-        rx="ffe1",
-        tx="ffe1",
-    )
-    _RX_HEADER: Final[bytes] = b"\xaa\x55\xaa"
-    _RX_HEADER_RSP_STAT: Final[bytes] = b"\xaa\x55\xaa\xff"
-
-    _RSP_STAT: Final[int] = 0xFF
+    GATT: ClassVar[GattDef] = GattDef(services=("ffe0",), rx="ffe1", tx="ffe1")
+    _RX_HEADER: Final[bytes] = b"\xaa\x55\xaa\xff"
     _RSP_STAT_LEN: Final[int] = 140
 
     _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
@@ -128,7 +120,7 @@ class BMS(BaseBMS):
 
         self._log.debug("RX BLE data: %s", data)
 
-        if data.startswith(BMS._RX_HEADER_RSP_STAT):
+        if data.startswith(BMS._RX_HEADER):
             self._frame.clear()
         elif not self._frame:
             self._log.debug("invalid SOF")
@@ -163,9 +155,9 @@ class BMS(BaseBMS):
     @lru_cache(maxsize=32)
     def _cmd(cmd: CMD, adr: ADR, value: int = 0x0000) -> bytes:
         """Assemble a ANT BMS command."""
-        raise_if(cmd in BMS.CMD, ValueError, f"unsupported command: {cmd}")
-        raise_if(adr in BMS.ADR, ValueError, f"unsupported address: {adr}")
-        raise_if(0 <= value <= UINT16_MAX, ValueError, f"value must be in [0, 65535], got {value}")
+        ensure(cmd in BMS.CMD, ValueError, f"unsupported command: {cmd}")
+        ensure(adr in BMS.ADR, ValueError, f"unsupported address: {adr}")
+        ensure(0 <= value <= UINT16_MAX, ValueError, f"value must be in [0, 65535], got {value}")
         _frame: bytes = bytes((cmd, cmd, adr)) + value.to_bytes(2, "big")
         return bytes(_frame) + crc_sum(_frame[2:]).to_bytes(1, "big")
 

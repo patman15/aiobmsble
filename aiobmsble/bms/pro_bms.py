@@ -9,7 +9,6 @@ import asyncio
 from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, TempSensor
 from aiobmsble.basebms import BaseBMS
@@ -20,11 +19,7 @@ class BMS(BaseBMS):
     """Pro BMS Smart Shunt class implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Pro BMS", "model": "Smart Shunt"}
-    GATT: ClassVar[GattDef] = GattDef(
-        services=(normalize_uuid_str("fff0"),),
-        rx="fff4",
-        tx="fff3",
-    )
+    GATT: ClassVar[GattDef] = GattDef(services=("fff0",), rx="fff4", tx="fff3")
     _HEAD: Final[bytes] = b"\x55\xaa"
     _MIN_LEN: Final[int] = 5
     _INIT_RESP: Final[int] = 0x03

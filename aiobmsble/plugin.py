@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from itertools import takewhile
 from typing import Any, Final, Literal, TypedDict
 
+from bleak.uuids import normalize_uuid_str
 from crcmod.predefined import mkPredefinedCrcFun
 
 from aiobmsble import BMSProblem, Limit, PrbType, Severity, TSKind
@@ -158,11 +159,21 @@ class LimitDp:
 
 @dataclass(frozen=True, slots=True)
 class GattDef:
-    """GATT services and characteristics used to communicate with a BMS."""
+    """GATT services and characteristics used to communicate with a BMS.
+
+    Service UUIDs are normalized with `bleak.uuids.normalize_uuid_str()` upon initialization,
+    so that `services` always holds the 128-bit lower-case string form.
+    """
 
     services: tuple[str, ...]  # UUIDs of the services required by the BMS
     rx: str  # UUID (16/32/128-bit) of the characteristic providing notifications
     tx: str | None = None  # UUID (16/32/128-bit) of the write characteristic, None: receive-only
+
+    def __post_init__(self) -> None:
+        """Normalize the service UUIDs."""
+        object.__setattr__(
+            self, "services", tuple(normalize_uuid_str(uuid) for uuid in self.services)
+        )
 
 
 class MatcherPattern(TypedDict, total=False):
@@ -266,7 +277,10 @@ def swap32(value: int, *, signed: bool = False) -> int:
         value -= 0x100000000
     return value
 
+
 _CRC_MODBUS: Final = mkPredefinedCrcFun("modbus")
+
+
 def crc_modbus(data: bytes | bytearray) -> int:
     """Calculate CRC-16/MODBUS."""
     return _CRC_MODBUS(data)
@@ -276,12 +290,18 @@ def lrc_modbus(data: bytes | bytearray) -> int:
     """Calculate MODBUS LRC."""
     return ((sum(data) ^ 0xFFFF) + 1) & 0xFFFF
 
+
 _CRC_XMODEM: Final = mkPredefinedCrcFun("xmodem")
+
+
 def crc_xmodem(data: bytes | bytearray) -> int:
     """Calculate CRC-16-CCITT XMODEM."""
     return _CRC_XMODEM(data)
 
+
 _CRC8_MAXIM: Final = mkPredefinedCrcFun("crc-8-maxim")
+
+
 def crc8(data: bytes | bytearray) -> int:
     """Calculate CRC-8/MAXIM-DOW."""
     return _CRC8_MAXIM(data)

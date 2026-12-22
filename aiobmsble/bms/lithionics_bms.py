@@ -11,10 +11,9 @@ from enum import IntEnum, auto
 from typing import ClassVar, Final, Literal, cast, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, PackSample, TempSensor as TS
-from aiobmsble._validation import raise_if
+from aiobmsble._validation import ensure
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
 from aiobmsble.plugin import BMSDp, BMSPackValue, BMSValue, CellDp, GattDef, MatcherPattern, TempDp
@@ -28,13 +27,12 @@ class BMS(BaseBMS):
         stat = auto()
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Lithionics", "model": "NeverDie smart BMS"}
-    GATT: ClassVar[GattDef] = GattDef(services=(normalize_uuid_str("ffe0"),), rx="ffe1")
+    GATT: ClassVar[GattDef] = GattDef(services=("ffe0",), rx="ffe1")
     _HEAD_STAT: Final[bytes] = b"&,"
     _MIN_FIELDS_PRIM: Final[int] = 10
     _MIN_FIELDS_STAT: Final[int] = 3
     _MIN_FIELDS_MOD: Final[int] = 13
     _FIXED_LEN_PRIM: Final[int] = 46
-    _FIELDS_STAT: Final[int] = 15
     _PRB_MASK: Final[int] = 0x68CEFD
     _MAX_DIGITS: Final[int] = 9  # maximum length of a numeric field
     _MAX_MODULE: Final[int] = 9  # maximum module ID
@@ -205,7 +203,7 @@ class BMS(BaseBMS):
         start: int = 0,
     ) -> BMSSample:
         """Decode scalar values of a CSV stream payload using the shared field definitions."""
-        raise_if(isinstance(data, dict), TypeError, "Invalid data type")
+        ensure(isinstance(data, dict), TypeError, "Invalid data type")
         data = cast("dict[int, bytes]", data)
 
         result: BMSSample = {}

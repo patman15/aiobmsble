@@ -8,7 +8,6 @@ License: Apache-2.0, http://www.apache.org/licenses/
 from typing import ClassVar, Final, Literal, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as Sv, TSKind
 from aiobmsble.basebms import BaseBMS
@@ -28,11 +27,7 @@ class BMS(BaseBMS):
     """EG4 BMS implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "EG4 electronics", "model": "LL"}
-    GATT: ClassVar[GattDef] = GattDef(
-        services=(normalize_uuid_str("1000"),),
-        rx="1002",
-        tx="1001",
-    )
+    GATT: ClassVar[GattDef] = GattDef(services=("1000",), rx="1002", tx="1001")
     _HEAD: Final[bytes] = b"\x01\x03"  # dev addr, fct code (read)
     _MAX_CELLS: Final[int] = 16
     _MAX_TEMP: Final[int] = 6

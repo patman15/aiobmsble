@@ -1,4 +1,9 @@
-"""Test the LiTime smart shunt implementation."""
+"""Test the LiTime smart shunt implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 from collections.abc import Buffer
 from typing import ClassVar, Final
@@ -76,7 +81,8 @@ class MockLiTimeBleakClient(MockBleakClient):
 
         cmd: bytes = bytes(data)
         self.commands.append(cmd)
-        assert len(cmd) == 2 and cmd[1] == 0x01, "unexpected command format"
+        assert len(cmd) == 2, "unexpected command length"
+        assert cmd[1] == 0x01, "unexpected command argument"
 
         reply: bytes = self._PREFIX + self._FRAMES[cmd[0]]
         for pos in range(0, len(reply), self._CHUNK):
@@ -229,5 +235,5 @@ def test_cmd() -> None:
 
     assert BMS._cmd(0xFB) == b"\xfb\x01"
     assert BMS._cmd(0xF8) == b"\xf8\x01"
-    with pytest.raises(AssertionError):
+    with pytest.raises(ValueError, match="unsupported command: 0"):
         BMS._cmd(0x00)

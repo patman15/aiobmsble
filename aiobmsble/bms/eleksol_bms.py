@@ -7,8 +7,6 @@ License: Apache-2.0, http://www.apache.org/licenses/
 
 from typing import ClassVar, override
 
-from bleak.uuids import normalize_uuid_str
-
 from aiobmsble import BMSInfo
 from aiobmsble.bms.jbd_bms import BMS as JBDBMS
 from aiobmsble.plugin import GattDef, MatcherPattern
@@ -18,11 +16,7 @@ class BMS(JBDBMS):
     """Eleksol battery BMS class implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Jiabaida", "model": "Eleksol BMS"}
-    GATT: ClassVar[GattDef] = GattDef(
-        services=(normalize_uuid_str("ff06"),),
-        rx="ff07",
-        tx="ff08",
-    )
+    GATT: ClassVar[GattDef] = GattDef(services=("ff06",), rx="ff07", tx="ff08")
 
     @staticmethod
     @override
