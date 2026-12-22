@@ -49,10 +49,7 @@ class BMS(BaseBMS):
         rx="ffe1",
         tx="ffe1",
     )
-    _RX_HEADER: Final[bytes] = b"\xaa\x55\xaa"
-    _RX_HEADER_RSP_STAT: Final[bytes] = b"\xaa\x55\xaa\xff"
-
-    _RSP_STAT: Final[int] = 0xFF
+    _RX_HEADER: Final[bytes] = b"\xaa\x55\xaa\xff"
     _RSP_STAT_LEN: Final[int] = 140
 
     _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
@@ -128,7 +125,7 @@ class BMS(BaseBMS):
 
         self._log.debug("RX BLE data: %s", data)
 
-        if data.startswith(BMS._RX_HEADER_RSP_STAT):
+        if data.startswith(BMS._RX_HEADER):
             self._frame.clear()
         elif not self._frame:
             self._log.debug("invalid SOF")

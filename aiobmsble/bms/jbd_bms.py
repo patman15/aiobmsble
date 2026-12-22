@@ -48,7 +48,6 @@ class BMS(BaseBMS):
     _INIT_CMD: Final[int] = 0x15  # initialization command/message type
     _INIT_SEQ: Final[int] = 0x01  # expected initialization sequence/length byte
     _INFO_LEN: Final[int] = 7  # minimum frame size
-    _BASIC_INFO: Final[int] = 23  # basic info data length
     _MAX_CELL_COUNT: Final[int] = 32  # maximum number of cells supported
     _POS_SWVER: Final[int] = 22  # position of SW version
     _TEMP_TYPES: tuple[TSKind, ...] = (TSKind.CELL,) * 4

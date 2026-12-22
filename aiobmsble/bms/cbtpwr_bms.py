@@ -92,7 +92,7 @@ class BMS(BaseBMS):
         ):
             return
 
-        self._msg[data[2]] = bytes(data)
+        self._msg[data[BMS._CMD_POS]] = bytes(data)
         self._msg_event.set()
 
     @staticmethod

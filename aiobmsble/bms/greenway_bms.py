@@ -78,8 +78,8 @@ class BMS(BaseBMS):
         BMSDp("design_capacity", 0, 4, False, lambda x: x // 1000, _MsgT.DCAP),
         BMSDp("problem_code", 2, 8, False, idx=_MsgT.STATUS),
     )
-    _INIT_SET: Final[frozenset[int]] = frozenset(
-        (_MsgT.VERSION, _MsgT.MANUF, _MsgT.CELL_TYPE, _MsgT.SERIAL)
+    _INFO_SET: Final[frozenset[int]] = frozenset(
+        (_MsgT.VERSION, _MsgT.MANUF, _MsgT.BMS_TYPE, _MsgT.SERIAL)
     )
     _MSG_SET: Final[frozenset[int]] = frozenset(
         [field.idx for field in _FIELDS] + [_MsgT.TEMP, _MsgT.CELL_VOLTAGES1, _MsgT.CELL_VOLTAGES2]
@@ -107,7 +107,7 @@ class BMS(BaseBMS):
     async def _fetch_device_info(self) -> BMSInfo:
         """Fetch the device information via BLE."""
 
-        for addr in (_MsgT.VERSION, _MsgT.MANUF, _MsgT.BMS_TYPE, _MsgT.SERIAL):
+        for addr in BMS._INFO_SET:
             self._exp_reply = addr
             await self._await_msg(BMS._cmd(addr))
 

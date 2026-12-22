@@ -34,7 +34,6 @@ class BMS(BaseBMS):
     _MIN_FIELDS_STAT: Final[int] = 3
     _MIN_FIELDS_MOD: Final[int] = 13
     _FIXED_LEN_PRIM: Final[int] = 46
-    _FIELDS_STAT: Final[int] = 15
     _PRB_MASK: Final[int] = 0x68CEFD
     _MAX_DIGITS: Final[int] = 9  # maximum length of a numeric field
     _MAX_MODULE: Final[int] = 9  # maximum module ID

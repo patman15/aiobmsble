@@ -30,13 +30,12 @@ class BMS(BaseBMS):
     )
     _HEAD: Final[bytes] = b"\x7e"
     _TAIL: Final[bytes] = b"\x0d"
-    _CMD_VER: Final[int] = 0x11  # TX protocol version
-    _RSP_VER: Final[bytes] = b"\x22"  # RX protocol version
+    _CMD_VER: int = 0x11  # TX protocol version
+    _RSP_VER: bytes = b"\x22"  # RX protocol version
     _LEN_POS: Final[int] = 9
     _MIN_LEN: Final[int] = _LEN_POS + 3 + len(_HEAD) + len(_TAIL) + 4
-    _MAX_LEN: Final[int] = 255
     _MAX_DATA_LEN: Final[int] = 0xFFF
-    _CELL_POS: Final[int] = 6
+    _CELL_POS: int = 6
 
     _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp("voltage", 2, 2, False, lambda x: x / 10),
