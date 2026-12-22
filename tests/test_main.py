@@ -1,4 +1,9 @@
-"""Test the package main script."""
+"""Test the package main script.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 import argparse
 import asyncio
@@ -17,7 +22,7 @@ import pytest
 from aiobmsble import BMSConfig, BMSSample
 import aiobmsble.__main__ as main_mod
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.bms.dummy_bms import BMS as DummyBMS
+from aiobmsble.bms.dummy_bms import BMS as DUMMYBMS
 from aiobmsble.utils import adv_dict_to_advdata
 
 
@@ -81,13 +86,15 @@ async def test_scan_devices_fail(
     async def mock_discover_fail(
         timeout: float = 5.0, *, return_adv: bool = False, **kwargs: Any
     ) -> dict[str, tuple[BLEDevice, AdvertisementData]]:
-        raise BleakError("No BT adapters.")
+        msg = "No BT adapters."
+        raise BleakError(msg)
 
     monkeypatch.setattr("aiobmsble.__main__.BleakScanner.discover", mock_discover_fail)
 
     with caplog.at_level(INFO):
         await main_mod._scan_devices()
-    assert "Could not scan for BT devices: No BT adapters." in caplog.text
+    assert "Could not scan for BT devices.\nTraceback " in caplog.text
+    assert "BleakError: No BT adapters." in caplog.text
 
 
 async def test_bms_fail(
@@ -125,16 +132,20 @@ async def test_bms_retry_with_secret(
     # prepare BLE scanning and client patching as in other tests
     monkeypatch.setattr("aiobmsble.__main__.BleakScanner.discover", mock_discover)
 
-    DummyBMS.ACCEPT_SECRET = True
-    orig_init = DummyBMS.__init__
+    DUMMYBMS.ACCEPT_SECRET = True
+    orig_init = DUMMYBMS.__init__
 
     def init_with_secret(
-        self, ble_device, *, config: BMSConfig = BMSConfig(keep_alive=True), logger: logging.Logger | None = None
+        self,
+        ble_device,
+        *,
+        config: BMSConfig | None = None,
+        logger: logging.Logger | None = None,
     ) -> None:
         # call original initializer and remember the secret
-        orig_init(self, ble_device, config=config, logger=logger)
+        orig_init(self, ble_device, config=config or BMSConfig(keep_alive=True), logger=logger)
 
-    monkeypatch.setattr(DummyBMS, "__init__", init_with_secret)
+    monkeypatch.setattr(DUMMYBMS, "__init__", init_with_secret)
 
     attempts: list[str] = []
 
@@ -145,7 +156,7 @@ async def test_bms_retry_with_secret(
             raise TimeoutError
         return {"voltage": 99}
 
-    monkeypatch.setattr(DummyBMS, "_update", fake_update)
+    monkeypatch.setattr(DUMMYBMS, "_update", fake_update)
 
     # patch getpass to avoid interactive prompt
     monkeypatch.setattr("getpass.getpass", lambda prompt="": "secret123")
@@ -267,7 +278,8 @@ async def test_adv_no_issue_logging(
     await main_mod._identify_bms_from_json(
         '{"name":"dummy","address":"AA:BB:CC:DD:EE:FF", "rssi": -75, "connectable": true}'
     )
-    assert "WARNING" not in caplog.text and "ERROR" not in caplog.text
+    assert "WARNING" not in caplog.text
+    assert "ERROR" not in caplog.text
 
 
 async def test_identify_bms_from_json_invalid_advdata(

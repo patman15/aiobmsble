@@ -1,5 +1,6 @@
 """Module to support PowerBoozt Batteries.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -11,15 +12,28 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, PrbType as PT
-from aiobmsble.plugin import BMSDp, BMSPrbDef, BMSValue, MatcherPattern, crc_sum
-
-from .ej_bms import BMS as EJBMS
+from aiobmsble.bms.ej_bms import BMS as EJBMS
+from aiobmsble.plugin import (
+    BMSDp,
+    BMSPrbDef,
+    BMSValue,
+    CellDp,
+    GattDef,
+    MatcherPattern,
+    TempDp,
+    crc_sum,
+)
 
 
 class BMS(EJBMS):
     """PowerBoozt battery implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Powerboozt", "model": "battery"}
+    GATT: ClassVar[GattDef] = GattDef(
+        services=(normalize_uuid_str("fff0"),),
+        rx="fff1",
+        tx="fff2",
+    )
     _FIELDS: tuple[BMSDp[BMSValue], ...] = (
         BMSDp("battery_charging", 45, 1, False, lambda x: bool(x & 0x1)),
         BMSDp("battery_level", 69, 1, False),
@@ -51,28 +65,10 @@ class BMS(EJBMS):
             {
                 "local_name": "BT-Battery*",
                 "manufacturer_id": 32516,
-                "service_uuid": BMS._uuid_services()[0],
+                "service_uuid": BMS.GATT.services[0],
                 "connectable": True,
             },
         )
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("fff0"),)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "fff1"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "fff2"
 
     @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
@@ -92,7 +88,8 @@ class BMS(EJBMS):
 
         exp_frame_len: Final[int] = (
             min(int(self._frame[7:11], 16), BMS._MAX_MSG_LEN)
-            if len(self._frame) > 10 and all(chr(c) in hexdigits for c in self._frame[7:11])
+            if len(self._frame) > BMS._HEX_LEN_END
+            and all(chr(c) in hexdigits for c in self._frame[7:11])
             else BMS._MAX_MSG_LEN
         )
         self._frame = self._frame.replace(b"\x00", b"")
@@ -141,9 +138,9 @@ class BMS(EJBMS):
 
         return self._decode_data(BMS._FIELDS, self._msg) | {
             "cell_voltages": BMS._decode_cells(
-                self._msg, cells=BMS._MAX_CELLS, start=BMS._CELL_POS
+                self._msg, CellDp(values=BMS._MAX_CELLS, start=BMS._CELL_POS)
             ),
             "temperatures": BMS._decode_temp(
-                self._msg, start=48, values=4, size=1, signed=False, offset=40
+                self._msg, TempDp(start=48, values=4, size=1, signed=False, offset=40)
             ),
         }

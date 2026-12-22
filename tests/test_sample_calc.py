@@ -1,12 +1,19 @@
-"""Test BMSSample calculation helper functions."""
+"""Test BMSSample calculation helper functions.
 
-from typing import Final, cast
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
+
+from typing import TYPE_CHECKING, Final, cast
 
 import pytest
 
 from aiobmsble import BMSSample, _sample_calc
 from aiobmsble._sample_calc import _C, _validate_calc_registry, derive_missing_fields
-from aiobmsble.plugin import BMSValue
+
+if TYPE_CHECKING:
+    from aiobmsble.plugin import BMSValue
 
 
 def _noop_formula(_data: BMSSample) -> bool:
@@ -27,7 +34,7 @@ def _noop_formula(_data: BMSSample) -> bool:
         (
             (
                 _C(
-                    cast(BMSValue, "unknown_output"),
+                    cast("BMSValue", "unknown_output"),
                     frozenset({"current"}),
                     _noop_formula,
                 ),
@@ -42,7 +49,7 @@ def _noop_formula(_data: BMSSample) -> bool:
             (
                 _C(
                     "voltage",
-                    frozenset({cast(BMSValue, "unknown_requirement")}),
+                    frozenset({cast("BMSValue", "unknown_requirement")}),
                     _noop_formula,
                 ),
             ),

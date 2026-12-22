@@ -1,21 +1,23 @@
 """Module to support Renogy Pro BMS.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
 
-from typing import ClassVar, override
+from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo
-from aiobmsble.bms.renogy_bms import BMS as RenogyBMS
+from aiobmsble._validation import raise_if
+from aiobmsble.bms.renogy_bms import BMS as RENOGYBMS
 from aiobmsble.exceptions import BMSUnsupportedError
 from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern
 
 
-class BMS(RenogyBMS):
+class BMS(RENOGYBMS):
     """Renogy Pro battery class implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Renogy", "model": "BT battery pro"}
@@ -54,7 +56,8 @@ class BMS(RenogyBMS):
         """Initialize RX/TX characteristics and protocol state."""
         char_notify_handle: int = -1
         self._char_write_handle = -1
-        assert char_notify is None, "char_notify not used for Renogy Pro BMS"
+        raise_if(char_notify is None, ValueError, f"char_notify not used for {self.__module__}")
+        tx_uuid: Final[str | None] = BMS.GATT.tx and normalize_uuid_str(BMS.GATT.tx)
 
         for service in self._client.services:
             self._log.debug(
@@ -71,21 +74,22 @@ class BMS(RenogyBMS):
                     char.properties,
                 )
                 if (
-                    service.uuid == BMS._uuid_services()[0]
-                    and char.uuid == normalize_uuid_str(BMS._uuid_tx())
+                    service.uuid == BMS.GATT.services[0]
+                    and char.uuid == tx_uuid
                     and any(prop in char.properties for prop in ("write", "write-without-response"))
                 ):
                     self._char_write_handle = char.handle
                 if (
-                    service.uuid == BMS._uuid_services()[1]
-                    and char.uuid == normalize_uuid_str(BMS._uuid_rx())
+                    service.uuid == BMS.GATT.services[1]
+                    and char.uuid == normalize_uuid_str(BMS.GATT.rx)
                     and "notify" in char.properties
                 ):
                     char_notify_handle = char.handle
 
         if char_notify_handle == -1 or self._char_write_handle == -1:
             self._log.debug("failed to detect characteristics")
-            raise BMSUnsupportedError(f"Failed to detect characteristics from {self.name}.")
+            msg = f"Failed to detect characteristics from {self.name}."
+            raise BMSUnsupportedError(msg)
         self._log.debug(
             "using characteristics handle #%i (notify), #%i (write).",
             char_notify_handle,

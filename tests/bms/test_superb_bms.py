@@ -1,4 +1,9 @@
-"""Test the Super-B BMS implementation."""
+"""Test the Super-B BMS implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 from collections.abc import Awaitable, Callable
 from typing import Final
@@ -109,15 +114,9 @@ async def test_update_charge(monkeypatch: pytest.MonkeyPatch, patch_bleak_client
     assert await bms.update() == result
 
 
-async def test_tx_notimplemented(patch_bleak_client) -> None:
-    """Test Super-B BMS _uuid_tx not implemented for coverage."""
-
-    patch_bleak_client(MockSuperBBleakClient)
-
-    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=False))
-
-    with pytest.raises(NotImplementedError):
-        _ret = bms._uuid_tx()
+def test_receive_only() -> None:
+    """Test that Super-B BMS has no TX characteristic."""
+    assert BMS.GATT.tx is None
 
 
 @pytest.mark.parametrize(

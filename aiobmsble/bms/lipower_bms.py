@@ -1,5 +1,6 @@
 """Module to support LiPower BMS.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -12,13 +13,18 @@ from bleak.uuids import normalize_uuid_str
 from aiobmsble import BMSInfo, BMSSample
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSTimeoutError
-from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern, crc_modbus
+from aiobmsble.plugin import BMSDp, BMSValue, GattDef, MatcherPattern, crc_modbus
 
 
 class BMS(BaseBMS):
     """LiPower BMS implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Ective", "model": "LiPower BMS"}
+    GATT: ClassVar[GattDef] = GattDef(
+        services=(normalize_uuid_str("ffe0"),),
+        rx="ffe1",
+        tx="ffe1",
+    )
     _DEV_IDS: Final[tuple[bytes, ...]] = (
         b"\x22",
         b"\x0b",
@@ -39,7 +45,7 @@ class BMS(BaseBMS):
             lambda x: (x >> 16) * BMS._HRS_TO_SECS + (x & 0xFFFF) * 60,
         ),
         BMSDp("cycle_charge", 3, 2, False),
-        # BMSDp("power", 17, 2, False),  # disabled, due to precision
+        # power at offset 17 is not decoded due to precision
     )
 
     @override
@@ -53,24 +59,6 @@ class BMS(BaseBMS):
     def _device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return ({"service_uuid": normalize_uuid_str("af30"), "connectable": True},)
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return (normalize_uuid_str("ffe0"),)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "ffe1"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands."""
-        return "ffe1"
 
     @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:

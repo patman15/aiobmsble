@@ -1,5 +1,6 @@
 """Module to support "C4S100"-family generic Modbus-over-BLE Smart BMS.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -7,12 +8,12 @@ License: Apache-2.0, http://www.apache.org/licenses/
 from typing import ClassVar, Final, override
 
 from aiobmsble import BMSInfo, BMSSample, TSKind
-from aiobmsble.bms.vatrer_bms import BMS as VatrerBMS
+from aiobmsble.bms.vatrer_bms import BMS as VATRERBMS
 from aiobmsble.exceptions import BMSDataError
-from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern
+from aiobmsble.plugin import BMSDp, BMSValue, CellDp, MatcherPattern, TempDp
 
 
-class BMS(VatrerBMS):
+class BMS(VATRERBMS):
     """C4S100-family generic Modbus-over-BLE Smart BMS (derived from VatrerBMS)."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Generic", "model": "C4S100 Smart BMS (RC6621A)"}
@@ -39,7 +40,7 @@ class BMS(VatrerBMS):
         return (
             {
                 "local_name": "C4S100IE?????",
-                "service_uuid": BMS._uuid_services()[0],
+                "service_uuid": BMS.GATT.services[0],
                 "connectable": True,
             },
         )
@@ -55,13 +56,11 @@ class BMS(VatrerBMS):
 
         result: BMSSample = BMS._decode_data(BMS._FIELDS, self._msg[BMS._REG_COUNT * 2])
         result["cell_voltages"] = BMS._decode_cells(
-            self._msg[BMS._REG_COUNT * 2], cells=result.get("cell_count", 0), start=47
+            self._msg[BMS._REG_COUNT * 2], CellDp(values=result.get("cell_count", 0), start=47)
         )
         result["temperatures"] = BMS._decode_temp(
             self._msg[BMS._REG_COUNT * 2],
-            start=35,
-            values=BMS._TEMPS,
-            types=(TSKind.MOSFET, TSKind.AMBIENT),
+            TempDp(start=35, values=BMS._TEMPS, types=(TSKind.MOSFET, TSKind.AMBIENT)),
         )
 
         return result

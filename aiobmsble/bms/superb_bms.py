@@ -1,5 +1,6 @@
 """Module to support Super-B BMS.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -12,13 +13,17 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 
 from aiobmsble import BMSInfo, BMSSample
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import BMSDp, BMSValue, MatcherPattern
+from aiobmsble.plugin import BMSDp, BMSValue, GattDef, MatcherPattern
 
 
 class BMS(BaseBMS):
     """Super-B BMS implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Super-B", "model": "Epsilon"}
+    GATT: ClassVar[GattDef] = GattDef(
+        services=("74b9c2d1-dc6d-42cf-a2e9-7398b8fc2e70",),
+        rx="6edadbe4-4f53-4a5a-96ed-02f93db93790",
+    )
     _INFO_LEN: Final[int] = 20
     _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp("battery_level", 2, 1, False),
@@ -38,28 +43,6 @@ class BMS(BaseBMS):
     def _device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
         return (MatcherPattern(local_name="Epsilon-*", connectable=True),)
-
-    @staticmethod
-    @override
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-        return ("74b9c2d1-dc6d-42cf-a2e9-7398b8fc2e70",)
-
-    @staticmethod
-    @override
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-        return "6edadbe4-4f53-4a5a-96ed-02f93db93790"
-
-    @staticmethod
-    @override
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands.
-
-        Raises:
-            NotImplementedError: if the BMS is receive-only and has no write characteristic.
-        """
-        raise NotImplementedError
 
     @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:

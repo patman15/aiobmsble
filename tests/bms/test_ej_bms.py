@@ -1,4 +1,9 @@
-"""Test the E&J technology BMS implementation."""
+"""Test the E&J technology BMS implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 from collections.abc import Buffer
 from uuid import UUID
@@ -216,7 +221,8 @@ async def test_update_sf_no_crc(patch_bleak_client) -> None:
     patch_bleak_client(MockEJsfnoCRCBleakClient)
 
     bms = BMS(
-        generate_ble_device("cc:cc:cc:cc:cc:cc", "libattU_MockBLEDevice"), config=BMSConfig(keep_alive=True)
+        generate_ble_device("cc:cc:cc:cc:cc:cc", "libattU_MockBLEDevice"),
+        config=BMSConfig(keep_alive=True),
     )
 
     assert await bms.update() == MockEJsfnoCRCBleakClient.values()

@@ -1,5 +1,6 @@
 """Base class definition for battery management systems (BMS).
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -14,7 +15,7 @@ import logging
 from math import isfinite
 import struct
 from types import TracebackType
-from typing import Any, ClassVar, Final, Literal, Self, final
+from typing import Any, ClassVar, Final, Literal, Self, final, override
 
 from bleak import BleakClient
 from bleak.backends.characteristic import BleakGATTCharacteristic
@@ -46,7 +47,8 @@ from aiobmsble import (
 )
 from aiobmsble._boundedbytearr import BoundedByteArray
 from aiobmsble._discovery import advertisement_matches
-from aiobmsble._sample_calc import HRS_TO_SECS, derive_missing_fields
+from aiobmsble._sample_calc import HRS_TO_SECS, NO_RAW_VALUES, derive_missing_fields
+from aiobmsble._validation import raise_if
 from aiobmsble.exceptions import (
     BMSConfigError,
     BMSConnectionError,
@@ -56,12 +58,17 @@ from aiobmsble.exceptions import (
     BMSUnsupportedError,
 )
 from aiobmsble.plugin import (
+    UINT8_MAX,
+    UINT16_MAX,
     BMSDp,
     BMSPackValue,
     BMSPrbDef,
     BMSValue,
+    CellDp,
+    GattDef,
     LimitDp,
     MatcherPattern,
+    TempDp,
     b2str,
     crc_modbus,
     decode_problems,
@@ -71,8 +78,10 @@ __all__: list[str] = ["BaseBMS"]
 
 # errors caused by malformed or incomplete BMS data (UnicodeDecodeError is a ValueError)
 _PARSE_ERRORS: Final = (BufferError, LookupError, OverflowError, ValueError, struct.error)
-# maximum secret length in bytes, the length is sent as a single byte by several protocols
-_SECRET_MAX_LEN: Final[int] = 0xFF
+# upper bound for percentage values (e.g. battery level, battery health)
+_MAX_PERCENT: Final[float] = 100.0
+# standard minimum battery health, see doi:10.2760/0701373
+_MIN_BATTERY_HEALTH: Final[float] = 70.0
 
 
 class BaseBMS(ABC):
@@ -95,10 +104,10 @@ class BaseBMS(ABC):
     connections and reset the write mode before retrying. `gatt_profile()` returns the GATT
     services of the connected device for diagnostics.
 
-    Naming convention for plugin authors: the class attributes `INFO` and `ACCEPT_SECRET` and
-    the private static methods (`_device_matchers()`, `_uuid_services()`, `_uuid_rx()`,
-    `_uuid_tx()`) describe the device type and are usable without an instance. The underscore
-    hook methods (`_update()`, `_notification_handler()`, `_fetch_device_info()`, ...) are
+    Naming convention for plugin authors: the class attributes `INFO`, `GATT` and `ACCEPT_SECRET`
+    and the private static method `_device_matchers()` describe the device type and are usable
+    without an instance. The underscore hook methods (`_update()`, `_notification_handler()`,
+    `_fetch_device_info()`, ...) are
     called by the base class; implement or override them, but do not call them from outside.
     Initialize plugin specific members in `_init_state()`; do not override `__init__()`.
     When overriding a hook, decorate the method with `@override` (from `typing`) so that a
@@ -106,11 +115,13 @@ class BaseBMS(ABC):
     """
 
     ACCEPT_SECRET: ClassVar[bool] = False  # if True, the BMS accepts a secret for authentication
+    GATT: ClassVar[GattDef]  # GATT services and characteristics (available before connect)
     INFO: ClassVar[BMSInfo]  # static BMS info (available before connect)
     _ALIVE_INTERVAL: ClassVar[float | None] = None  # keep-alive period in seconds; None disables
     _BLE_MAX_ATTR_SIZE: Final[int] = 512  # max size of BLE attribute value
     _TIMEOUT: Final[float] = BLEAK_TIMEOUT / 4  # default timeout for BMS operations
-    # hard timeout for the whole connection setup (connect + GATT + notify), safety net if BlueZ hangs
+    # hard timeout for the whole connection setup (connect + GATT + notify),
+    # safety net if BlueZ hangs
     _CONNECT_TIMEOUT: Final[float] = MAX_CONNECT_ATTEMPTS * BLEAK_TIMEOUT + 1
     _HRS_TO_SECS: Final[int] = HRS_TO_SECS
     _MAX_CELL_VOLT: Final[float] = 5.906  # max cell potential
@@ -120,10 +131,12 @@ class BaseBMS(ABC):
     _NON_NEGATIVE: Final[frozenset[str]] = frozenset(
         {"cycles", "cycle_energy", "design_capacity", "runtime", "total_charge"}
     )
-    _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = ()  # decoding of problem_code, empty: not supported
+    # decoding of problem_code, empty: not supported
+    _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = ()
     # calculate time between retries to complete all retries (2 modes) in _TIMEOUT seconds
     _RETRY_TIMEOUT: Final[float] = _TIMEOUT / (2**_MAX_RETRY - 1)
-    _SKIP_INFO_CHARS: ClassVar[bool] = False  # set True to skip information from _INFO_CHARS for BMSInfo()
+    # set True to skip information from _INFO_CHARS for BMSInfo()
+    _SKIP_INFO_CHARS: ClassVar[bool] = False
     type _InfoCharType = Literal[
         "model", "serial_number", "fw_version", "sw_version", "hw_version", "manufacturer"
     ]
@@ -139,6 +152,7 @@ class BaseBMS(ABC):
     class _PrefixAdapter(logging.LoggerAdapter[logging.Logger]):
         """Logging adapter to add instance ID to each log message."""
 
+        @override
         def process(
             self, msg: str, kwargs: MutableMapping[str, Any]
         ) -> tuple[str, MutableMapping[str, Any]]:
@@ -163,7 +177,14 @@ class BaseBMS(ABC):
             logger: logger for this BMS instance; defaults to the module logger
 
         """
-        assert {"manufacturer", "model"}.issubset(self.INFO), "BMS class must define `INFO`"
+        raise_if(
+            {"manufacturer", "model"}.issubset(self.INFO), TypeError, "BMS class must define `INFO`"
+        )
+        raise_if(
+            isinstance(getattr(self, "GATT", None), GattDef),
+            TypeError,
+            "BMS class must define `GATT`",
+        )
         self._ble_device: Final[BLEDevice] = ble_device
         self._cfg: Final[BMSConfig] = config or BMSConfig()
         self.name: Final[str] = str(self._ble_device.name).rstrip()
@@ -183,7 +204,7 @@ class BaseBMS(ABC):
         self._client: BleakClient = BleakClient(
             self._ble_device,
             disconnected_callback=self._on_disconnect,
-            services=[*self._uuid_services(), "180a"],
+            services=[*self.GATT.services, "180a"],
         )
         self._frame: BoundedByteArray = BoundedByteArray(
             max(BaseBMS._MAX_MSG_LEN, BaseBMS._BLE_MAX_ATTR_SIZE) * 2
@@ -231,8 +252,9 @@ class BaseBMS(ABC):
     async def __aenter__(self) -> Self:
         """Asynchronous context manager to implement `async with` functionality."""
         if not self._cfg.keep_alive:
+            msg = "usage of context manager requires `BMSConfig(keep_alive=True)`."
             raise BMSConfigError(
-                "usage of context manager requires `BMSConfig(keep_alive=True)`.",
+                msg,
                 bms_type=self.bms_type(),
                 address=self._ble_device.address,
             )
@@ -280,25 +302,6 @@ class BaseBMS(ABC):
     def bms_type(cls) -> str:
         """Return the BMS type (plugin module name), e.g. dummy_bms."""
         return cls.__module__.rpartition(".")[2]
-
-    @staticmethod
-    @abstractmethod
-    def _uuid_services() -> tuple[str, ...]:
-        """Return the UUIDs of the services required by the BMS."""
-
-    @staticmethod
-    @abstractmethod
-    def _uuid_rx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic providing notifications."""
-
-    @staticmethod
-    @abstractmethod
-    def _uuid_tx() -> str:
-        """Return the UUID (16/32/128-bit) of the characteristic used to send commands.
-
-        Raises:
-            NotImplementedError: if the BMS is receive-only and has no write characteristic.
-        """
 
     @final
     async def device_info(self, *, raw: bool = False) -> BMSInfo:
@@ -393,7 +396,9 @@ class BaseBMS(ABC):
 
     @final
     @staticmethod
-    def _add_missing_values(data: BMSSample, raw_values: frozenset[BMSValue] = frozenset()) -> None:
+    def _add_missing_values(
+        data: BMSSample, raw_values: frozenset[BMSValue] = NO_RAW_VALUES
+    ) -> None:
         """Calculate missing BMS values from existing ones.
 
         Args:
@@ -504,13 +509,14 @@ class BaseBMS(ABC):
                 "Cycle charge",
             ),
             (
-                battery_level is not None and battery_level > 100,
+                battery_level is not None and battery_level > _MAX_PERCENT,
                 PrbType.SENSOR_FAILURE,
                 Severity.INFO,
                 "Battery level",
             ),
             (  # doi:10.2760/0701373
-                battery_health is not None and (battery_health < 70 or battery_health > 100),
+                battery_health is not None
+                and (battery_health < _MIN_BATTERY_HEALTH or battery_health > _MAX_PERCENT),
                 PrbType.SENSOR_FAILURE,
                 Severity.INFO,
                 "Battery health",
@@ -573,15 +579,15 @@ class BaseBMS(ABC):
         Override to add protocol specific setup, e.g. authentication, and call `super()` first.
 
         Args:
-            char_notify: characteristic to subscribe to, defaults to `_uuid_rx()`
+            char_notify: characteristic to subscribe to, defaults to `GATT.rx`
 
         """
         # reset any stale data from BMS
         self._frame.clear()
         self._msg_event.clear()
 
-        self._log.debug("start notify on RX characteristic %s", str(char_notify or self._uuid_rx()))
-        await self._client.start_notify(char_notify or self._uuid_rx(), self._notification_handler)
+        self._log.debug("start notify on RX characteristic %s", str(char_notify or self.GATT.rx))
+        await self._client.start_notify(char_notify or self.GATT.rx, self._notification_handler)
 
     @abstractmethod
     def _notification_handler(
@@ -614,8 +620,9 @@ class BaseBMS(ABC):
 
         if not self.ACCEPT_SECRET:
             self._log.error("%s does not accept a secret.", self.__class__.__name__)
+            msg = f"{self.__class__.__name__} does not accept a secret."
             raise BMSConfigError(
-                f"{self.__class__.__name__} does not accept a secret.",
+                msg,
                 bms_type=self.bms_type(),
                 address=self._ble_device.address,
             )
@@ -624,16 +631,18 @@ class BaseBMS(ABC):
             encoded: bytes = self._cfg.secret.encode("ascii")
         except UnicodeEncodeError as exc:
             self._log.error("Secret must contain ASCII characters only.")
+            msg = "Secret must contain ASCII characters only."
             raise BMSConfigError(
-                "Secret must contain ASCII characters only.",
+                msg,
                 bms_type=self.bms_type(),
                 address=self._ble_device.address,
             ) from exc
 
-        if len(encoded) > _SECRET_MAX_LEN:
-            self._log.error("Secret exceeds %i bytes.", _SECRET_MAX_LEN)
+        if len(encoded) > UINT8_MAX:
+            self._log.error("Secret exceeds %i bytes.", UINT8_MAX)
+            msg = f"Secret exceeds {UINT8_MAX} bytes."
             raise BMSConfigError(
-                f"Secret exceeds {_SECRET_MAX_LEN} bytes.",
+                msg,
                 bms_type=self.bms_type(),
                 address=self._ble_device.address,
             )
@@ -664,21 +673,27 @@ class BaseBMS(ABC):
                         device=self._ble_device,
                         name=self._ble_device.address,
                         disconnected_callback=self._on_disconnect,
-                        services=[*self._uuid_services(), "180a"],
+                        services=[*self.GATT.services, "180a"],
                     )
 
                     if self._log.isEnabledFor(logging.DEBUG):
                         gatt: str = await self.gatt_profile()
                         self._log.debug(
                             "GATT profile for request %s:\n %s",
-                            self._uuid_services(),
+                            self.GATT.services,
                             gatt,
                         )
 
                     await self._init_connection()
                     self._start_alive_task()
 
-            except (TimeoutError, BleakError, EOFError, ConnectionError, BMSUnsupportedError) as exc:
+            except (
+                TimeoutError,
+                BleakError,
+                EOFError,
+                ConnectionError,
+                BMSUnsupportedError,
+            ) as exc:
                 self._log.info("failed to initialize BMS connection (%s)", type(exc).__name__)
                 await self._disconnect_impl()
                 raise
@@ -706,6 +721,7 @@ class BaseBMS(ABC):
         max_size: int,
         char: int | str,
         attempt: int,
+        *,
         inv_wr_mode: bool = False,
     ) -> None:
         """Send message to the bms in chunks if needed."""
@@ -739,22 +755,25 @@ class BaseBMS(ABC):
 
         Args:
             data: command frame to send
-            char: characteristic to write to, defaults to `_uuid_tx()`
+            char: characteristic to write to, defaults to `GATT.tx`
             await_notify: if `False`, return after writing without waiting for a reply
             max_size: maximum number of bytes per write, 0 sends the data in one chunk
 
         Raises:
             BMSTimeoutError: if no valid reply (`_msg_event`) arrives after all retries
+            NotImplementedError: if no `char` is given and the BMS is receive-only (no `GATT.tx`)
 
         """
+        tx_char: Final[int | str | None] = char or self.GATT.tx
+        if tx_char is None:
+            msg = f"{self.bms_type()} is receive-only and has no TX characteristic."
+            raise NotImplementedError(msg)
 
         for inv_wr_mode in [False, True] if self._inv_wr_mode is None else [self._inv_wr_mode]:
             try:
                 self._msg_event.clear()  # clear event before requesting new data
                 for attempt in range(BaseBMS._MAX_RETRY):
-                    await self._send_msg(
-                        data, max_size, char or self._uuid_tx(), attempt, inv_wr_mode
-                    )
+                    await self._send_msg(data, max_size, tx_char, attempt, inv_wr_mode=inv_wr_mode)
                     if not await_notify:
                         return  # write without wait for response selected
                     try:
@@ -773,20 +792,21 @@ class BaseBMS(ABC):
             except BleakError as exc:
                 self._log.error("TX BLE request error (%s)", type(exc).__name__)
                 # try next write mode, without reconnecting, as recursion might occur
+        msg = "BMS did not send a valid reply after retries."
         raise BMSTimeoutError(
-            "BMS did not send a valid reply after retries.",
+            msg,
             bms_type=self.bms_type(),
             address=self._ble_device.address,
         )
 
-    async def _disconnect(self, reset: bool) -> None:
+    async def _disconnect(self) -> None:
         """Override if actions in a subclass are required before connection is closed."""
         return
 
     @final
-    async def _disconnect_impl(self, reset: bool = False) -> None:
+    async def _disconnect_impl(self, *, reset: bool = False) -> None:
         # Tear down the BLE connection (caller must already hold `_connect_lock`).
-        assert self._connect_lock.locked(), "caller must hold _connect_lock to disconnect"
+        raise_if(self._connect_lock.locked(), RuntimeError, "hold _connect_lock to disconnect")
 
         self._log.debug(
             "disconnecting BMS (id: %#x, connected: %s)",
@@ -802,7 +822,7 @@ class BaseBMS(ABC):
                 await task
 
         try:
-            await self._disconnect(reset)
+            await self._disconnect()
         except (BleakError, TimeoutError, EOFError, ConnectionError) as exc:
             self._log.warning("disconnect hook failed! (%s)", type(exc).__name__)
 
@@ -831,7 +851,7 @@ class BaseBMS(ABC):
 
         """
         async with self._connect_lock:
-            await self._disconnect_impl(reset)
+            await self._disconnect_impl(reset=reset)
 
     @final
     async def _wait_event(self) -> None:
@@ -892,9 +912,19 @@ class BaseBMS(ABC):
             Assembled MODBUS command bytes
 
         """
-        assert dev_id >= 0x00
-        assert fct in (1, 2, 3, 4, 5, 6, 15, 16, 22, 23)
-        assert addr >= 0 and count > 0 and addr + count <= 0xFFFF
+        raise_if(
+            0x00 <= dev_id <= UINT8_MAX, ValueError, f"dev_id must be in [0, 255], got {dev_id}"
+        )
+        raise_if(
+            fct in (1, 2, 3, 4, 5, 6, 15, 16, 22, 23),
+            ValueError,
+            f"unsupported Modbus function code: {fct}",
+        )
+        raise_if(0 <= addr <= UINT16_MAX, ValueError, f"addr must be in [0, 65535], got {addr}")
+        raise_if(count > 0, ValueError, f"count must be positive, got {count}")
+        raise_if(
+            addr + count <= UINT16_MAX, ValueError, f"end must be <= 65535, got {addr + count}"
+        )
         frame: bytes = (
             dev_id.to_bytes(1)
             + fct.to_bytes(1)
@@ -1015,60 +1045,38 @@ class BaseBMS(ABC):
         return result
 
     @staticmethod
-    def _decode_cells(
-        data: bytes,
-        *,
-        cells: int,
-        start: int,
-        size: int = 2,
-        gap: int = 0,
-        byteorder: Literal["little", "big"] = "big",
-        divider: int = 1000,
-    ) -> list[float]:
+    def _decode_cells(data: bytes, dp: CellDp) -> list[float]:
         """Return cell voltages from BMS message.
 
         Cells whose raw value is 0 are omitted from the result, e.g. unused cell slots.
 
         Args:
             data: Raw data from BMS
-            cells: Number of cells to read
-            start: Start position in data array
-            size: Number of bytes per cell value (default: 2)
-            gap: Number of bytes to skip after each cell value (default: 0)
-            byteorder: Byte order ("big"/"little" endian)
-            divider: Value to divide raw value by, defaults to 1000 (mv to V)
+            dp: Location and conversion of the cell array
 
         Returns:
             List of cell voltages in volts
 
         """
         return [
-            value / divider
-            for idx in range(cells)
-            if (len(data) >= start + idx * (size + gap) + size)
+            value / dp.divider
+            for idx in range(dp.values)
+            if (len(data) >= dp.start + idx * (dp.size + dp.gap) + dp.size)
             and (
                 value := int.from_bytes(
-                    data[start + idx * (size + gap) : start + idx * (size + gap) + size],
-                    byteorder=byteorder,
+                    data[
+                        dp.start + idx * (dp.size + dp.gap) : dp.start
+                        + idx * (dp.size + dp.gap)
+                        + dp.size
+                    ],
+                    byteorder=dp.byteorder,
                     signed=False,
                 )
             )
         ]
 
     @staticmethod
-    def _decode_temp(
-        data: bytes,
-        *,
-        start: int,
-        values: int = 1,
-        size: int = 2,
-        gap: int = 0,
-        byteorder: Literal["little", "big"] = "big",
-        signed: bool = True,
-        offset: float = 0,
-        divider: int = 1,
-        types: tuple[TSKind, ...] = (),
-    ) -> list[TempSensor]:
+    def _decode_temp(data: bytes, dp: TempDp) -> list[TempSensor]:
         """Return temperature values from BMS message.
 
         If `offset` is non-zero, sensors whose raw value is 0 are omitted from the result,
@@ -1076,15 +1084,7 @@ class BaseBMS(ABC):
 
         Args:
             data: Raw data from BMS
-            start: Start position in data array
-            values: Number of values to read (default: 1)
-            size: Number of bytes per temperature value (default: 2)
-            gap: Number of bytes to skip after each temperature value (default: 0)
-            byteorder: Byte order ("big"/"little" endian, default: "big")
-            signed: Indicates whether two's complement is used to represent the integer.
-            offset: The offset read values are shifted by (for Kelvin use 273.15)
-            divider: Value to divide raw value by, defaults to 1
-            types: Tuple of sensor types in parsing sequence, defaults to "GENERIC"
+            dp: Location and conversion of the sensor array
 
         Returns:
             List of temperature sensor values
@@ -1092,20 +1092,24 @@ class BaseBMS(ABC):
         """
         return [
             TempSensor(
-                (value - offset) / divider,
-                types[idx] if idx < len(types) else TSKind.GENERIC,
+                (value - dp.offset) / dp.divider,
+                dp.types[idx] if idx < len(dp.types) else TSKind.GENERIC,
             )
-            for idx in range(values)
-            if (len(data) >= start + idx * (size + gap) + size)
+            for idx in range(dp.values)
+            if (len(data) >= dp.start + idx * (dp.size + dp.gap) + dp.size)
             and (
                 (
                     value := int.from_bytes(
-                        data[start + idx * (size + gap) : start + idx * (size + gap) + size],
-                        byteorder=byteorder,
-                        signed=signed,
+                        data[
+                            dp.start + idx * (dp.size + dp.gap) : dp.start
+                            + idx * (dp.size + dp.gap)
+                            + dp.size
+                        ],
+                        byteorder=dp.byteorder,
+                        signed=dp.signed,
                     )
                 )
-                or (offset == 0)
+                or (dp.offset == 0)
             )
         ]
 
@@ -1148,7 +1152,8 @@ class BaseBMS(ABC):
         The output is intended for humans and support logs only. Its format is
         not stable; consumers must not rely on it.
         """
-        # Do not query values from device to avoid all kinds of exceptions that would need to be handled/ignored.
+        # Do not query values from device to avoid all kinds of exceptions
+        # that would need to be handled/ignored.
         if not self.is_connected:
             return "device not connected"
 

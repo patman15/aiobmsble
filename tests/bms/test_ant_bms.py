@@ -1,4 +1,9 @@
-"""Test the ANT implementation."""
+"""Test the ANT implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 from collections.abc import Buffer
 from typing import Final
@@ -12,7 +17,7 @@ from aiobmsble import (
     BMSProblem,
     BMSSample,
     PrbType as PT,
-    Severity as SV,
+    Severity as Sv,
     TempSensor as TS,
     TSKind,
 )
@@ -87,7 +92,7 @@ class MockANTBleakClient(MockBleakClient):
         0x02: b"\x7e\xa1\x02\x6c\x02\x20\x58\xc4\xaa\x55",
     }
     REQUIRE_PASS: bool = False
-    UNLOCKED = False
+    _unlocked = False
     DEFAULT_PASS_MSG = (  # password is "12345678" in ASCII
         b"\x7e\xa1\x23\x01\x6a\x08\x31\x32\x33\x34\x35\x36\x37\x38\xd9\xee\xaa\x55"
     )
@@ -121,9 +126,9 @@ class MockANTBleakClient(MockBleakClient):
         assert self._notify_callback, "write to characteristics but notification not enabled"
 
         if bytes(data) == self.DEFAULT_PASS_MSG:
-            self.UNLOCKED = True
+            self._unlocked = True
 
-        if not self.REQUIRE_PASS or self.UNLOCKED:
+        if not self.REQUIRE_PASS or self._unlocked:
             resp: Final[bytearray] = bytearray(self.RESP.get(int(bytes(data)[2]), b""))
             for notify_data in [
                 resp[i : i + BT_FRAME_SIZE] for i in range(0, len(resp), BT_FRAME_SIZE)
@@ -289,13 +294,13 @@ async def test_problem_response(
         "problem_code": (0x202 if low else 0xE0E),
         "problems": (
             [
-                BMSProblem(PT.CELL_UV, SV.PROTECT, "Cell undervoltage"),
-                BMSProblem(PT.CELL_OV, SV.PROTECT, "Cell overvoltage"),
+                BMSProblem(PT.CELL_UV, Sv.PROTECT, "Cell undervoltage"),
+                BMSProblem(PT.CELL_OV, Sv.PROTECT, "Cell overvoltage"),
             ]
             if low
             else [
-                BMSProblem(PT.FET_FAILURE, SV.FAULT, "Discharge MOSFET failed to open"),
-                BMSProblem(PT.FET_LOCKED, SV.INFO, "Charge MOSFET manually closed"),
+                BMSProblem(PT.FET_FAILURE, Sv.FAULT, "Discharge MOSFET failed to open"),
+                BMSProblem(PT.FET_LOCKED, Sv.INFO, "Charge MOSFET manually closed"),
             ]
         ),
         "charge_mosfet": False,
@@ -314,7 +319,7 @@ async def test_problem_response(
             {
                 "problem": False,
                 "problem_code": 0x000B,
-                "problems": [BMSProblem(PT.OTHER, SV.INFO, "Charger connected")],
+                "problems": [BMSProblem(PT.OTHER, Sv.INFO, "Charger connected")],
                 "charge_mosfet": True,
                 "discharge_mosfet": False,
             },
@@ -325,7 +330,7 @@ async def test_problem_response(
             {
                 "problem": False,
                 "problem_code": 0x0E00,
-                "problems": [BMSProblem(PT.FET_LOCKED, SV.INFO, "Charge MOSFET manually closed")],
+                "problems": [BMSProblem(PT.FET_LOCKED, Sv.INFO, "Charge MOSFET manually closed")],
                 "charge_mosfet": False,
                 "discharge_mosfet": True,
             },
@@ -336,7 +341,7 @@ async def test_problem_response(
             {
                 "problem": True,
                 "problem_code": 0x1300,
-                "problems": [BMSProblem(PT.UNKNOWN, SV.WARN, "Unknown problem value 0x13")],
+                "problems": [BMSProblem(PT.UNKNOWN, Sv.WARN, "Unknown problem value 0x13")],
                 "charge_mosfet": False,
                 "discharge_mosfet": True,
             },
