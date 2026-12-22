@@ -100,10 +100,20 @@ class BMS(BaseBMS):
             self._frame.clear()
             return
 
-        if not self._frame.endswith(BMS._TAIL):
+        tail_idx: Final[int] = self._frame.find(BMS._TAIL)
+        if tail_idx < 0:
             return
 
-        if len(self._frame) % 2 or len(self._frame) < BMS._MIN_LEN:
+        if any(self._frame[tail_idx + 1 :]):
+            self._log.debug("invalid frame padding")
+            self._frame.clear()
+            return
+
+        padded: Final[bool] = not self._frame[tail_idx - 1]  # Caratec: NUL before the tail
+        del self._frame[tail_idx - padded :]
+        self._frame.extend(BMS._TAIL)
+
+        if len(self._frame) % 2 or len(self._frame) < BMS._MIN_LEN - 2 * padded:
             self._log.debug("incorrect frame length (%i)", len(self._frame))
             return
 
@@ -123,6 +133,7 @@ class BMS(BaseBMS):
 
         self._msg = _dec
         self._msg_event.set()
+        self._frame.clear()  # late padding must not complete the same frame again
 
     @staticmethod
     @lru_cache(maxsize=32)
