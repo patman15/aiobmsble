@@ -72,6 +72,7 @@ class MockWSNovaBleakClient(MockBleakClient):
     """Emulate a Wattstunde Nova BMS BleakClient."""
 
     _RESP: bytes = _PROTO_DEFS
+    _FRAME_SIZE: int = BT_FRAME_SIZE
 
     async def write_gatt_char(
         self,
@@ -85,7 +86,8 @@ class MockWSNovaBleakClient(MockBleakClient):
         if char_specifier != "fff1":
             return
         for notify_data in [
-            self._RESP[i : i + BT_FRAME_SIZE] for i in range(0, len(self._RESP), BT_FRAME_SIZE)
+            self._RESP[i : i + self._FRAME_SIZE]
+            for i in range(0, len(self._RESP), self._FRAME_SIZE)
         ]:
             self._notify_callback("MockStreamBleakClient", bytearray(notify_data))
 
@@ -186,6 +188,46 @@ async def test_zero_padded_frame(
 
 
 @pytest.mark.parametrize(
+    "frame_size",
+    [BT_FRAME_SIZE, 236, 237],
+    ids=["default", "split_before_tail", "split_after_tail"],
+)
+async def test_caratec_framing(
+    monkeypatch: pytest.MonkeyPatch, patch_bleak_client, frame_size: int
+) -> None:
+    """Test a shorter payload with a NUL before and three NULs after the tail."""
+
+    # derived from the Nova frame, not a recorded Caratec frame
+    monkeypatch.setattr(
+        MockWSNovaBleakClient,
+        "_RESP",
+        _PROTO_DEFS[:-5] + _PROTO_DEFS[-3:-1] + b"\x00~\x00\x00\x00",
+    )
+    monkeypatch.setattr(MockWSNovaBleakClient, "_FRAME_SIZE", frame_size)
+    patch_bleak_client(MockWSNovaBleakClient)
+
+    bms = BMS(generate_ble_device())
+
+    assert await bms.update() == _RESULT_DEFS
+    await bms.disconnect()
+
+
+async def test_late_padding(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) -> None:
+    """Test that NULs received after a frame do not complete it again."""
+
+    patch_bleak_client(MockStreamBleakClient)
+
+    bms = BMS(generate_ble_device())
+    assert await bms.update() == _RESULT_DEFS
+
+    monkeypatch.setattr(MockStreamBleakClient, "_RESP_NOTIFY", bytes(3))
+    await cast("MockStreamBleakClient", bms._client)._notify()
+
+    assert not bms._msg_event.is_set()
+    await bms.disconnect()
+
+
+@pytest.mark.parametrize(
     ("wrong_response"),
     [
         b"",
@@ -195,7 +237,8 @@ async def test_zero_padded_frame(
         b":" + _PROTO_DEFS[2:],
         b":z" + _PROTO_DEFS[2:],
         b":2175" + _PROTO_DEFS[5:],
-        _PROTO_DEFS[:-1] + b"\x00~\x01"
+        _PROTO_DEFS[:-1] + b"\x00~\x01",
+        _PROTO_DEFS[:100] + _PROTO_DEFS[102:],
     ],
     ids=[
         "empty",
@@ -205,7 +248,8 @@ async def test_zero_padded_frame(
         "wrong_length",
         "wrong_encoding",
         "wrong_type",
-        "invalid_padding"
+        "invalid_padding",
+        "missing_bytes",
     ],
 )
 async def test_invalid_response(

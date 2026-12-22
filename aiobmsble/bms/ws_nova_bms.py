@@ -32,7 +32,7 @@ class BMS(BaseBMS):
     GATT: ClassVar[GattDef] = GattDef(services=("fff0",), rx="fff1", tx="fff1")
     _HEAD: Final[bytes] = b"\x3a"  # beginning of frame
     _TAIL: Final[bytes] = b"\x7e"  # end of frame
-    _MIN_LEN: Final[int] = 236  # minimum Caratec frame length
+    _MIN_LEN: Final[int] = 238  # heater*2 + tail
     _PRB_MASK: Final[int] = 0x0FFC
     _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp(
@@ -109,12 +109,11 @@ class BMS(BaseBMS):
             self._frame.clear()
             return
 
-        if not self._frame[tail_idx - 1] and len(self._frame) > tail_idx:
-            tail_suffix: bytearray = self._frame[tail_idx:]
-            del self._frame[tail_idx - 1 :]
-            self._frame.extend(tail_suffix.replace(b"\x00", b""))
+        padded: Final[bool] = not self._frame[tail_idx - 1]  # Caratec: NUL before the tail
+        del self._frame[tail_idx - padded :]
+        self._frame.extend(BMS._TAIL)
 
-        if len(self._frame) % 2 or len(self._frame) < BMS._MIN_LEN:
+        if len(self._frame) % 2 or len(self._frame) < BMS._MIN_LEN - 2 * padded:
             self._log.debug("incorrect frame length (%i)", len(self._frame))
             return
 
@@ -134,6 +133,7 @@ class BMS(BaseBMS):
 
         self._msg = _dec
         self._msg_event.set()
+        self._frame.clear()  # late padding must not complete the same frame again
 
     @staticmethod
     @lru_cache(maxsize=32)
