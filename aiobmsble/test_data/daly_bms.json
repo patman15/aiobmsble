@@ -1,7 +1,8 @@
 [
   {
     "advertisement": {
-      "local_name": "DL-46640102XXXX",
+      "local_name": "DL-466401000000",
+      "platform_data": ["46:64:01:00:00:00"],
       "manufacturer_data": {
         "25670": "010209ac"
       },
@@ -15,9 +16,10 @@
   },
   {
     "advertisement": {
-      "local_name": "DL-401710015C9B",
+      "local_name": "DL-401710000000",
+      "platform_data": ["40:17:10:00:00:00"],
       "manufacturer_data": {
-        "770": "16401710015c9b444c"
+        "770": "16401710000000444c"
       },
       "rssi": -36
     },
@@ -28,9 +30,10 @@
   },
   {
     "advertisement": {
-      "local_name": "JHB-501812XXXXXX",
+      "local_name": "JHB-501812000000",
+      "platform_data": ["50:18:12:00:00:00"],
       "manufacturer_data": {
-        "260": "0150181201a3b34a4842"
+        "260": "015018120000004a4842"
       },
       "rssi": -46
     },
@@ -42,22 +45,24 @@
   {
     "advertisement": {
       "local_name": "Randomname",
+      "platform_data": ["50:18:12:00:00:00"],
       "manufacturer_data": {
-        "260": "0150181201a4944a4842"
+        "260": "015018120000004a4842"
       },
       "rssi": -36
     },
     "type": "daly_bms",
     "_comments": [
       "source LOG (https://github.com/patman15/BMS_BLE-HA/issues/160#issuecomment-2629318416)",
-      "JHB-50181201A494"
+      "JHB-501812000000"
     ]
   },
   {
     "advertisement": {
       "local_name": "BT270-2",
+      "platform_data": ["40:17:12:00:00:00"],
       "manufacturer_data": {
-        "770": "16401712011197444c"
+        "770": "16401712000000444c"
       },
       "rssi": -60
     },
@@ -68,7 +73,8 @@
   },
   {
     "advertisement": {
-      "local_name": "DL-40160901534C",
+      "local_name": "DL-401609000000",
+      "platform_data": ["40:16:09:00:00:00"],
       "manufacturer_data": {
         "258": "04"
       },
@@ -83,6 +89,7 @@
   {
     "advertisement": {
       "local_name": "DL-FB4C2E0000000",
+      "platform_data": ["B4:C2:E0:00:00:00"],
       "manufacturer_data": {
         "771": "00b4c2e0000000444c00"
       },
@@ -97,10 +104,11 @@
   },
   {
     "advertisement": {
-      "local_name": "JHB-D2190701C66E",
+      "local_name": "JHB-D21907000000",
+      "platform_data": ["D2:19:07:00:00:00"],
       "rssi": -46,
       "manufacturer_data": {
-        "1026": "27d2190701c66e4a4842"
+        "1026": "27d219070000004a4842"
       }
     },
     "type": "daly_bms",
@@ -135,9 +143,10 @@
   {
     "advertisement": {
       "local_name": "LC320S-8136AA247",
+      "platform_data": ["C1:19:12:00:00:00"],
       "rssi": -63,
       "manufacturer_data": {
-        "784": "2341191201012d4c43"
+        "784": "234119120000004c43"
       }
     },
     "type": "daly_bms",
