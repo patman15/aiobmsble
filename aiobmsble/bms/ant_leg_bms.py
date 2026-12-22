@@ -13,7 +13,7 @@ from typing import ClassVar, Final, override
 from bleak.backends.characteristic import BleakGATTCharacteristic
 
 from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as Sv
-from aiobmsble._validation import raise_if
+from aiobmsble._validation import ensure
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.plugin import (
     UINT16_MAX,
@@ -155,9 +155,9 @@ class BMS(BaseBMS):
     @lru_cache(maxsize=32)
     def _cmd(cmd: CMD, adr: ADR, value: int = 0x0000) -> bytes:
         """Assemble a ANT BMS command."""
-        raise_if(cmd in BMS.CMD, ValueError, f"unsupported command: {cmd}")
-        raise_if(adr in BMS.ADR, ValueError, f"unsupported address: {adr}")
-        raise_if(0 <= value <= UINT16_MAX, ValueError, f"value must be in [0, 65535], got {value}")
+        ensure(cmd in BMS.CMD, ValueError, f"unsupported command: {cmd}")
+        ensure(adr in BMS.ADR, ValueError, f"unsupported address: {adr}")
+        ensure(0 <= value <= UINT16_MAX, ValueError, f"value must be in [0, 65535], got {value}")
         _frame: bytes = bytes((cmd, cmd, adr)) + value.to_bytes(2, "big")
         return bytes(_frame) + crc_sum(_frame[2:]).to_bytes(1, "big")
 

@@ -11,7 +11,7 @@ from typing import ClassVar, Final, override
 from bleak.backends.characteristic import BleakGATTCharacteristic
 
 from aiobmsble import BMSInfo, BMSSample, PrbType as PT, TSKind
-from aiobmsble._validation import raise_if
+from aiobmsble._validation import ensure
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSAuthError, BMSDataError
 from aiobmsble.plugin import (
@@ -251,8 +251,8 @@ class BMS(BaseBMS):
     @lru_cache(maxsize=32)
     def _cmd(cmd: int, data: bytes = b"") -> bytes:
         """Assemble a JBD BMS command."""
-        raise_if(0 <= cmd <= UINT8_MAX, ValueError, f"cmd must be in [0, 255], got {cmd}")
-        raise_if(len(data) <= UINT8_MAX, ValueError, f"data length must be <= 255, got {len(data)}")
+        ensure(0 <= cmd <= UINT8_MAX, ValueError, f"cmd must be in [0, 255], got {cmd}")
+        ensure(len(data) <= UINT8_MAX, ValueError, f"data length must be <= 255, got {len(data)}")
         frame = bytes(BMS._HEAD_CMD + cmd.to_bytes(1) + len(data).to_bytes(1) + data)
 
         return frame + BMS._crc(frame[2:]).to_bytes(2, "big") + BMS._TAIL.to_bytes(1)

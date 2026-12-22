@@ -13,7 +13,7 @@ from typing import ClassVar, Final, Literal, cast, override
 from bleak.backends.characteristic import BleakGATTCharacteristic
 
 from aiobmsble import BMSInfo, BMSSample, PackSample, TempSensor as TS
-from aiobmsble._validation import raise_if
+from aiobmsble._validation import ensure
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
 from aiobmsble.plugin import BMSDp, BMSPackValue, BMSValue, CellDp, GattDef, MatcherPattern, TempDp
@@ -203,7 +203,7 @@ class BMS(BaseBMS):
         start: int = 0,
     ) -> BMSSample:
         """Decode scalar values of a CSV stream payload using the shared field definitions."""
-        raise_if(isinstance(data, dict), TypeError, "Invalid data type")
+        ensure(isinstance(data, dict), TypeError, "Invalid data type")
         data = cast("dict[int, bytes]", data)
 
         result: BMSSample = {}

@@ -12,7 +12,7 @@ from typing import ClassVar, Final, override
 from bleak.backends.characteristic import BleakGATTCharacteristic
 
 from aiobmsble import BMSInfo, BMSSample
-from aiobmsble._validation import raise_if
+from aiobmsble._validation import ensure
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
 from aiobmsble.plugin import (
@@ -157,7 +157,7 @@ class BMS(BaseBMS):
     @cache
     def _cmd(addr: int) -> bytes:
         """Assemble a Greenway BMS command."""
-        raise_if(0 < addr <= UINT8_MAX, ValueError, f"addr must be in [1, 255], got {addr}")
+        ensure(0 < addr <= UINT8_MAX, ValueError, f"addr must be in [1, 255], got {addr}")
         length: Final[dict[int, int]] = {
             8: 32,
             9: 4,

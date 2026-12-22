@@ -14,7 +14,7 @@ from zlib import crc32
 from bleak.backends.characteristic import BleakGATTCharacteristic
 
 from aiobmsble import BMSInfo, BMSSample, TSKind
-from aiobmsble._validation import raise_if
+from aiobmsble._validation import ensure
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSAuthError, BMSConfigError, BMSDataError
 from aiobmsble.plugin import BMSDp, BMSValue, CellDp, GattDef, MatcherPattern, TempDp
@@ -119,7 +119,7 @@ class BMS(BaseBMS):
     @cache
     def _cmd(cmd: int) -> bytes:
         """Assemble a Saftkiste BMS command."""
-        raise_if(cmd in (0x2, 0x3, 0x4, 0x5, 0x10, 0x43), ValueError, f"unsupported command: {cmd}")
+        ensure(cmd in (0x2, 0x3, 0x4, 0x5, 0x10, 0x43), ValueError, f"unsupported command: {cmd}")
         return BMS._HEAD + cmd.to_bytes(1)
 
     @override

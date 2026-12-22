@@ -12,7 +12,7 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, TempSensor as TS
-from aiobmsble._validation import raise_if
+from aiobmsble._validation import ensure
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
 from aiobmsble.plugin import UINT8_MAX, BMSDp, BMSValue, CellDp, GattDef, MatcherPattern, crc_sum
@@ -96,7 +96,7 @@ class BMS(BaseBMS):
     def _cmd(cmd: bytes, value: list[int] | None = None) -> bytes:
         """Assemble a CBT Power BMS command."""
         value = [] if value is None else value
-        raise_if(
+        ensure(
             len(value) <= UINT8_MAX, ValueError, f"value length must be <= 255, got {len(value)}"
         )
         frame = bytearray([*BMS._HEAD, cmd[0], len(value), *value])

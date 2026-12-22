@@ -12,7 +12,7 @@ from typing import ClassVar, Final, Literal, cast, override
 from bleak.backends.characteristic import BleakGATTCharacteristic
 
 from aiobmsble import BMSInfo, BMSLimits, BMSSample, Limit, TempSensor, Threshold, TSKind
-from aiobmsble._validation import raise_if
+from aiobmsble._validation import ensure
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSAuthError, BMSCommandRejectedError, BMSDataError
 from aiobmsble.plugin import BMSDp, BMSValue, GattDef, LimitDp, MatcherPattern
@@ -246,9 +246,9 @@ class BMS(BaseBMS):
     ) -> BMSSample:
         result: BMSSample = {}
         for field in fields:
-            raise_if(isinstance(data, dict), TypeError, "Invalid data type")
+            ensure(isinstance(data, dict), TypeError, "Invalid data type")
             data = cast("dict[int, bytes]", data)
-            raise_if(field.idx in data, KeyError, "Invalid field index")
+            ensure(field.idx in data, KeyError, "Invalid field index")
 
             elements: list[bytes] = data[field.idx].split(BMS._SEP)
             pos: int = start + field.pos
