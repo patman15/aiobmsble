@@ -9,10 +9,9 @@ from contextlib import suppress
 from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSLimits, BMSSample, Limit, TSKind
-from aiobmsble._validation import raise_if
+from aiobmsble._validation import ensure
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
 from aiobmsble.plugin import (
@@ -31,11 +30,7 @@ class BMS(BaseBMS):
     """Braun Power BMS class implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Braun Power", "model": "smart BMS"}
-    GATT: ClassVar[GattDef] = GattDef(
-        services=(normalize_uuid_str("ff00"),),
-        rx="ff01",
-        tx="ff02",
-    )
+    GATT: ClassVar[GattDef] = GattDef(services=("ff00",), rx="ff01", tx="ff02")
     _HEAD: Final[bytes] = b"\x7b"  # header for responses
     _TAIL: Final[int] = 0x7D  # tail for command
     _MIN_LEN: Final[int] = 4  # minimum frame size
@@ -227,7 +222,7 @@ class BMS(BaseBMS):
     @staticmethod
     def _cmd(cmd: int, data: bytes = b"") -> bytes:
         """Assemble a Braun Power BMS command."""
-        raise_if(len(data) <= BMS._MAX_DATA_LEN, ValueError, "data length must be a single byte")
+        ensure(len(data) <= BMS._MAX_DATA_LEN, ValueError, "data length must be a single byte")
         return bytes([*BMS._HEAD, cmd, len(data), *data, BMS._TAIL])
 
     @override

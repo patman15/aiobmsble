@@ -9,7 +9,6 @@ import asyncio
 from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, PrbType as PT, TempSensor as TS
 from aiobmsble.basebms import BaseBMS
@@ -20,7 +19,7 @@ class BMS(BaseBMS):
     """Topband BMS implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Topband", "model": "smart BMS"}
-    GATT: ClassVar[GattDef] = GattDef(services=(normalize_uuid_str("ffe0"),), rx="ffe4")
+    GATT: ClassVar[GattDef] = GattDef(services=("ffe0",), rx="ffe4")
     _HEX_UPPER: Final[frozenset[int]] = frozenset(b"0123456789ABCDEF")
     _HEAD_TABLE = bytes(0x00 if chr(i) in "0123456789ABCDEF" else 0xFF for i in range(256))
     _HEAD_RSP: Final[bytes] = bytes(c for c in range(256) if chr(c) not in "0123456789ABCDEF")

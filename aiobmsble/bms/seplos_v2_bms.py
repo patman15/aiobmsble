@@ -9,10 +9,9 @@ from functools import lru_cache
 from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSLimits, BMSSample, Limit, PrbType as PT, Severity as Sv, TSKind
-from aiobmsble._validation import raise_if
+from aiobmsble._validation import ensure
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
 from aiobmsble.plugin import (
@@ -33,11 +32,7 @@ class BMS(BaseBMS):
     """Seplos v2 BMS implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Seplos", "model": "smart BMS V2"}
-    GATT: ClassVar[GattDef] = GattDef(
-        services=(normalize_uuid_str("ff00"),),
-        rx="ff01",
-        tx="ff02",
-    )
+    GATT: ClassVar[GattDef] = GattDef(services=("ff00",), rx="ff01", tx="ff02")
     _HEAD: Final[bytes] = b"\x7e"
     _TAIL: Final[bytes] = b"\x0d"
     _CMD_VER: Final[int] = 0x10  # TX protocol version
@@ -263,7 +258,7 @@ class BMS(BaseBMS):
     @lru_cache(maxsize=32)
     def _cmd(cmd: int, address: int = 0, data: bytes = b"") -> bytes:
         """Assemble a Seplos V2 BMS (only read) command."""
-        raise_if(cmd in (0x47, 0x51, 0x61, 0x62, 0x04), ValueError, f"unsupported command: {cmd}")
+        ensure(cmd in (0x47, 0x51, 0x61, 0x62, 0x04), ValueError, f"unsupported command: {cmd}")
         frame = bytearray([*BMS._HEAD, BMS._CMD_VER, address, 0x46, cmd])
         frame.extend(len(data).to_bytes(2, "big", signed=False) + data)
         frame.extend(int.to_bytes(crc_xmodem(frame[1:]), 2, byteorder="big") + BMS._TAIL)

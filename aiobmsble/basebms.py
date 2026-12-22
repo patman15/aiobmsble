@@ -48,7 +48,7 @@ from aiobmsble import (
 from aiobmsble._boundedbytearr import BoundedByteArray
 from aiobmsble._discovery import advertisement_matches
 from aiobmsble._sample_calc import HRS_TO_SECS, NO_RAW_VALUES, derive_missing_fields
-from aiobmsble._validation import raise_if
+from aiobmsble._validation import ensure
 from aiobmsble.exceptions import (
     BMSConfigError,
     BMSConnectionError,
@@ -177,10 +177,10 @@ class BaseBMS(ABC):
             logger: logger for this BMS instance; defaults to the module logger
 
         """
-        raise_if(
+        ensure(
             {"manufacturer", "model"}.issubset(self.INFO), TypeError, "BMS class must define `INFO`"
         )
-        raise_if(
+        ensure(
             isinstance(getattr(self, "GATT", None), GattDef),
             TypeError,
             "BMS class must define `GATT`",
@@ -806,7 +806,7 @@ class BaseBMS(ABC):
     @final
     async def _disconnect_impl(self, *, reset: bool = False) -> None:
         # Tear down the BLE connection (caller must already hold `_connect_lock`).
-        raise_if(self._connect_lock.locked(), RuntimeError, "hold _connect_lock to disconnect")
+        ensure(self._connect_lock.locked(), RuntimeError, "hold _connect_lock to disconnect")
 
         self._log.debug(
             "disconnecting BMS (id: %#x, connected: %s)",
@@ -912,19 +912,15 @@ class BaseBMS(ABC):
             Assembled MODBUS command bytes
 
         """
-        raise_if(
-            0x00 <= dev_id <= UINT8_MAX, ValueError, f"dev_id must be in [0, 255], got {dev_id}"
-        )
-        raise_if(
+        ensure(0x00 <= dev_id <= UINT8_MAX, ValueError, f"dev_id must be in [0, 255], got {dev_id}")
+        ensure(
             fct in (1, 2, 3, 4, 5, 6, 15, 16, 22, 23),
             ValueError,
             f"unsupported Modbus function code: {fct}",
         )
-        raise_if(0 <= addr <= UINT16_MAX, ValueError, f"addr must be in [0, 65535], got {addr}")
-        raise_if(count > 0, ValueError, f"count must be positive, got {count}")
-        raise_if(
-            addr + count <= UINT16_MAX, ValueError, f"end must be <= 65535, got {addr + count}"
-        )
+        ensure(0 <= addr <= UINT16_MAX, ValueError, f"addr must be in [0, 65535], got {addr}")
+        ensure(count > 0, ValueError, f"count must be positive, got {count}")
+        ensure(addr + count <= UINT16_MAX, ValueError, f"end must be <= 65535, got {addr + count}")
         frame: bytes = (
             dev_id.to_bytes(1)
             + fct.to_bytes(1)

@@ -11,7 +11,7 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, PackSample, TempSensor as TS
-from aiobmsble._validation import raise_if
+from aiobmsble._validation import ensure
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
 from aiobmsble.plugin import (
@@ -31,11 +31,7 @@ class BMS(BaseBMS):
     """Epoch Pro BMS implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Epoch", "model": "Pro"}
-    GATT: ClassVar[GattDef] = GattDef(
-        services=(normalize_uuid_str("ffe0"),),
-        rx="ffe4",
-        tx="ffe1",
-    )
+    GATT: ClassVar[GattDef] = GattDef(services=("ffe0",), rx="ffe4", tx="ffe1")
     _HEAD: Final[bytes] = b"\xfa"
     _PROT: Final[bytes] = b"\xf3"
     _CMD: Final[bytes] = b"\x16"
@@ -123,9 +119,9 @@ class BMS(BaseBMS):
     @staticmethod
     def _cmd(device: int, start: int, count: int) -> bytes:
         """Assemble a Seplos BMS command."""
-        raise_if(start >= 0, ValueError, f"start must be >= 0, got {start}")
-        raise_if(count > 0, ValueError, f"count must be positive, got {count}")
-        raise_if(
+        ensure(start >= 0, ValueError, f"start must be >= 0, got {start}")
+        ensure(count > 0, ValueError, f"count must be positive, got {count}")
+        ensure(
             start + count <= UINT16_MAX, ValueError, f"end must be <= 65535, got {start + count}"
         )
         frame: bytearray = (

@@ -13,7 +13,7 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample
-from aiobmsble._validation import raise_if
+from aiobmsble._validation import ensure
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
 from aiobmsble.plugin import BMSDp, BMSValue, CellDp, GattDef, MatcherPattern, TempDp, lrc_modbus
@@ -23,18 +23,13 @@ class BMS(BaseBMS):
     """CBT Power VB series battery class implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Creabest", "model": "VB series"}
-    GATT: ClassVar[GattDef] = GattDef(
-        services=(normalize_uuid_str("ffe0"), normalize_uuid_str("ffe5")),
-        rx="ffe4",
-        tx="ffe9",
-    )
+    GATT: ClassVar[GattDef] = GattDef(services=("ffe0", "ffe5"), rx="ffe4", tx="ffe9")
     _HEAD: Final[bytes] = b"\x7e"
     _TAIL: Final[bytes] = b"\x0d"
-    _CMD_VER: int = 0x11  # TX protocol version (overridable by variants)
-    _RSP_VER: bytes = b"\x22"  # RX protocol version (overridable by variants)
+    _CMD_VER: int = 0x11  # TX protocol version
+    _RSP_VER: bytes = b"\x22"  # RX protocol version
     _LEN_POS: Final[int] = 9
     _MIN_LEN: Final[int] = _LEN_POS + 3 + len(_HEAD) + len(_TAIL) + 4
-    _MAX_LEN: Final[int] = 255
     _MAX_DATA_LEN: Final[int] = 0xFFF
     _CELL_POS: int = 6
 
@@ -119,7 +114,7 @@ class BMS(BaseBMS):
     @lru_cache(maxsize=32)
     def _cmd(cmd: int, dev_id: int = 1, data: bytes = b"") -> bytes:
         """Assemble a Seplos VB series command."""
-        raise_if(
+        ensure(
             len(data) <= BMS._MAX_DATA_LEN,
             ValueError,
             f"data length must be <= {BMS._MAX_DATA_LEN}, got {len(data)}",

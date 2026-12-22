@@ -11,7 +11,7 @@ from typing import ClassVar, Final, override
 from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, TSKind
-from aiobmsble._validation import raise_if
+from aiobmsble._validation import ensure
 from aiobmsble.bms.cbtpwr_vb_bms import BMS as CBTPWR_BMS
 from aiobmsble.exceptions import BMSDataError
 from aiobmsble.plugin import BMSDp, BMSValue, CellDp, GattDef, MatcherPattern, TempDp, lrc_modbus
@@ -61,7 +61,7 @@ class BMS(CBTPWR_BMS):
     @lru_cache(maxsize=32)
     def _cmd(cmd: int, dev_id: int = 0, data: bytes = b"") -> bytes:
         """Assemble a Genixgreen command frame."""
-        raise_if(
+        ensure(
             len(data) <= BMS._MAX_DATA_LEN,
             ValueError,
             f"data length must be <= {BMS._MAX_DATA_LEN}, got {len(data)}",

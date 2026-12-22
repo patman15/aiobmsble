@@ -27,7 +27,7 @@ from aiobmsble import (
     TSKind,
 )
 from aiobmsble.bms.x123smart_bms import BMS
-from aiobmsble.exceptions import BMSAuthError, BMSCommandRejectedError
+from aiobmsble.exceptions import BMSAuthError, BMSCommandRejectedError, BMSDataError
 from aiobmsble.plugin import BMSDp
 from tests.bluetooth import generate_ble_device
 from tests.conftest import MockBleakClient
@@ -276,6 +276,12 @@ async def test_invalid_cell_line(line: bytes) -> None:
     bms._notification_handler(cast("BleakGATTCharacteristic", None), bytearray(line))
 
     assert not bms._msg
+
+
+def test_parse_cells_missing_cell() -> None:
+    """Test that parsing fails deterministically when a cell reply is missing."""
+    with pytest.raises(BMSDataError):
+        BMS._parse_cells({}, cells=1)
 
 
 @pytest.mark.parametrize(
