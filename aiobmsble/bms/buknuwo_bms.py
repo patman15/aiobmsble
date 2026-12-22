@@ -8,7 +8,6 @@ License: Apache-2.0, http://www.apache.org/licenses/
 from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, TSKind
 from aiobmsble.basebms import BaseBMS
@@ -20,7 +19,7 @@ class BMS(BaseBMS):
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Buknuwo", "model": "smart battery"}
     GATT: ClassVar[GattDef] = GattDef(
-        services=(normalize_uuid_str("00002760-08c2-11e1-9073-0e8ac72e1001"),),
+        services=("00002760-08c2-11e1-9073-0e8ac72e1001",),
         rx="00002760-08c2-11e1-9073-0e8ac72e0002",
         tx="00002760-08c2-11e1-9073-0e8ac72e0001",
     )

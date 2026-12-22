@@ -7,12 +7,12 @@ License: Apache-2.0, http://www.apache.org/licenses/
 
 import pytest
 
-from aiobmsble._validation import raise_if
+from aiobmsble._validation import ensure
 
 
-def test_raise_if() -> None:
+def test_ensure() -> None:
     """Raise only when the supplied condition is false."""
-    raise_if(True, ValueError, "valid")
+    ensure(True, ValueError, "valid")
 
     with pytest.raises(ValueError, match="invalid"):
-        raise_if(False, ValueError, "invalid")
+        ensure(False, ValueError, "invalid")

@@ -23,11 +23,7 @@ class BMS(BaseBMS):
         "model": "VB-series",
         "model_id": "RD-RJ8S150A",
     }
-    GATT: ClassVar[GattDef] = GattDef(
-        services=(normalize_uuid_str("fff0"),),
-        rx="fff1",
-        tx="fff2",
-    )
+    GATT: ClassVar[GattDef] = GattDef(services=("fff0",), rx="fff1", tx="fff2")
     _DEV_ID: Final[int] = 0xD2
     _HEAD_LEN: Final[int] = 3  # device id, function code, byte count
     _CRC_POS: Final[int] = -2

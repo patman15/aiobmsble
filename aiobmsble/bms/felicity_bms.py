@@ -10,7 +10,6 @@ from json import JSONDecodeError, loads
 from typing import Any, ClassVar, Final, Literal, cast, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, TempSensor
 from aiobmsble.basebms import BaseBMS
@@ -23,7 +22,7 @@ class BMS(BaseBMS):
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Felicity Solar", "model": "LiFePo4 battery"}
     GATT: ClassVar[GattDef] = GattDef(
-        services=(normalize_uuid_str("6e6f736a-4643-4d44-8fa9-0fafd005e455"),),
+        services=("6e6f736a-4643-4d44-8fa9-0fafd005e455",),
         rx="49535458-8341-43f4-a9d4-ec0e34729bb3",
         tx="49535258-184d-4bd9-bc61-20c647249616",
     )

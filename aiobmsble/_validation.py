@@ -6,7 +6,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 
-def raise_if(
+def ensure(
     condition: object,
     exception: type[Exception],
     message: str,

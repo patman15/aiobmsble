@@ -10,10 +10,9 @@ from functools import cache
 from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample
-from aiobmsble._validation import raise_if
+from aiobmsble._validation import ensure
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
 from aiobmsble.plugin import (
@@ -58,11 +57,7 @@ class BMS(BaseBMS):
     """Greenway BMS implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Greenway", "model": "BMS"}
-    GATT: ClassVar[GattDef] = GattDef(
-        services=(normalize_uuid_str("fff0"),),
-        rx="fff1",
-        tx="fff1",
-    )
+    GATT: ClassVar[GattDef] = GattDef(services=("fff0",), rx="fff1", tx="fff1")
     _HEAD_CMD: Final[bytes] = b"\x46\x16\x01"
     _HEAD_RSP: Final[bytes] = b"\x47\x16\x01"
     _LEN_POS: Final[int] = 4
@@ -78,8 +73,8 @@ class BMS(BaseBMS):
         BMSDp("design_capacity", 0, 4, False, lambda x: x // 1000, _MsgT.DCAP),
         BMSDp("problem_code", 2, 8, False, idx=_MsgT.STATUS),
     )
-    _INIT_SET: Final[frozenset[int]] = frozenset(
-        (_MsgT.VERSION, _MsgT.MANUF, _MsgT.CELL_TYPE, _MsgT.SERIAL)
+    _INFO_SET: Final[frozenset[int]] = frozenset(
+        (_MsgT.VERSION, _MsgT.MANUF, _MsgT.BMS_TYPE, _MsgT.SERIAL)
     )
     _MSG_SET: Final[frozenset[int]] = frozenset(
         [field.idx for field in _FIELDS] + [_MsgT.TEMP, _MsgT.CELL_VOLTAGES1, _MsgT.CELL_VOLTAGES2]
@@ -107,7 +102,7 @@ class BMS(BaseBMS):
     async def _fetch_device_info(self) -> BMSInfo:
         """Fetch the device information via BLE."""
 
-        for addr in (_MsgT.VERSION, _MsgT.MANUF, _MsgT.BMS_TYPE, _MsgT.SERIAL):
+        for addr in BMS._INFO_SET:
             self._exp_reply = addr
             await self._await_msg(BMS._cmd(addr))
 
@@ -162,7 +157,7 @@ class BMS(BaseBMS):
     @cache
     def _cmd(addr: int) -> bytes:
         """Assemble a Greenway BMS command."""
-        raise_if(0 < addr <= UINT8_MAX, ValueError, f"addr must be in [1, 255], got {addr}")
+        ensure(0 < addr <= UINT8_MAX, ValueError, f"addr must be in [1, 255], got {addr}")
         length: Final[dict[int, int]] = {
             8: 32,
             9: 4,

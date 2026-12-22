@@ -10,7 +10,6 @@ from enum import IntEnum
 from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample
 from aiobmsble._streamparser import StreamParser
@@ -46,7 +45,7 @@ class BMS(BaseBMS):
         "model": "MyVolta BLE HW",
     }
     GATT: ClassVar[GattDef] = GattDef(
-        services=(normalize_uuid_str("00035b03-58e6-07dd-021a-08123a000300"),),
+        services=("00035b03-58e6-07dd-021a-08123a000300",),
         rx="00035b03-58e6-07dd-021a-08123a000301",
     )
     _CMD_ID: Final[int] = 0x01  # expected command ID in frame header

@@ -20,11 +20,7 @@ class BMS(BaseBMS):
     """LiPower BMS implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Ective", "model": "LiPower BMS"}
-    GATT: ClassVar[GattDef] = GattDef(
-        services=(normalize_uuid_str("ffe0"),),
-        rx="ffe1",
-        tx="ffe1",
-    )
+    GATT: ClassVar[GattDef] = GattDef(services=("ffe0",), rx="ffe1", tx="ffe1")
     _DEV_IDS: Final[tuple[bytes, ...]] = (
         b"\x22",
         b"\x0b",
