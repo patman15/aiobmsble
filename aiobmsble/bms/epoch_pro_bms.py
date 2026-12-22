@@ -31,11 +31,7 @@ class BMS(BaseBMS):
     """Epoch Pro BMS implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Epoch", "model": "Pro"}
-    GATT: ClassVar[GattDef] = GattDef(
-        services=(normalize_uuid_str("ffe0"),),
-        rx="ffe4",
-        tx="ffe1",
-    )
+    GATT: ClassVar[GattDef] = GattDef(services=("ffe0",), rx="ffe4", tx="ffe1")
     _HEAD: Final[bytes] = b"\xfa"
     _PROT: Final[bytes] = b"\xf3"
     _CMD: Final[bytes] = b"\x16"

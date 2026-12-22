@@ -8,7 +8,6 @@ License: Apache-2.0, http://www.apache.org/licenses/
 from typing import ClassVar, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample
 from aiobmsble.basebms import BaseBMS
@@ -23,7 +22,7 @@ class BMS(BaseBMS):
         "model": "dummy model",
     }
     GATT: ClassVar[GattDef] = GattDef(
-        services=(normalize_uuid_str("0000"),),  # TODO: change service UUID here!
+        services=("0000",),  # TODO: change service UUID here!
         rx="0000",  # TODO: change RX characteristic UUID here!
         tx="0000",  # TODO: change TX characteristic UUID here!
     )

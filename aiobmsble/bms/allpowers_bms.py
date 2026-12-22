@@ -9,7 +9,6 @@ import asyncio
 from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample
 from aiobmsble.basebms import BaseBMS
@@ -20,7 +19,7 @@ class BMS(BaseBMS):
     """Allpowers portable power station BMS class implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Allpowers", "model": "portable power station"}
-    GATT: ClassVar[GattDef] = GattDef(services=(normalize_uuid_str("fff0"),), rx="fff1")
+    GATT: ClassVar[GattDef] = GattDef(services=("fff0",), rx="fff1")
 
     _SOF: Final[int] = 0xA5
     _STATUS_MIN_LEN: Final[int] = 15  # minimum length for a status frame

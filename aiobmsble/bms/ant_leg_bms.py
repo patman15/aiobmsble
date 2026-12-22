@@ -11,7 +11,6 @@ from functools import lru_cache
 from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as Sv
 from aiobmsble._validation import raise_if
@@ -44,11 +43,7 @@ class BMS(BaseBMS):
         STATUS = 0x00
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "ANT", "model": "legacy smart BMS"}
-    GATT: ClassVar[GattDef] = GattDef(
-        services=(normalize_uuid_str("ffe0"),),
-        rx="ffe1",
-        tx="ffe1",
-    )
+    GATT: ClassVar[GattDef] = GattDef(services=("ffe0",), rx="ffe1", tx="ffe1")
     _RX_HEADER: Final[bytes] = b"\xaa\x55\xaa\xff"
     _RSP_STAT_LEN: Final[int] = 140
 

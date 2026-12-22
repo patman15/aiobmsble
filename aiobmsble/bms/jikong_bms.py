@@ -34,11 +34,7 @@ class BMS(BaseBMS):
     """Jikong smart BMS class implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Jikong", "model": "smart BMS"}
-    GATT: ClassVar[GattDef] = GattDef(
-        services=(normalize_uuid_str("ffe0"),),
-        rx="ffe1",
-        tx="ffe1",
-    )
+    GATT: ClassVar[GattDef] = GattDef(services=("ffe0",), rx="ffe1", tx="ffe1")
     _MODES: Final[dict[int, BMSMode]] = {
         0x00: BMSMode.BULK,
         0x01: BMSMode.ABSORPTION,

@@ -9,7 +9,6 @@ from string import digits, hexdigits
 from typing import ClassVar, Final, NamedTuple, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, TempSensor as TS
 from aiobmsble.basebms import BaseBMS
@@ -21,11 +20,7 @@ class BMS(BaseBMS):
     """Offgridtec LiFePO4 Smart Pro type A and type B BMS implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Offgridtec", "model": "LiFePo4 Smart Pro"}
-    GATT: ClassVar[GattDef] = GattDef(
-        services=(normalize_uuid_str("fff0"),),
-        rx="fff4",
-        tx="fff6",
-    )
+    GATT: ClassVar[GattDef] = GattDef(services=("fff0",), rx="fff4", tx="fff6")
     _SKIP_INFO_CHARS = True  # device reports mock values
     # magic crypt sequence of length 16
     _CRY_SEQ: Final[tuple[int, ...]] = (2, 5, 4, 3, 1, 4, 1, 6, 8, 3, 7, 2, 5, 8, 9, 3)

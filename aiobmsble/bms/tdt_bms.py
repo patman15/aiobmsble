@@ -33,11 +33,7 @@ class BMS(BaseBMS):
     """TDT BMS implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "TDT", "model": "smart BMS"}
-    GATT: ClassVar[GattDef] = GattDef(
-        services=(normalize_uuid_str("fff0"),),
-        rx="fff1",
-        tx="fff2",
-    )
+    GATT: ClassVar[GattDef] = GattDef(services=("fff0",), rx="fff1", tx="fff2")
     _UUID_CFG: Final[str] = "fffa"
     _RSP_HEAD: Final[int] = 0x7E
     _CMD_HEADS: Final[set[int]] = {0x7E, 0x1E}  # alternative command head

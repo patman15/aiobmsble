@@ -10,7 +10,6 @@ from contextlib import suppress
 from typing import ClassVar, Final, Literal, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample
 from aiobmsble.bms.topband_bms import BMS as TOPBANDBMS
@@ -21,11 +20,7 @@ class BMS(TOPBANDBMS):
     """PowerXtreme BMS implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "PowerXtreme", "model": "smart BMS"}
-    GATT: ClassVar[GattDef] = GattDef(
-        services=(normalize_uuid_str("fff0"),),
-        rx="fff1",
-        tx="fff2",
-    )
+    GATT: ClassVar[GattDef] = GattDef(services=("fff0",), rx="fff1", tx="fff2")
     FIELDS: ClassVar[tuple[BMSDp[BMSValue], ...]] = tuple(
         BMSDp(f.key, f.pos, f.size, f.signed, lambda x: x / 10, f.idx) if f.key == "current" else f
         for f in TOPBANDBMS.FIELDS

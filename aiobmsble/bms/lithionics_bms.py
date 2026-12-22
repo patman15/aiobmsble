@@ -11,7 +11,6 @@ from enum import IntEnum, auto
 from typing import ClassVar, Final, Literal, cast, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, PackSample, TempSensor as TS
 from aiobmsble._validation import raise_if
@@ -28,7 +27,7 @@ class BMS(BaseBMS):
         stat = auto()
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Lithionics", "model": "NeverDie smart BMS"}
-    GATT: ClassVar[GattDef] = GattDef(services=(normalize_uuid_str("ffe0"),), rx="ffe1")
+    GATT: ClassVar[GattDef] = GattDef(services=("ffe0",), rx="ffe1")
     _HEAD_STAT: Final[bytes] = b"&,"
     _MIN_FIELDS_PRIM: Final[int] = 10
     _MIN_FIELDS_STAT: Final[int] = 3

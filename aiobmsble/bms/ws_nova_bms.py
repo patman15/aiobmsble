@@ -10,7 +10,6 @@ from string import hexdigits
 from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, PrbType as PT
 from aiobmsble.basebms import BaseBMS
@@ -30,11 +29,7 @@ class BMS(BaseBMS):
     """Wattstunde Nova Core BMS implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Wattstunde", "model": "Nova Core"}
-    GATT: ClassVar[GattDef] = GattDef(
-        services=(normalize_uuid_str("FFF0"),),
-        rx="FFF1",
-        tx="FFF1",
-    )
+    GATT: ClassVar[GattDef] = GattDef(services=("fff0",), rx="fff1", tx="fff1")
     _HEAD: Final[bytes] = b"\x3a"  # beginning of frame
     _TAIL: Final[bytes] = b"\x7e"  # end of frame
     _MIN_LEN: Final[int] = 238  # heater*2 + tail

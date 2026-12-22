@@ -11,7 +11,6 @@ from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.exc import BleakError
-from bleak.uuids import normalize_uuid_str
 from bleak_retry_connector import BLEAK_TIMEOUT
 
 from aiobmsble import BMSInfo, BMSSample, TempSensor as TS
@@ -36,7 +35,7 @@ class BMS(BaseBMS):
         ch_c_rx = "0000000a-0000-1000-8000-008025000000"
 
     GATT: ClassVar[GattDef] = GattDef(
-        services=(normalize_uuid_str("fefb"), normalize_uuid_str("2345")),
+        services=("fefb", "2345"),
         rx=_NotifyChars.ch_a_rx,
         tx=_NotifyChars.ch_a_tx,
     )

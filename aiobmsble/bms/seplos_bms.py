@@ -9,7 +9,6 @@ from functools import lru_cache
 from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import (
     BMSInfo,
@@ -44,11 +43,7 @@ class BMS(BaseBMS):
     """Seplos V3 smart BMS class implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Seplos", "model": "smart BMS V3"}
-    GATT: ClassVar[GattDef] = GattDef(
-        services=(normalize_uuid_str("fff0"),),
-        rx="fff1",
-        tx="fff2",
-    )
+    GATT: ClassVar[GattDef] = GattDef(services=("fff0",), rx="fff1", tx="fff2")
     _CMD_READ: Final[list[int]] = [0x01, 0x04]
     _HEAD_LEN: Final[int] = 3
     _CRC_LEN: Final[int] = 2

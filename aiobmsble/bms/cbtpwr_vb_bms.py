@@ -23,11 +23,7 @@ class BMS(BaseBMS):
     """CBT Power VB series battery class implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Creabest", "model": "VB series"}
-    GATT: ClassVar[GattDef] = GattDef(
-        services=(normalize_uuid_str("ffe0"), normalize_uuid_str("ffe5")),
-        rx="ffe4",
-        tx="ffe9",
-    )
+    GATT: ClassVar[GattDef] = GattDef(services=("ffe0", "ffe5"), rx="ffe4", tx="ffe9")
     _HEAD: Final[bytes] = b"\x7e"
     _TAIL: Final[bytes] = b"\x0d"
     _CMD_VER: int = 0x11  # TX protocol version

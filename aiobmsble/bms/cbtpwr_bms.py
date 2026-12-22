@@ -22,11 +22,7 @@ class BMS(BaseBMS):
     """CBT Power smart BMS class implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "CBT Power", "model": "smart BMS"}
-    GATT: ClassVar[GattDef] = GattDef(
-        services=(normalize_uuid_str("ffe5"), normalize_uuid_str("ffe0")),
-        rx="ffe4",
-        tx="ffe9",
-    )
+    GATT: ClassVar[GattDef] = GattDef(services=("ffe5", "ffe0"), rx="ffe4", tx="ffe9")
     _HEAD: Final[bytes] = b"\xaa\x55"
     _TAIL_RX: Final[bytes] = b"\x0d\x0a"
     _TAIL_TX: Final[bytes] = b"\x0a\x0d"

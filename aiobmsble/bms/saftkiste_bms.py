@@ -12,7 +12,6 @@ from typing import ClassVar, Final, override
 from zlib import crc32
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, TSKind
 from aiobmsble._validation import raise_if
@@ -26,7 +25,7 @@ class BMS(BaseBMS):
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Batterieschmiede", "model": "Saftkiste BMS"}
     GATT: ClassVar[GattDef] = GattDef(
-        services=(normalize_uuid_str("6e400001-b5a3-f393-e0a9-e50e24dcca9e"),),
+        services=("6e400001-b5a3-f393-e0a9-e50e24dcca9e",),
         rx="6e400003-b5a3-f393-e0a9-e50e24dcca9e",
         tx="6e400002-b5a3-f393-e0a9-e50e24dcca9e",
     )

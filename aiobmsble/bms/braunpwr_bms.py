@@ -9,7 +9,6 @@ from contextlib import suppress
 from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSLimits, BMSSample, Limit, TSKind
 from aiobmsble._validation import raise_if
@@ -31,11 +30,7 @@ class BMS(BaseBMS):
     """Braun Power BMS class implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Braun Power", "model": "smart BMS"}
-    GATT: ClassVar[GattDef] = GattDef(
-        services=(normalize_uuid_str("ff00"),),
-        rx="ff01",
-        tx="ff02",
-    )
+    GATT: ClassVar[GattDef] = GattDef(services=("ff00",), rx="ff01", tx="ff02")
     _HEAD: Final[bytes] = b"\x7b"  # header for responses
     _TAIL: Final[int] = 0x7D  # tail for command
     _MIN_LEN: Final[int] = 4  # minimum frame size

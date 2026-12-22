@@ -12,7 +12,6 @@ from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.exc import BleakError
-from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample, TempSensor
 from aiobmsble._validation import raise_if
@@ -38,11 +37,7 @@ class BMS(BaseBMS):
     """D-powercore smart BMS class implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "D-powercore", "model": "smart BMS"}
-    GATT: ClassVar[GattDef] = GattDef(
-        services=(normalize_uuid_str("fff0"),),
-        rx="fff4",
-        tx="fff3",
-    )
+    GATT: ClassVar[GattDef] = GattDef(services=("fff0",), rx="fff4", tx="fff3")
     _PAGE_LEN: Final[int] = 20
     _MIN_LEN: Final[int] = 8  # header, command, CRC, CR/LF
     _MAX_CELLS: Final[int] = 32
