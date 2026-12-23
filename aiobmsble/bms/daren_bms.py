@@ -16,13 +16,13 @@ class BMS(JBDBMS):
     """Daren smart BMS class implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Daren", "model": "smart BMS"}
-    _VALID_CMD: frozenset[int] = frozenset({0x03, 0x04, 0x05, 0x08, 0xFF})
+    _VALID_CMD: ClassVar[frozenset[int]] = frozenset({0x03, 0x04, 0x05, 0x08, 0xFF})
     _MAX_TEMP_COUNT: Final[int] = 4
-    _TEMP_TYPES: tuple[TSKind, ...] = (TSKind.CELL,) * 4 + (
+    _TEMP_TYPES: ClassVar[tuple[TSKind, ...]] = (TSKind.CELL,) * 4 + (
         TSKind.MOSFET,
         TSKind.AMBIENT,
     )
-    _FIELDS: tuple[BMSDp[BMSValue], ...] = (
+    _FIELDS: ClassVar[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp("voltage", 4, 2, False, lambda x: x / 100),
         BMSDp("current", 6, 2, True, lambda x: x / 100),
         BMSDp("cycle_charge", 8, 2, False, lambda x: x / 100),

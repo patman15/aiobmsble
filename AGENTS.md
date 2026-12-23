@@ -178,9 +178,11 @@ A typical plugin contains:
    when reusing an existing protocol (see "Deriving from an existing plugin").
 3. An `INFO` mapping with default manufacturer and model information, and a
    `GATT: ClassVar[GattDef]` with the service, RX, and TX characteristic UUIDs.
-4. Protocol constants annotated with `Final`.
-5. A `_FIELDS: tuple[BMSDp[BMSValue], ...] ` class variable (`Final` where possible)
-   containing the `BMSDp` entries used for declarative field decoding. Define
+4. Protocol constants annotated with `Final` (extension points that must stay
+   overridable, such as `_FIELDS` or `_PROBLEMS`, are `ClassVar` instead).
+5. A `_FIELDS: tuple[BMSDp[BMSValue], ...] ` class variable — `Final` when the
+   plugin is not intended to be subclassed, `ClassVar` when it will be — containing
+   the `BMSDp` entries used for declarative field decoding. Define
    multiple `_FIELDS_*` variants, or an equivalent per-variant structure (see
    `daly_bms.py`), when the protocol has more than one frame layout.
    If the plugin reports protection thresholds, define them likewise in a
@@ -226,6 +228,14 @@ plain (non-`Final`) class attribute so a child can replace it or patch entries
 with `dataclasses.replace()` without touching protocol code. Do not duplicate a
 parent's `_notification_handler()`, command builder, or integrity logic in the
 child; override only what genuinely differs.
+
+Class-attribute convention (see CONTRIBUTING.md): attributes intended to be
+overridden by sub-plugins (`INFO`, `GATT`, `_FIELDS`, `_PROBLEMS`,
+`ACCEPT_SECRET`, `_ALIVE_INTERVAL`, …) are `ClassVar` and must never be
+`Final`; anything fixed must be `Final` (e.g. `_MAX_CELLS: Final[int] = 16`).
+Module-level constants are `Final`; never annotate a `Final` constant with
+`ClassVar`. Shared protocol-independent constants (e.g. `HEX_UPPER`) live in
+`aiobmsble/plugin.py` and are imported, not redeclared.
 
 For line-oriented or tag-oriented protocols, keep the line parsing in
 `_notification_handler()` rather than introducing a separate `_process_line()`

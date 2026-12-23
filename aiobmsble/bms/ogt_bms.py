@@ -21,7 +21,7 @@ class BMS(BaseBMS):
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Offgridtec", "model": "LiFePo4 Smart Pro"}
     GATT: ClassVar[GattDef] = GattDef(services=("fff0",), rx="fff4", tx="fff6")
-    _SKIP_INFO_CHARS = True  # device reports mock values
+    _SKIP_INFO_CHARS: ClassVar[bool] = True  # device reports mock values
     # magic crypt sequence of length 16
     _CRY_SEQ: Final[tuple[int, ...]] = (2, 5, 4, 3, 1, 4, 1, 6, 8, 3, 7, 2, 5, 8, 9, 3)
     _FIELDS_A: Final[tuple[BMSDp[BMSValue], ...]] = (  # Fields for type A

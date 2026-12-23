@@ -21,7 +21,7 @@ class BMS(RENOGYBMS):
     """Renogy Pro battery class implementation."""
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Renogy", "model": "BT battery pro"}
-    _FIELDS: tuple[BMSDp[BMSValue], ...] = (
+    _FIELDS: ClassVar[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp("voltage", 5, 2, False, lambda x: x / 10),
         BMSDp("current", 3, 2, True, lambda x: x / 10),
         BMSDp("design_capacity", 11, 4, False, lambda x: x // 1000),

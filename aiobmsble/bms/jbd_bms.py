@@ -37,7 +37,7 @@ class BMS(BaseBMS):
     _HEAD_INIT: Final[bytes] = b"\xff\xaa"  # header for initialization
     _HEAD_RSP: Final[bytes] = b"\xdd"  # header for responses
     _HEAD_CMD: Final[bytes] = b"\xdd\xa5"  # read header for commands
-    _VALID_CMD: frozenset[int] = frozenset({0x03, 0x04, 0x05})
+    _VALID_CMD: ClassVar[frozenset[int]] = frozenset({0x03, 0x04, 0x05})
     _TAIL: Final[int] = 0x77  # tail for command
     _INIT_LEN: Final[int] = 5  # initialization frame size
     _INIT_CMD: Final[int] = 0x15  # initialization command/message type
@@ -45,8 +45,8 @@ class BMS(BaseBMS):
     _INFO_LEN: Final[int] = 7  # minimum frame size
     _MAX_CELL_COUNT: Final[int] = 32  # maximum number of cells supported
     _POS_SWVER: Final[int] = 22  # position of SW version
-    _TEMP_TYPES: tuple[TSKind, ...] = (TSKind.CELL,) * 4
-    _FIELDS: tuple[BMSDp[BMSValue], ...] = (
+    _TEMP_TYPES: ClassVar[tuple[TSKind, ...]] = (TSKind.CELL,) * 4
+    _FIELDS: ClassVar[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp("voltage", 4, 2, False, lambda x: x / 100),
         BMSDp("current", 6, 2, True, lambda x: x / 100),
         BMSDp("cycle_charge", 8, 2, False, lambda x: x / 100),
@@ -60,7 +60,7 @@ class BMS(BaseBMS):
         BMSDp("cell_count", 25, 1, False, lambda x: min(x, BMS._MAX_CELL_COUNT)),
         BMSDp("temp_count", 26, 1, False),  # count is not limited
     )  # general protocol v4
-    _FIELDS_D10: tuple[BMSDp[BMSValue], ...] = (
+    _FIELDS_D10: Final[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp("current", 6, 2, True, lambda x: x / 10),
         BMSDp("cycle_charge", 8, 2, False, lambda x: x / 10),
         BMSDp("design_capacity", 10, 2, False, lambda x: x // 10),
