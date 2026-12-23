@@ -10,7 +10,7 @@
     "type": "pwrboozt_bt_bms",
     "_comments": [
       "source advmon (https://github.com/patman15/BMS_BLE-HA/issues/922)",
-      "manufacturer data, service_data contain MAC"
+      "manufacturer data, service_data contain MAC, OUI: ASTAK Inc"
     ]
   }
 ]

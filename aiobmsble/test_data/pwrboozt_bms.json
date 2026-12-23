@@ -10,7 +10,7 @@
     "type": "pwrboozt_bms",
     "_comments": [
       "source advmon (https://github.com/patman15/BMS_BLE-HA/issues/452)",
-      "manufacturer data contains MAC"      
+      "manufacturer data contains MAC, OUI: Barrot Technology Co.,LTD"
     ]
   }
 ]

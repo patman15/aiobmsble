@@ -15,7 +15,7 @@ from aiobmsble.plugin import GattDef, MatcherPattern
 class BMS(PWRBOOZTBMS):
     """PowerBoozt BT-Battery implementation using its alternate GATT characteristic."""
 
-    INFO: ClassVar[BMSInfo] = {"manufacturer": "Powerboozt", "model": "BT-Battery"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Powerboozt", "model": "battery"}
     GATT: ClassVar[GattDef] = GattDef(services=("fff0",), rx="fff6", tx="fff6")
 
     @staticmethod
