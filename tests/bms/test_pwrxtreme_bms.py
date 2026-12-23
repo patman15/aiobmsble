@@ -1,4 +1,9 @@
-"""Test the PowerXtreme BMS implementation."""
+"""Test the PowerXtreme BMS implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 import asyncio
 from collections.abc import Buffer
@@ -8,7 +13,7 @@ from uuid import UUID
 from bleak.backends.characteristic import BleakGATTCharacteristic
 import pytest
 
-from aiobmsble import BMSConfig, BMSInfo, BMSSample, TempSensor as TS
+from aiobmsble import BMSConfig, BMSInfo, BMSSample, TempSensor as TS, TSKind
 from aiobmsble.bms.pwrxtreme_bms import BMS
 from tests.bluetooth import generate_ble_device
 from tests.conftest import MockBleakClient
@@ -35,21 +40,21 @@ _RESULT_DEFS: Final[dict[int, BMSSample]] = {
         "battery_level": 99,
         "cycle_charge": 212.0,
         "cycles": 2,
-        "temp_values": [TS(20.45, TS.T.GENERIC)],
+        "temperatures": [TS(20.45, TSKind.GENERIC)],
         "problem_code": 0,
         "cell_voltages": [3.34, 3.339, 3.34, 3.337],
         "battery_charging": False,
         "cell_count": 4,
-        "delta_voltage": 0.003,
-        "temperature": 20.45,
-        "cycle_capacity": 2831.472,
+        "delta_cell_voltage": 0.003,
+        "cycle_energy": 2831.472,
         "power": -42.739,
         "problem": False,
+        "problems": [],
         "runtime": 238500,
     }
 }
 
-_DEV_INFO_DEFS: Final[BMSInfo] = {
+_INFO_DEFS: Final[BMSInfo] = {
     "fw_version": "mock_FW_version",
     "hw_version": "mock_HW_version",
     "sw_version": "mock_SW_version",
@@ -57,13 +62,6 @@ _DEV_INFO_DEFS: Final[BMSInfo] = {
     "model": "X210-24092528",
     "serial_number": "EM01234567890123",
 }
-
-
-@pytest.fixture(name="protocol_type", params=_PROTO_DEFS.keys())
-def proto(request: pytest.FixtureRequest) -> int:
-    """Protocol fixture."""
-    assert isinstance(request.param, int)
-    return request.param
 
 
 class TestBasicBMS(BMSBasicTests):
@@ -92,21 +90,22 @@ class MockPwrXtremeBleakClient(MockBleakClient):
     ) -> None:
         """Issue write command to GATT."""
 
-        assert (
-            self._notify_callback
-        ), "write to characteristics but notification not enabled"
+        assert self._notify_callback, "write to characteristics but notification not enabled"
 
+        reply: bytes
         match bytes(data):
             case b"<N:NA>":
-                self._notify_callback("MockPwrXtremeBleakClient", b"<N:X210-24092528>")
+                reply = b"<N:X210-24092528>"
             case b"<M:SR>":
-                self._notify_callback(
-                    "MockPwrXtremeBleakClient", b"<M:EM01234567890123>"
-                )
+                reply = b"<M:EM01234567890123>"
             case b"<B:ST>":
-                self._notify_callback("MockPwrXtremeBleakClient", b"<B:AN>")
+                reply = b"<B:AN>"
             case b"<H:ST>":
-                self._notify_callback("MockPwrXtremeBleakClient", b"<H:NO>")
+                reply = b"<H:NO>"
+            case _:
+                reply = b""
+        if reply:
+            self._notify_callback("MockPwrXtremeBleakClient", bytearray(reply))
 
         await asyncio.sleep(0)
         resp: Final[bytearray] = self._response(char_specifier, data)
@@ -120,12 +119,10 @@ async def test_device_info(patch_bleak_client) -> None:
     """Test that the BMS returns initialized dynamic device information."""
     patch_bleak_client(MockPwrXtremeBleakClient)
     bms = BMS(generate_ble_device())
-    assert await bms.device_info() == _DEV_INFO_DEFS
+    assert await bms.device_info() == _INFO_DEFS
 
 
-async def test_device_info_timeout(
-    monkeypatch: pytest.MonkeyPatch, patch_bleak_client
-) -> None:
+async def test_device_info_timeout(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) -> None:
     """Test that a timeout fetching dynamic device information is ignored."""
     patch_bleak_client(MockPwrXtremeBleakClient)
     bms = BMS(generate_ble_device())
@@ -137,9 +134,7 @@ async def test_device_info_timeout(
 
     monkeypatch.setattr(bms, "_await_msg", await_msg)
 
-    assert await bms.device_info() == _DEV_INFO_DEFS | {
-        "serial_number": "mock_serial_number"
-    }
+    assert await bms.device_info() == _INFO_DEFS | {"serial_number": "mock_serial_number"}
 
 
 async def test_device_info_decode_error(
@@ -154,9 +149,7 @@ async def test_device_info_decode_error(
 
     monkeypatch.setattr(bms, "_await_msg", await_msg)
 
-    assert await bms.device_info() == _DEV_INFO_DEFS | {
-        "serial_number": "mock_serial_number"
-    }
+    assert await bms.device_info() == _INFO_DEFS | {"serial_number": "mock_serial_number"}
 
 
 async def test_alive(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -181,10 +174,15 @@ async def test_alive_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
     async def await_msg(_data: bytes) -> None:
         raise TimeoutError
 
+    bms._msg_event.set()
     monkeypatch.setattr(bms, "_await_msg", await_msg)
     await bms._alive()
 
+    assert bms._ctrl_proto == b""
+    assert not bms._msg_event.is_set()
 
+
+@pytest.mark.parametrize("protocol_type", _PROTO_DEFS.keys())
 async def test_update(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
@@ -196,12 +194,12 @@ async def test_update(
     monkeypatch.setattr(MockPwrXtremeBleakClient, "_RESP", _PROTO_DEFS[protocol_type])
     patch_bleak_client(MockPwrXtremeBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
-    assert await bms.async_update() == _RESULT_DEFS[protocol_type]
+    assert await bms.update() == _RESULT_DEFS[protocol_type]
 
     # query again to check already connected state
-    await bms.async_update()
+    await bms.update()
     assert bms.is_connected is keep_alive_fixture
 
     await bms.disconnect()

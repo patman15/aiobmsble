@@ -1,4 +1,9 @@
-"""Test the C4S100-family BMS implementation (derived from VatrerBMS)."""
+"""Test the C4S100-family BMS implementation (derived from VatrerBMS).
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 from collections.abc import Buffer
 from typing import Final
@@ -7,7 +12,7 @@ from uuid import UUID
 from bleak.backends.characteristic import BleakGATTCharacteristic
 import pytest
 
-from aiobmsble import BMSConfig, BMSSample, TempSensor as TS
+from aiobmsble import BMSConfig, BMSSample, TempSensor as TS, TSKind
 from aiobmsble.bms.c4s_bms import BMS
 from tests.bluetooth import generate_ble_device
 from tests.conftest import MockBleakClient
@@ -28,23 +33,22 @@ _RESP: bytes = (
 
 
 _RESULT_DEFS: Final[BMSSample] = {
-        "voltage": 13.33,
-        "current": -3.42,
-        "battery_level": 98,
-        "cycle_charge": 92.17,
-        "design_capacity": 100,
-        "cycles": 107,
-        "battery_health": 98,
-        "delta_voltage": 0.01,
-        "cell_count": 4,
-        "cell_voltages": [3.337, 3.33, 3.329, 3.339],
-        "temp_values": [TS(28.0, TS.T.MOSFET), TS(27.0, TS.T.AMBIENT)],
-        "battery_charging": False,
-        "temperature": 27.5,
-        "cycle_capacity": 1228.626,
-        "power": -45.589,
-        "runtime": 97021,
-        "problem": False,
+    "voltage": 13.33,
+    "current": -3.42,
+    "battery_level": 98,
+    "cycle_charge": 92.17,
+    "design_capacity": 100,
+    "cycles": 107,
+    "battery_health": 98,
+    "delta_cell_voltage": 0.01,
+    "cell_count": 4,
+    "cell_voltages": [3.337, 3.33, 3.329, 3.339],
+    "temperatures": [TS(28.0, TSKind.MOSFET), TS(27.0, TSKind.AMBIENT)],
+    "battery_charging": False,
+    "cycle_energy": 1228.626,
+    "power": -45.589,
+    "runtime": 97021,
+    "problem": False,
 }
 
 
@@ -68,9 +72,7 @@ class MockC4SBleakClient(MockBleakClient):
         """Issue write command to GATT."""
         await super().write_gatt_char(char_specifier, data, response)
         assert self._notify_callback is not None
-        self._notify_callback(
-            "MockC4SBleakClient", bytearray(self.RESP.get(bytes(data), b""))
-        )
+        self._notify_callback("MockC4SBleakClient", bytearray(self.RESP.get(bytes(data), b"")))
 
 
 async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
@@ -78,12 +80,12 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
     patch_bleak_client(MockC4SBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
-    assert await bms.async_update() == _RESULT_DEFS
+    assert await bms.update() == _RESULT_DEFS
 
     # query again to check already connected state
-    await bms.async_update()
+    await bms.update()
     assert bms.is_connected is keep_alive_fixture
 
     await bms.disconnect()
@@ -107,7 +109,7 @@ async def test_incomplete_data(
     patch_bleak_client(MockC4SBleakClient)
 
     bms = BMS(generate_ble_device())
-    with pytest.raises(ValueError, match="BMS data incomplete."):
-        await bms.async_update()
+    with pytest.raises(ValueError, match="BMS data incomplete\\."):
+        await bms.update()
 
     await bms.disconnect()

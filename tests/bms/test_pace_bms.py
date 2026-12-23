@@ -1,4 +1,9 @@
-"""Test the Pace BMS implementation."""
+"""Test the Pace BMS implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 from collections.abc import Buffer
 from typing import Final
@@ -7,7 +12,7 @@ from uuid import UUID
 from bleak.backends.characteristic import BleakGATTCharacteristic
 import pytest
 
-from aiobmsble import BMSConfig, BMSSample, TempSensor as TS
+from aiobmsble import BMSConfig, BMSSample, TempSensor as TS, TSKind
 from aiobmsble.bms.pace_bms import BMS
 from tests.bluetooth import generate_ble_device
 from tests.conftest import MockBleakClient
@@ -16,39 +21,17 @@ from tests.test_basebms import BMSBasicTests
 BT_FRAME_SIZE = 200
 
 _RESULT_DEFS: BMSSample = {
-    "voltage": 53.01,
     "current": -4.23,
-    "battery_level": 74,
-    "battery_health": 100,
+    "voltage": 53.01,
     "cycle_charge": 74.0,
     "design_capacity": 100,
-    "cycle_capacity": 3922.74,
-    "delta_voltage": 0.004,
-    "cycles": 239,
-    "cell_count": 16,
-    "cell_voltages": [
-        3.31,
-        3.308,
-        3.31,
-        3.311,
-        3.311,
-        3.31,
-        3.311,
-        3.311,
-        3.311,
-        3.312,
-        3.311,
-        3.31,
-        3.31,
-        3.311,
-        3.31,
-        3.308,
-    ],
-    "battery_charging": False,
-    "runtime": 62978,
-    "power": -224.232,
-    "problem": False,
+    "battery_level": 74,
+    "battery_health": 100,
     "pack_count": 1,
+    "cycles": 239,
+    "balancing_cells": 0x1FB7,
+    "balancer": True,
+    "temperatures": [TS(22.7, TSKind.CELL_MAX), TS(22.2, TSKind.CELL_MIN)],
     "packs": [
         {
             "current": -3.84,
@@ -77,10 +60,19 @@ _RESULT_DEFS: BMSSample = {
                 3.31,
                 3.308,
             ],
-            "temp_values": [TS(t, TS.T.CELL) for t in (22.2, 22.4, 22.7, 22.4)],
-            "delta_voltage": 0.004,
+            "temperatures": [TS(t, TSKind.CELL) for t in (22.2, 22.4, 22.7, 22.4)],
+            "delta_cell_voltage": 0.004,
+            "cycle_energy": 3935.675,
+            "power": -203.597,
         }
     ],
+    "cell_count": 16,
+    "cycle_energy": 3935.675,
+    "delta_cell_voltage": 0.004,
+    "battery_charging": False,
+    "power": -224.232,
+    "runtime": 62978,
+    "problem": False,
 }
 
 
@@ -113,9 +105,9 @@ class MockPaceBleakClient(MockBleakClient):
             b"\x10\x0c\xec\x01\x03\x0b\x8e\x01\x01\x0b\x89\x99\x16\x9d"
         ),  # system values: voltage 53.01, current -4.23, battery level 74, cycle: 239
         b"\x9a\x00\x00\x0a\x03\x00\x00\x02\x01\x01\xf9\x9d\x9d": (
-            b"\x9a\x00\x00\x0a\x03\x00\x00\x0d\x02\x00\x00\x0e\x06\x00\x00\x00"
-            b"\x00\x00\x00\x00\x00\x18\xae\x9d"
-        ),
+            b"\x9a\x00\x00\x0a\x03\x00\x00\x0d\x02\x00\x00\x26\x06\x00\xb7\x1f"
+            b"\x00\x00\x00\x00\x00\xfc\xeb\x9d"
+        ),  # cells 1, 2, 3, 5, 6, 8, 9, 10, 11, 12, 13 balancing
         b"\x9a\x00\x00\x00\x07\x00\x00\x00\x6c\xc8\x9d": (
             b"\x9a\x00\x00\x00\x07\x00\x00\x06\x19\x0a\x12\x11\x0c\x14\x3b\x2c\x9d"
         ),  # date/time: 25-10-18 17:12:20
@@ -198,7 +190,7 @@ async def test_device_info(patch_bleak_client) -> None:
     """Test that the BMS returns initialized dynamic device information."""
     patch_bleak_client(MockPaceBleakClient)
     bms = BMS(generate_ble_device())
-    assert await bms.device_info() == {
+    assert await bms.device_info() == MockBleakClient.default_info | {
         "serial_number": "123456789012Z",
         "sw_version": "P16S100A-31916-1.06",
         "hw_version": "21939V140",
@@ -210,12 +202,12 @@ async def test_update(patch_bleak_client, keep_alive_fixture) -> None:
 
     patch_bleak_client(MockPaceBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
-    assert await bms.async_update() == _RESULT_DEFS | {"pack_count": 1}
+    assert await bms.update() == _RESULT_DEFS | {"pack_count": 1}
 
     # query again to check already connected state
-    await bms.async_update()
+    await bms.update()
     assert bms.is_connected is keep_alive_fixture
 
     await bms.disconnect()
@@ -261,7 +253,7 @@ async def test_invalid_response(
         MockPaceBleakClient,
         "_RESP",
         MockPaceBleakClient._RESP
-        | {b"\x9a\x00\x00\x0a\x00\x00\x00\x00\x19\x51\x9d": bytearray(wrong_response)},
+        | {b"\x9a\x00\x00\x0a\x00\x00\x00\x00\x19\x51\x9d": wrong_response},
     )
     patch_bleak_client(MockPaceBleakClient)
 
@@ -269,7 +261,7 @@ async def test_invalid_response(
 
     result: BMSSample = {}
     with pytest.raises(TimeoutError):
-        result = await bms.async_update()
+        result = await bms.update()
 
     assert not result
     await bms.disconnect()
@@ -282,7 +274,7 @@ async def test_device_info_incomplete(monkeypatch: pytest.MonkeyPatch, patch_ble
         "_RESP",
         MockPaceBleakClient._RESP
         | {
-            b"\x9a\x00\x00\x00\x01\x00\x00\x00\xe4\xc8\x9d": bytearray(
+            b"\x9a\x00\x00\x00\x01\x00\x00\x00\xe4\xc8\x9d": (
                 b"\x9a\x00\x00\x00\x01\x00\x00\x05\x00\x00\x00\x00\x00\x75\xd7\x9d"
             )
         },
@@ -304,7 +296,7 @@ async def test_cell_block_incomplete(monkeypatch: pytest.MonkeyPatch, patch_blea
         "_RESP",
         MockPaceBleakClient._RESP
         | {
-            b"\x9a\x00\x00\x0a\x02\x00\x00\x02\x01\x01\x28\x9c\x9d": bytearray(
+            b"\x9a\x00\x00\x0a\x02\x00\x00\x02\x01\x01\x28\x9c\x9d": (
                 b"\x9a\x00\x00\x0a\x02\x00\x00\x00\xa1\x50\x9d"
             )
         },
@@ -314,7 +306,7 @@ async def test_cell_block_incomplete(monkeypatch: pytest.MonkeyPatch, patch_blea
     bms = BMS(generate_ble_device())
 
     with pytest.raises(ValueError, match="BMS data incomplete"):
-        await bms.async_update()
+        await bms.update()
 
     await bms.disconnect()
 
@@ -327,21 +319,22 @@ async def test_pack_update(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) 
         "_RESP",
         MockPaceBleakClient._RESP
         | {
-            b"\x9a\x00\x00\x0a\x00\x00\x00\x00\x19\x51\x9d": bytearray(
+            b"\x9a\x00\x00\x0a\x00\x00\x00\x00\x19\x51\x9d": (
                 b"\x9a\x00\x00\x0a\x00\x00\x00\x33" + bytes(51) + b"\x48\xde\x9d"
             )
         },
     )
     patch_bleak_client(MockPaceBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig())
+    bms = BMS(generate_ble_device(), config=BMSConfig())
 
-    result = await bms.async_update()
+    result: BMSSample = await bms.update()
     assert result == _RESULT_DEFS.get("packs", [])[0] | {
         "pack_count": 0,
+        "balancing_cells": 0x1FB7,
+        "balancer": True,
         "battery_charging": False,
-        "temperature": 22.425,
-        "cycle_capacity": 3935.675,
+        "cycle_energy": 3935.675,
         "power": -203.597,
         "runtime": 69590,
         "problem": False,

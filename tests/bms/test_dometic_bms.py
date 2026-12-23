@@ -1,4 +1,9 @@
-"""Test the Dometic Büttner BMS implementation."""
+"""Test the Dometic Büttner BMS implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 import asyncio
 from collections.abc import Awaitable, Buffer, Callable
@@ -11,10 +16,12 @@ from uuid import UUID
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.service import BleakGATTService
+from bleak.exc import BleakError
 import pytest
 
 from aiobmsble import BMSConfig, BMSSample, TempSensor as TS
 from aiobmsble.bms.dometic_bms import BMS
+from aiobmsble.exceptions import BMSAuthError, BMSDataError, BMSTimeoutError
 from tests.bluetooth import generate_ble_device
 from tests.conftest import LOGGER, MockBleakClient
 from tests.test_basebms import BMSBasicTests
@@ -378,8 +385,8 @@ _RESULT_DEFS: Final[BMSSample] = {
             "current": -2.74,
             "design_capacity": 150,
             "battery_level": 92,
-            "temp_values": [TS(14.0)],
-            "cycle_capacity": 1829,
+            "temperatures": [TS(14.0)],
+            "cycle_energy": 1829,
             "battery_health": 100,
             "cell_voltages": [
                 3.315,
@@ -387,16 +394,18 @@ _RESULT_DEFS: Final[BMSSample] = {
                 3.314,
                 3.312,
             ],
-            "delta_voltage": 0.004,
             "cell_count": 4,
+            "delta_cell_voltage": 0.004,
+            "cycle_charge": 138.0,
+            "power": -36.387,
         },
         {
             "voltage": 13.27,
             "current": -2.93,
             "design_capacity": 150,
             "battery_level": 92,
-            "temp_values": [TS(14.0)],
-            "cycle_capacity": 1814,
+            "temperatures": [TS(14.0)],
+            "cycle_energy": 1814,
             "battery_health": 100,
             "cell_voltages": [
                 3.311,
@@ -404,26 +413,18 @@ _RESULT_DEFS: Final[BMSSample] = {
                 3.311,
                 3.307,
             ],
-            "delta_voltage": 0.004,
             "cell_count": 4,
+            "delta_cell_voltage": 0.004,
+            "cycle_charge": 138.0,
+            "power": -38.881,
         },
     ],
     "battery_health": 100,
-    "cell_voltages": [
-        3.315,
-        3.316,
-        3.314,
-        3.312,
-        3.311,
-        3.311,
-        3.311,
-        3.307,
-    ],
     "cell_count": 4,
     "current": -5.67,
-    "cycle_capacity": 3643,
+    "cycle_energy": 3643,
     "design_capacity": 300,
-    "delta_voltage": 0.004,
+    "delta_cell_voltage": 0.004,
     "battery_level": 92,
     "voltage": 13.275,
     "battery_charging": False,
@@ -436,11 +437,10 @@ _RESULT_DEFS_MIN: Final[BMSSample] = {
     "pack_count": 1,
     "packs": [_RESULT_DEFS["packs"][0]],
     "battery_health": 100,
-    "cell_voltages": _RESULT_DEFS["cell_voltages"][:4],
     "cell_count": 4,
     "current": -2.74,
-    "cycle_capacity": 1829,
-    "delta_voltage": 0.004,
+    "cycle_energy": 1829,
+    "delta_cell_voltage": 0.004,
     "battery_level": 92,
     "design_capacity": 150,
     "voltage": 13.28,
@@ -456,6 +456,7 @@ class TestBasicBMS(BMSBasicTests):
     """Test the basic BMS functionality."""
 
     bms_class = BMS
+    config = BMSConfig(secret="123456")
 
 
 class MockDBBleakClient(MockBleakClient):
@@ -480,6 +481,7 @@ class MockDBBleakClient(MockBleakClient):
     )
 
     _RESP: tuple[bytes, ...] = _PROTO_DEFS
+    _PASS: Final[bytes] = b"123456"
     _chb_data: Final[bytes] = b"\x12"
     _chb_resp: Final[bytes] = b"\xff"
     _chc_data: Final[bytes] = b"\x9b\x00"
@@ -512,7 +514,7 @@ class MockDBBleakClient(MockBleakClient):
                 handle,
                 uuid,
                 ["notify"],
-                lambda: BMS.BLE_MAX_ATTR_SIZE,
+                lambda: BMS._BLE_MAX_ATTR_SIZE,
                 self.DBSrv,
             )
             for channel, (uuid, handle) in self._CHARACTERISTIC_DEFS.items()
@@ -586,10 +588,14 @@ class MockDBBleakClient(MockBleakClient):
         if (
             self._state == self._State.WAIT_AEN
             and characteristic == "0001"
-            and payload == b"APP+AEN"
+            and payload.startswith(b"APP+AEN=")
         ):
-            self._state = self._State.WAIT_NET
-            await self._notify("chA", b"MST+AEN")
+            if payload[8:] == self._PASS:
+                self._state = self._State.WAIT_NET
+                await self._notify("chA", b"MST+AEN")
+            else:
+                await self._notify("chA", b"MST+ANE")
+                await self._notify("chA", b"+++")
             return
 
         if (
@@ -624,12 +630,12 @@ class MockDBBleakClient(MockBleakClient):
 
         pytest.fail(f"write init sequence incorrect ({self._state=})")
 
-    async def _mock_chB(self) -> None:
+    async def _mock_ch_b(self) -> None:
         """Send the initial notification over channel B."""
         self._state = self._State.WAIT_CHB
         await self._notify("chB", self._chb_data)
 
-    async def _mock_chC(self) -> None:
+    async def _mock_ch_c(self) -> None:
         """Send the initial notification over channel C."""
         self._state = self._State.WAIT_CHC
         await self._notify("chC", self._chc_data)
@@ -639,16 +645,15 @@ class MockDBBleakClient(MockBleakClient):
         char_specifier: BleakGATTCharacteristic | int | str | UUID,
         callback: Callable[
             [BleakGATTCharacteristic, bytearray],
-            None | Awaitable[None],
+            Awaitable[None] | None,
         ],
         **kwargs: Any,
     ) -> None:
         """Mock start_notify."""
         characteristic = str(char_specifier)[4:8]
 
-        assert callable(callback) and inspect.iscoroutinefunction(
-            callback
-        ), "callback must be an async function"
+        assert callable(callback), "callback must be an async function"
+        assert inspect.iscoroutinefunction(callback), "callback must be an async function"
 
         self._enabled_notify.add(char_specifier)
 
@@ -660,7 +665,7 @@ class MockDBBleakClient(MockBleakClient):
             # Register the callback before creating the task to avoid a race.
             self._cbs["chB"] = callback
             self._tasks["chB"] = asyncio.create_task(
-                self._mock_chB(),
+                self._mock_ch_b(),
                 name="mock-db-chB",
             )
             return
@@ -669,7 +674,7 @@ class MockDBBleakClient(MockBleakClient):
             # Register the callback before creating the task to avoid a race.
             self._cbs["chC"] = callback
             self._tasks["chC"] = asyncio.create_task(
-                self._mock_chC(),
+                self._mock_ch_c(),
                 name="mock-db-chC",
             )
             return
@@ -695,6 +700,22 @@ class MockDBBleakClient(MockBleakClient):
         self._cbs.clear()
 
 
+class MockDBBleakClientNoAuthReply(MockDBBleakClient):
+    """Mock that never replies to the authentication request."""
+
+    async def write_gatt_char(
+        self,
+        char_specifier: BleakGATTCharacteristic | int | str | UUID,
+        data: Buffer,
+        response: bool | None = None,
+    ) -> None:
+        """Ignore the authentication request, pass all other writes through."""
+        if bytes(data).startswith(b"APP+AEN"):
+            await super(MockDBBleakClient, self).write_gatt_char(char_specifier, data, response)
+            return
+        await super().write_gatt_char(char_specifier, data, response)
+
+
 async def test_update(
     monkeypatch: pytest.MonkeyPatch, patch_bleak_client, keep_alive_fixture: bool
 ) -> None:
@@ -703,12 +724,14 @@ async def test_update(
     monkeypatch.setattr(MockDBBleakClient, "_RESP", _PROTO_DEFS)
     patch_bleak_client(MockDBBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive=keep_alive_fixture))
+    bms = BMS(
+        generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture, secret="123456")
+    )
 
-    assert await bms.async_update() == _RESULT_DEFS
+    assert await bms.update() == _RESULT_DEFS
 
     # query again to check already connected state
-    await bms.async_update()
+    await bms.update()
     assert bms.is_connected is keep_alive_fixture
 
     await bms.disconnect()
@@ -725,10 +748,10 @@ async def test_incomplete_first_update(
     )  # patch minimal set without design capacity
     patch_bleak_client(MockDBBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig())
+    bms = BMS(generate_ble_device(), config=BMSConfig(secret="123456"))
 
-    with pytest.raises(ValueError, match="BMS data incomplete."):
-        await bms.async_update()
+    with pytest.raises(ValueError, match="BMS data incomplete\\."):
+        await bms.update()
 
     await bms.disconnect()
 
@@ -744,10 +767,10 @@ async def test_incomplete_pack(
     )  # design capacity of a second pack, without any other data
     patch_bleak_client(MockDBBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig())
+    bms = BMS(generate_ble_device(), config=BMSConfig(secret="123456"))
 
-    with pytest.raises(ValueError, match="BMS data incomplete."):
-        await bms.async_update()
+    with pytest.raises(ValueError, match="BMS data incomplete\\."):
+        await bms.update()
 
     await bms.disconnect()
 
@@ -760,16 +783,16 @@ async def test_inc_update(
 
     patch_bleak_client(MockDBBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig())
+    bms = BMS(generate_ble_device(), config=BMSConfig(secret="123456"))
 
     monkeypatch.setattr(  # patch minimal set with design capacity
         MockDBBleakClient, "_RESP", (*_PROTO_DEFS_MIN, b"#\x85\x00\x07\x00\x00\x00\x96")
     )
-    assert await bms.async_update() == _RESULT_DEFS_MIN
+    assert await bms.update() == _RESULT_DEFS_MIN
 
     # patch minimal set **without** design capacity
     monkeypatch.setattr(MockDBBleakClient, "_RESP", _PROTO_DEFS_MIN)
-    assert await bms.async_update() == _RESULT_DEFS_MIN
+    assert await bms.update() == _RESULT_DEFS_MIN
     await bms.disconnect()
 
 
@@ -793,29 +816,68 @@ async def test_bms_disconnect(
     monkeypatch.setattr(BMS, "_GATHER_TIMEOUT", 1e-3)
     patch_bleak_client(MockDBBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig())
+    bms = BMS(generate_ble_device(), config=BMSConfig(secret="123456"))
 
     if complete_set:
-        assert await bms.async_update() == _RESULT_DEFS_MIN
+        assert await bms.update() == _RESULT_DEFS_MIN
         assert bms.is_connected is True
-        assert await bms.async_update() == _RESULT_DEFS_MIN  # BMS disconnects on next call
+        assert await bms.update() == _RESULT_DEFS_MIN  # BMS disconnects on next call
     else:
-        with pytest.raises(TimeoutError):
-            await bms.async_update()
-        with pytest.raises(ValueError, match="BMS data incomplete"):
-            await bms.async_update()
+        # BMS sends disconnect ('+++') before the data set is complete
+        with pytest.raises(BMSDataError, match="BMS data incomplete"):
+            await bms.update()
+        assert bms.is_connected is True
+        with pytest.raises(BMSDataError, match="BMS data incomplete"):
+            await bms.update()
 
+    assert bms.is_connected is False
+
+
+async def test_gather_timeout(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) -> None:
+    """Test that an incomplete data set without BMS disconnect times out."""
+
+    monkeypatch.setattr(MockDBBleakClient, "_RESP", _PROTO_DEFS_MIN[:-1])
+    monkeypatch.setattr(BMS, "_GATHER_TIMEOUT", 1e-3)
+    patch_bleak_client(MockDBBleakClient)
+
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=False, secret="123456"))
+    with pytest.raises(BMSTimeoutError):
+        await bms.update()
+    assert bms.is_connected is False
+
+
+async def test_wrong_password(patch_bms_timeout, patch_bleak_client) -> None:
+    """Test that a rejected secret raises BMSAuthError."""
+
+    patch_bms_timeout()
+    patch_bleak_client(MockDBBleakClient)
+
+    bms = BMS(generate_ble_device(), config=BMSConfig(secret="654321"))
+    with pytest.raises(BMSAuthError):
+        await bms.update()
+    assert bms.is_connected is False
+
+
+async def test_auth_no_reply_timeout(patch_bms_timeout, patch_bleak_client) -> None:
+    """Test that a missing authentication reply raises BMSTimeoutError, not BMSAuthError."""
+
+    patch_bms_timeout()
+    patch_bleak_client(MockDBBleakClientNoAuthReply)
+
+    bms = BMS(generate_ble_device(), config=BMSConfig(secret="123456"))
+    with pytest.raises(BMSTimeoutError):
+        await bms.update()
     assert bms.is_connected is False
 
 
 class MockDBBleakClientBrokenSender(MockDBBleakClient):
     """Mock that delivers a notification from an unknown-UUID characteristic."""
 
-    async def _mock_chB(self) -> None:
+    async def _mock_ch_b(self) -> None:
         self._state = self._State.WAIT_CHB
         await self._notify("chB", bytearray(b""))
         alien_char = BleakGATTCharacteristic(
-            self, 99, "12345678", ["notify"], lambda: BMS.BLE_MAX_ATTR_SIZE, self.DBSrv
+            self, 99, "12345678", ["notify"], lambda: BMS._BLE_MAX_ATTR_SIZE, self.DBSrv
         )  # unknown UUID -> case _:
         await self._cbs["chB"](alien_char, bytearray(b"\x12"))
         await self._notify("chB", self._chb_data)  # real data continues init
@@ -824,7 +886,7 @@ class MockDBBleakClientBrokenSender(MockDBBleakClient):
 async def test_alive_loop_running(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) -> None:
     """Test that the keep-alive loop actually sends its keep-alive messages."""
     monkeypatch.setattr(MockDBBleakClient, "_RESP", _PROTO_DEFS)
-    monkeypatch.setattr(BMS, "ALIVE_INTERVAL", 0.0)
+    monkeypatch.setattr(BMS, "_ALIVE_INTERVAL", 0.0)
     patch_bleak_client(MockDBBleakClient)
 
     written: set[tuple[str, bytes]] = set()
@@ -836,9 +898,9 @@ async def test_alive_loop_running(monkeypatch: pytest.MonkeyPatch, patch_bleak_c
 
     monkeypatch.setattr(MockDBBleakClient, "write_gatt_char", _watch_write)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive=True))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=True, secret="123456"))
 
-    assert await bms.async_update() == _RESULT_DEFS
+    assert await bms.update() == _RESULT_DEFS
     assert bms.is_connected is True
 
     written.clear()  # ignore init-sequence writes
@@ -865,26 +927,75 @@ async def test_keep_alive_handler_broken_sender(
     monkeypatch.setattr(MockDBBleakClient, "_RESP", _PROTO_DEFS)
     patch_bleak_client(MockDBBleakClientBrokenSender)
 
-    bms = BMS(generate_ble_device(), BMSConfig())
+    bms = BMS(generate_ble_device(), config=BMSConfig(secret="123456"))
     with caplog.at_level(DEBUG):
-        await bms.async_update()
+        await bms.update()
     assert "unknown notification sender" in caplog.text
     assert "empty notification" in caplog.text
+    await bms.disconnect()
+
+
+async def test_keep_alive_handler_write_error(
+    monkeypatch: pytest.MonkeyPatch,
+    patch_bleak_client,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Test that keep-alive write failures are logged and ignored."""
+    monkeypatch.setattr(MockDBBleakClient, "_RESP", _PROTO_DEFS)
+    orig_write: Final = MockDBBleakClient.write_gatt_char
+
+    async def _mock_write_error(
+        self: MockDBBleakClient,
+        char_specifier: BleakGATTCharacteristic | int | str | UUID,
+        data: Buffer,
+        response: bool | None = None,
+    ) -> None:
+        characteristic = str(char_specifier)[4:8]
+        payload = bytes(data)
+        if (
+            self._state == self._State.RUNNING
+            and characteristic == "0003"
+            and payload in (b"\xff", b"\xdf")
+        ):
+            msg = "keep-alive write failed"
+            raise BleakError(msg)
+
+        await orig_write(self, char_specifier, data, response)
+
+    monkeypatch.setattr(MockDBBleakClient, "write_gatt_char", _mock_write_error)
+    patch_bleak_client(MockDBBleakClient)
+
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=True, secret="123456"))
+    with caplog.at_level(DEBUG):
+        assert await bms.update() == _RESULT_DEFS
+        await bms._keep_alive_handler(
+            BleakGATTCharacteristic(
+                object(),
+                99,
+                "00000004-0000-1000-8000-008025000000",
+                ["notify"],
+                lambda: BMS._BLE_MAX_ATTR_SIZE,
+                service=BleakGATTService(object(), 98, "mock_serv_chB"),
+            ),
+            bytearray(b"\x12"),
+        )
+
+    assert "keep-alive write failed (BMSTimeoutError)" in caplog.text
     await bms.disconnect()
 
 
 async def test_update_with_preset_event(
     monkeypatch: pytest.MonkeyPatch, patch_bleak_client
 ) -> None:
-    """Test _async_update skips data request when msg_event is already set."""
+    """Test _update skips data request when msg_event is already set."""
     monkeypatch.setattr(MockDBBleakClient, "_RESP", _PROTO_DEFS)
     patch_bleak_client(MockDBBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive=True))
-    await bms.async_update()
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=True, secret="123456"))
+    await bms.update()
     # Yield twice so _send_info fills _data_final and sets _msg_event
     await asyncio.sleep(0)
     await asyncio.sleep(0)
     # Second update finds _msg_event pre-set and skips the APP+RDN=1 request
-    await bms.async_update()
+    await bms.update()
     await bms.disconnect()

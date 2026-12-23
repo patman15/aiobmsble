@@ -1,4 +1,9 @@
-r"""Test the 123\\SmartBMS gen 3 implementation."""
+r"""Test the 123\\SmartBMS implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 import asyncio
 from collections.abc import Buffer, Callable, Iterable
@@ -10,8 +15,20 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.device import BLEDevice
 import pytest
 
-from aiobmsble import BMSConfig, BMSDp, BMSSample, Limit, TempSensor as TS, Threshold
+from aiobmsble import (
+    BMSConfig,
+    BMSProblem,
+    BMSSample,
+    Limit,
+    PrbType,
+    Severity,
+    TempSensor as TS,
+    Threshold,
+    TSKind,
+)
 from aiobmsble.bms.x123smart_bms import BMS
+from aiobmsble.exceptions import BMSAuthError, BMSCommandRejectedError, BMSDataError
+from aiobmsble.plugin import BMSDp
 from tests.bluetooth import generate_ble_device
 from tests.conftest import MockBleakClient
 from tests.test_basebms import BMSBasicTests
@@ -26,14 +43,15 @@ _PROTO_DEFS: Final[bytes] = (
     b"E_000000_000000_000000_64\r"  # SoC 100 %
     b"H_5F_08E8_08FC_63_0005E9_0005DE\r"  # health 95 % (not recorded)
 )
+_MISSING_CELL_DEFS: Final[bytes] = _PROTO_DEFS.replace(b"C_02_04_2BC_12C_03_30\r", b"")
 
 # settings reply: V-min 2.90 V, V-max 3.70 V, T-min charge 0 C, T-max 55 C,
 # balance 3.50 V (unused), T-min discharge -20 C
 _SETTINGS_DEFS: Final[bytes] = b"0244_02E4_0114_014B_14_0A_0100_D9\r"
 
 _RESULT_DEFS: Final[BMSSample] = {
-    "chrg_mosfet": True,
-    "dischrg_mosfet": True,
+    "charge_mosfet": True,
+    "discharge_mosfet": True,
     "problem_code": 0,
     "voltage": 14.0,
     "current": 1.0,
@@ -41,9 +59,8 @@ _RESULT_DEFS: Final[BMSSample] = {
     "battery_health": 95,
     "cell_count": 4,
     "cell_voltages": [3.5, 3.5, 3.5, 3.5],
-    "temp_values": [TS(24.0, TS.T.CELL)] * 4,
-    "delta_voltage": 0.0,
-    "temperature": 24.0,
+    "temperatures": [TS(24.0, TSKind.CELL)] * 4,
+    "delta_cell_voltage": 0.0,
     "power": 14.0,
     "battery_charging": True,
     "problem": False,
@@ -74,9 +91,7 @@ class Mock123SmartBleakClient(MockBleakClient):
         **kwargs: Any,
     ) -> None:
         """Initialize MockBleakClient."""
-        super().__init__(
-            address_or_ble_device, disconnected_callback, services, **kwargs
-        )
+        super().__init__(address_or_ble_device, disconnected_callback, services, **kwargs)
         self._services = ["6e400001-b5a3-f393-e0a9-e50e24dcca9e"]
         self._stream: bool = False
         self._authorized: bool = not self.REQUIRE_PASS
@@ -114,7 +129,7 @@ class Mock123SmartBleakClient(MockBleakClient):
     async def _send(self, data: bytes) -> None:
         assert self._notify_callback, "write before notifications enabled"
         if payload := self._reply(data):
-            self._notify_callback(BMS.uuid_rx(), bytearray(payload))
+            self._notify_callback(BMS.GATT.rx, bytearray(payload))
         await asyncio.sleep(0)
 
     async def write_gatt_char(
@@ -138,7 +153,7 @@ class Mock123SmartBleakClient(MockBleakClient):
 @pytest.fixture(autouse=True)
 def _fast_timings(monkeypatch: pytest.MonkeyPatch) -> None:
     """Speed up ping/warm-up/cycle timings for tests."""
-    monkeypatch.setattr(BMS, "ALIVE_INTERVAL", 0.001)
+    monkeypatch.setattr(BMS, "_ALIVE_INTERVAL", 0.001)
 
 
 async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
@@ -147,20 +162,18 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
 
     bms = BMS(
         generate_ble_device(),
-        BMSConfig(keep_alive_fixture, secret=Mock123SmartBleakClient.SECRET),
+        config=BMSConfig(keep_alive=keep_alive_fixture, secret=Mock123SmartBleakClient.SECRET),
     )
 
-    assert await bms.async_update() == _RESULT_DEFS
-    await asyncio.sleep(bms.ALIVE_INTERVAL or 0)  # wait for keep-alive ping to be sent
-    await bms.async_update()  # second query to cover already-connected path
+    assert await bms.update() == _RESULT_DEFS
+    await asyncio.sleep(bms._ALIVE_INTERVAL or 0)  # wait for keep-alive ping to be sent
+    await bms.update()  # second query to cover already-connected path
     assert bms.is_connected is keep_alive_fixture
 
     await bms.disconnect()
 
 
-@pytest.mark.parametrize(
-    "secret", ["1234", "0000", ""], ids=["correct", "wrong", "missing"]
-)
+@pytest.mark.parametrize("secret", ["1234", "0000", ""], ids=["correct", "wrong", "missing"])
 async def test_update_secret(
     monkeypatch: pytest.MonkeyPatch, patch_bleak_client, secret: str
 ) -> None:
@@ -168,12 +181,12 @@ async def test_update_secret(
     monkeypatch.setattr(Mock123SmartBleakClient, "REQUIRE_PASS", True)
     patch_bleak_client(Mock123SmartBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(secret=secret))
+    bms = BMS(generate_ble_device(), config=BMSConfig(secret=secret))
     if secret == Mock123SmartBleakClient.SECRET:
-        assert await bms.async_update() == _RESULT_DEFS
+        assert await bms.update() == _RESULT_DEFS
     else:
-        with pytest.raises((ConnectionError, TimeoutError)):
-            await bms.async_update()
+        with pytest.raises(BMSAuthError):
+            await bms.update()
 
     await bms.disconnect()
 
@@ -181,7 +194,7 @@ async def test_update_secret(
 async def test_limits(patch_bleak_client) -> None:
     """Test that the BMS returns the protection thresholds from the S2@ reply."""
     patch_bleak_client(Mock123SmartBleakClient)
-    bms = BMS(generate_ble_device())
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=False))
     assert await bms.limits() == {
         Limit.CELL_UVP: Threshold(trip=2.9),
         Limit.CELL_OVP: Threshold(trip=3.7),
@@ -209,7 +222,8 @@ async def test_limits_partial(
     patch_bleak_client(Mock123SmartBleakClient)
     bms = BMS(generate_ble_device())
     assert len(await bms.limits()) == expected
-    assert not bms.is_connected
+    assert bms.is_connected
+    await bms.disconnect()
 
 
 async def test_device_info(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) -> None:
@@ -217,12 +231,10 @@ async def test_device_info(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) 
     patch_bleak_client(Mock123SmartBleakClient)
 
     bms = BMS(generate_ble_device())
-    assert await bms.device_info() == {"fw_version": "3.2.53"}
+    assert await bms.device_info() == MockBleakClient.default_info | {"fw_version": "3.2.53"}
 
 
-async def test_device_info_invalid(
-    monkeypatch: pytest.MonkeyPatch, patch_bleak_client
-) -> None:
+async def test_device_info_invalid(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) -> None:
     """Test that an invalid version reply is rejected."""
     orig_reply: Final = Mock123SmartBleakClient._reply
 
@@ -233,7 +245,7 @@ async def test_device_info_invalid(
     patch_bleak_client(Mock123SmartBleakClient)
 
     bms = BMS(generate_ble_device())
-    with pytest.raises(ValueError, match="BMS data incomplete."):
+    with pytest.raises(ValueError, match="BMS data incomplete\\."):
         await bms.device_info()
 
     await bms.disconnect()
@@ -248,7 +260,7 @@ async def test_cmd_reply_missing(monkeypatch: pytest.MonkeyPatch) -> None:
     bms = BMS(generate_ble_device())
     monkeypatch.setattr(bms, "_await_msg", _no_reply)
 
-    with pytest.raises(ConnectionRefusedError, match=r"command rejected \(\)"):
+    with pytest.raises(BMSCommandRejectedError, match=r"Command rejected \(no reply\)\."):
         await bms._cmd_expect_ok(b"E!")
 
 
@@ -261,9 +273,15 @@ async def test_invalid_cell_line(line: bytes) -> None:
     """Test that cell lines with non-numeric index or count are ignored."""
 
     bms = BMS(generate_ble_device())
-    bms._notification_handler(cast(BleakGATTCharacteristic, None), bytearray(line))
+    bms._notification_handler(cast("BleakGATTCharacteristic", None), bytearray(line))
 
     assert not bms._msg
+
+
+def test_parse_cells_missing_cell() -> None:
+    """Test that parsing fails deterministically when a cell reply is missing."""
+    with pytest.raises(BMSDataError):
+        BMS._parse_cells({}, cells=1)
 
 
 @pytest.mark.parametrize(
@@ -277,7 +295,7 @@ async def test_invalid_cell_line(line: bytes) -> None:
         (b"X" + _PROTO_DEFS[1:], ValueError),
         (b"U." + _PROTO_DEFS[2:], ValueError),
         (_PROTO_DEFS[:18] + _PROTO_DEFS[24:], ValueError),
-        (_PROTO_DEFS.replace(b"C_02_04_2BC_12C_03_30\r", b""), ValueError),
+        (_MISSING_CELL_DEFS, ValueError),
     ],
     ids=[
         "empty",
@@ -304,11 +322,11 @@ async def test_invalid_response(
     patch_bms_timeout("x123smart_bms")
     patch_bleak_client(Mock123SmartBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(secret=Mock123SmartBleakClient.SECRET))
+    bms = BMS(generate_ble_device(), config=BMSConfig(secret=Mock123SmartBleakClient.SECRET))
 
     result: BMSSample = {}
     with pytest.raises(expected_exc):
-        result = await bms.async_update()
+        result = await bms.update()
 
     assert not result
     await bms.disconnect()
@@ -325,25 +343,29 @@ async def test_no_cmd_response(
     monkeypatch.setattr(Mock123SmartBleakClient, "DISABLE_E_RESP", True)
     patch_bleak_client(Mock123SmartBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(secret=Mock123SmartBleakClient.SECRET))
+    bms = BMS(generate_ble_device(), config=BMSConfig(secret=Mock123SmartBleakClient.SECRET))
 
     result: BMSSample = {}
     with pytest.raises(TimeoutError):
-        result = await bms.async_update()
+        result = await bms.update()
 
     assert not result
     await bms.disconnect()
 
 
+_VOLT_FAULT = BMSProblem(PrbType.SENSOR_FAILURE, Severity.FAULT, "Overall voltage")
+_VOLT_FAULT_SAMPLE = BMSSample(voltage=0, power=0, problem=True, problems=[_VOLT_FAULT])
+
+
 @pytest.mark.parametrize(
     ("wrong_response", "result"),
     [
-        (b"U_XXXX" + _PROTO_DEFS[6:], BMSSample(voltage=0, power=0, problem=True)),
-        (b"U_123X" + _PROTO_DEFS[6:], BMSSample(voltage=0, power=0, problem=True)),
-        (b"U_" + _PROTO_DEFS[6:], BMSSample(voltage=0, power=0, problem=True)),
+        (b"U_XXXX" + _PROTO_DEFS[6:], _VOLT_FAULT_SAMPLE),
+        (b"U_123X" + _PROTO_DEFS[6:], _VOLT_FAULT_SAMPLE),
+        (b"U_" + _PROTO_DEFS[6:], _VOLT_FAULT_SAMPLE),
         (
             b"U_" + b"F" * 400 + _PROTO_DEFS[6:],
-            BMSSample(voltage=0, power=0, problem=True),
+            _VOLT_FAULT_SAMPLE,
         ),
         (_PROTO_DEFS[:43] + _PROTO_DEFS[46:], BMSSample()),
     ],
@@ -360,9 +382,9 @@ async def test_number_range(
     monkeypatch.setattr(Mock123SmartBleakClient, "FRAME", wrong_response)
     patch_bleak_client(Mock123SmartBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(secret=Mock123SmartBleakClient.SECRET))
+    bms = BMS(generate_ble_device(), config=BMSConfig(secret=Mock123SmartBleakClient.SECRET))
 
-    assert await bms.async_update() == _RESULT_DEFS | result
+    assert await bms.update() == _RESULT_DEFS | result
 
     await bms.disconnect()
 
@@ -379,8 +401,8 @@ async def test_msg_too_short(
     monkeypatch.setattr(  # index 5 is longer than the "E" message, so it will be skipped
         BMS, "_FIELDS", (*BMS._FIELDS, BMSDp("heater", 5, 1, False, idx=ord("E") << 8))
     )
-    bms = BMS(generate_ble_device(), BMSConfig(secret=Mock123SmartBleakClient.SECRET))
+    bms = BMS(generate_ble_device(), config=BMSConfig(secret=Mock123SmartBleakClient.SECRET))
 
-    assert "heater" not in await bms.async_update()
+    assert "heater" not in await bms.update()
 
     await bms.disconnect()
