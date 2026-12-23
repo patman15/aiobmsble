@@ -21,8 +21,7 @@ from aiobmsble.plugin import HEX_UPPER, BMSDp, BMSValue, GattDef, LimitDp, Match
 class BMS(BaseBMS):
     r"""123\\SmartBMS gen3 implementation."""
 
-    INFO: ClassVar[BMSInfo] = {"manufacturer": "123electric", "model": "123\\SmartBMS"}
-
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "123electric", "model": "123\\SmartBMS", "model_id": "gen 3"}
     GATT: ClassVar[GattDef] = GattDef(
         services=("6e400001-b5a3-f393-e0a9-e50e24dcca9e",),
         rx="6e400003-b5a3-f393-e0a9-e50e24dcca9e",
