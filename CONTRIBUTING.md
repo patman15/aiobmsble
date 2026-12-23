@@ -29,8 +29,23 @@ Run `prek install` after that to enable automatic checks on each commit.
    `_fetch_device_info()`, `_fetch_limits()`,
    `_init_state()`, `_init_connection()`, `_alive()`, `_raw_values()`, `_check_secret()`, …) is decorated
    with `@override` (from `typing`). This makes a misspelled or stale hook name fail the
-   type check instead of silently doing nothing. Class attributes that are not
-   `Final` constants are annotated `ClassVar` (e.g. `INFO: ClassVar[BMSInfo]`).
+   type check instead of silently doing nothing.
+
+   Class attributes follow a two-track convention:
+
+   - **Extension points** — attributes that sub-plugins are intended to override,
+     such as `INFO`, `GATT`, `_FIELDS`, `_PROBLEMS`, `ACCEPT_SECRET`,
+     `_ALIVE_INTERVAL`, or `_SKIP_INFO_CHARS` — are annotated `ClassVar` and must never
+     be `Final`. Redeclaring a `Final` attribute in a subclass fails the type check.
+   - **Fixed constants** — values that must not be changed by sub-plugins, such as
+     protocol offsets, framing lengths, CRC/checksum lengths, and limits — are annotated
+     `Final` (e.g. `_MAX_CELLS: Final[int] = 16`). `ClassVar` adds nothing to a `Final`
+     constant, so do not combine the two.
+
+   Module-level constants are annotated `Final` (`ClassVar` does not apply outside a
+   class body). Shared, protocol-independent constants used by multiple plugins live in
+   `aiobmsble/plugin.py` (e.g. `HEX_UPPER`, `UINT8_MAX`, `UINT16_MAX`) and are imported
+   from there rather than redeclared per plugin.
  5. Make sure that the `BMSSample` returned by `_update()` contains at minimum the values required in [How to qualify as a BMS](#how-to-qualify-as-a-bms).
  6. Add recorded BLE advertisement from a real device to `aiobmsble/test_data/my_bms.json`.
     - Anonymize any MAC addresses added to the repository by setting their last three bytes to `00` (for example, `AA:BB:CC:00:00:00`).
