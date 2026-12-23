@@ -44,7 +44,7 @@
   },
   {
     "advertisement": {
-      "local_name": "Randomname",
+      "local_name": "JHB-Randomname",
       "platform_data": ["50:18:12:00:00:00"],
       "manufacturer_data": {
         "260": "015018120000004a4842"
@@ -54,12 +54,12 @@
     "type": "daly_bms",
     "_comments": [
       "source LOG (https://github.com/patman15/BMS_BLE-HA/issues/160#issuecomment-2629318416)",
-      "JHB-501812000000"
+      "Full renaming not possible, JHB-501812000000"
     ]
   },
   {
     "advertisement": {
-      "local_name": "BT270-2",
+      "local_name": "DL-BT270-2",
       "platform_data": ["40:17:12:00:00:00"],
       "manufacturer_data": {
         "770": "16401712000000444c"
@@ -118,14 +118,15 @@
   },
   {
     "advertisement": {
-      "local_name": "MyName\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000",
+      "local_name": "DL-MyName\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000",
       "platform_data": ["40:18:07:00:00:00"],
       "rssi": -53,
       "manufacturer_data": { "770": "16401807000000444c" }
     },
     "type": "daly_bms",
     "_comments": [
-      "source advmon (https://github.com/patman15/BMS_BLE-HA/issues/640)"
+      "source advmon (https://github.com/patman15/BMS_BLE-HA/issues/640)",
+      "Full renaming not possible, MAC is random"
     ]
   },
   {
@@ -152,6 +153,19 @@
     "type": "daly_bms",
     "_comments": [
       "source advmon (https://github.com/patman15/BMS_BLE-HA/issues/885)"
+    ]
+  },
+  {
+    "advertisement": {
+      "local_name": "DL-D21A04000000",
+      "platform_data": ["D2:1A:04:00:00:00"],
+      "rssi": -76,
+      "manufacturer_data": { "7": "02d21a04000000444c" }
+    },
+    "type": "daly_bms",
+    "_comments": [
+      "source advmon",
+      "manufacturer ID 7 (same payload layout as other Daly entries: sub-type + MAC + DL)"
     ]
   }
 ]

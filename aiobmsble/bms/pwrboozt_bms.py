@@ -59,8 +59,8 @@ class BMS(EJBMS):
         return (
             {
                 "local_name": "BT-Battery*",
-                "manufacturer_id": 32516,
                 "service_uuid": BMS.GATT.services[0],
+                "oui": "04:7F:0E",
                 "connectable": True,
             },
         )
