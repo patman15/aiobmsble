@@ -187,9 +187,7 @@ def _parse_manufacturer_data(
     return out
 
 
-def _parse_service_data(
-    payload: JsonObject, address_bytes: bytes | None
-) -> dict[str, JsonValue]:
+def _parse_service_data(payload: JsonObject, address_bytes: bytes | None) -> dict[str, JsonValue]:
     """Validate and anonymize the service data sub-object."""
     raw = payload.get("service_data")
     if raw is None:

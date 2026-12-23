@@ -171,9 +171,7 @@ async def test_device_info(patch_bleak_client) -> None:
     }
 
 
-async def test_zero_padded_frame(
-    monkeypatch: pytest.MonkeyPatch, patch_bleak_client
-) -> None:
+async def test_zero_padded_frame(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) -> None:
     """Test BMS data update with a zero padded frame tail."""
 
     monkeypatch.setattr(
