@@ -80,7 +80,7 @@ aiobmsble
 ```
 after [installation](#installation).
 
-To identify the BMS type from JSON advertisement data, e.g. from the [Home Assistant Bluetooth Advertisement Monitor](https://www.home-assistant.io/integrations/bluetooth/#advertisement-monitor), run
+To identify the BMS type from JSON advertisement data, e.g. from the [Home Assistant  Advertisement Monitor](https://my.home-assistant.io/redirect/bluetooth_advertisement_monitor/?sort=rssi&direction=desc), run
 ```bash
 aiobmsble --json '{"local_name": "dummy"}'
 ```
