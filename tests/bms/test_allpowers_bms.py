@@ -1,4 +1,9 @@
-"""Test the Allpowers portable power station BMS implementation."""
+"""Test the Allpowers portable power station BMS implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 import asyncio
 from collections.abc import Awaitable, Callable, Iterable
@@ -28,23 +33,23 @@ _RESULT_DEFS: Final[dict[str, BMSSample]] = {
     "discharging": {
         "battery_level": 72,
         "power": float(85 - 120),
-        "chrg_mosfet": True,
-        "dischrg_mosfet": True,
+        "charge_mosfet": True,
+        "discharge_mosfet": True,
         "runtime": 240 * 60,
         "problem": False,
     },
     "charging": {
         "battery_level": 45,
         "power": float(900 - 0),
-        "chrg_mosfet": True,
-        "dischrg_mosfet": False,
+        "charge_mosfet": True,
+        "discharge_mosfet": False,
         "problem": False,
     },
     "idle": {
         "battery_level": 100,
         "power": 0.0,
-        "chrg_mosfet": False,
-        "dischrg_mosfet": False,
+        "charge_mosfet": False,
+        "discharge_mosfet": False,
         "problem": False,
     },
 }
@@ -76,9 +81,7 @@ class MockAllpowersBleakClient(MockBleakClient):
         **kwargs: Any,
     ) -> None:
         """Initialize mock client."""
-        super().__init__(
-            address_or_ble_device, disconnected_callback, services, **kwargs
-        )
+        super().__init__(address_or_ble_device, disconnected_callback, services, **kwargs)
 
     async def _push_frames(self) -> None:
         """Push frames periodically like the real device, stop when disconnected."""
@@ -92,9 +95,7 @@ class MockAllpowersBleakClient(MockBleakClient):
     async def start_notify(
         self,
         char_specifier: BleakGATTCharacteristic | int | str | UUID,
-        callback: Callable[
-            [BleakGATTCharacteristic, bytearray], None | Awaitable[None]
-        ],
+        callback: Callable[[BleakGATTCharacteristic, bytearray], Awaitable[None] | None],
         **kwargs: Any,
     ) -> None:
         """Subscribe to notifications and start pushing frames."""
@@ -138,13 +139,13 @@ async def test_update_discharging(
 ) -> None:
     """Test Allpowers BMS data update while discharging."""
     patch_bleak_client(MockAllpowersBleakClient)
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive=keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
-    result = await bms.async_update()
+    result = await bms.update()
     assert result == _RESULT_DEFS["discharging"]
 
     # Second call exercises the already-connected path.
-    await bms.async_update()
+    await bms.update()
     assert bms.is_connected is keep_alive_fixture
 
     await bms.disconnect()
@@ -158,7 +159,7 @@ async def test_update_charging(
     patch_bleak_client(MockAllpowersBleakClient)
     bms = BMS(generate_ble_device())
 
-    assert await bms.async_update() == _RESULT_DEFS["charging"]
+    assert await bms.update() == _RESULT_DEFS["charging"]
 
     await bms.disconnect()
 
@@ -171,7 +172,7 @@ async def test_update_idle(
     patch_bleak_client(MockAllpowersBleakClient)
     bms = BMS(generate_ble_device())
 
-    assert await bms.async_update() == _RESULT_DEFS["idle"]
+    assert await bms.update() == _RESULT_DEFS["idle"]
 
     await bms.disconnect()
 
@@ -190,15 +191,14 @@ async def test_settings_frame_ignored(
     MockAllpowersSettingsOnlyClient._sent_settings = False
 
     bms = BMS(generate_ble_device())
-    assert await bms.async_update() == _RESULT_DEFS["discharging"]
+    assert await bms.update() == _RESULT_DEFS["discharging"]
 
     await bms.disconnect()
 
 
-def test_uuid_tx_not_implemented() -> None:
-    """Test that TX UUID is intentionally not implemented for stream-only protocol."""
-    with pytest.raises(NotImplementedError):
-        BMS.uuid_tx()
+def test_receive_only() -> None:
+    """Test that the stream-only protocol has no TX characteristic."""
+    assert BMS.GATT.tx is None
 
 
 @pytest.mark.parametrize(
@@ -223,6 +223,6 @@ async def test_invalid_frame_ignored(
 
     bms = BMS(generate_ble_device())
     with pytest.raises(TimeoutError):
-        await bms.async_update()
+        await bms.update()
 
     await bms.disconnect()

@@ -79,8 +79,8 @@ header; the driver resynchronizes on any byte position until the checksum matche
 
 | Bit | Meaning |
 |-----|---------|
-| 0 | Charge FET allowed (chrg_mosfet) |
-| 1 | Discharge FET allowed (dischrg_mosfet) |
+| 0 | Charge FET allowed (charge_mosfet) |
+| 1 | Discharge FET allowed (discharge_mosfet) |
 | 2 | Communication error |
 | 3-6 | Voltage/temperature exceeded (problem_code, bits 0-3) |
 | 7 | SoC not calibrated |
@@ -89,7 +89,7 @@ header; the driver resynchronizes on any byte position until the checksum matche
 
 The specific cell information (offsets 24-29) rotates through all cells, one per
 frame. The driver collects `(voltage, temperature)` per cell number and only
-reports `cell_voltages` / per-cell temperatures once the complete set has been
+reports `cell_voltages` / per-cell temperature once the complete set has been
 received.
 
 ### Key/value pairs (offset 47: key, offset 48: value)
@@ -145,5 +145,5 @@ their relation to the trip points.
   (`0x114` = 0 °C, `0x128` = 20 °C).
 - `design_capacity` is derived from the configured capacity and nominal cell
   voltage: `capacity_kWh * 1000 / (nominal_V * cell_count)`.
-- `cycle_capacity` is taken from the stored energy field (Wh).
+- `cycle_energy` is taken from the stored energy field (Wh).
 - SoC byte interpretation (plain vs. /2) still needs live validation.

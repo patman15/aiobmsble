@@ -1,26 +1,31 @@
 """Module to support Super-B BMS.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 import asyncio
 from struct import unpack_from
-from typing import Final
+from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.backends.device import BLEDevice
 
-from aiobmsble import BMSConfig, BMSDp, BMSInfo, BMSSample, MatcherPattern
+from aiobmsble import BMSInfo, BMSSample
 from aiobmsble.basebms import BaseBMS
+from aiobmsble.plugin import BMSDp, BMSValue, GattDef, MatcherPattern
 
 
 class BMS(BaseBMS):
     """Super-B BMS implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "Super-B", "model": "Epsilon"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Super-B", "model": "Epsilon"}
+    GATT: ClassVar[GattDef] = GattDef(
+        services=("74b9c2d1-dc6d-42cf-a2e9-7398b8fc2e70",),
+        rx="6edadbe4-4f53-4a5a-96ed-02f93db93790",
+    )
     _INFO_LEN: Final[int] = 20
-    _FIELDS: Final[tuple[BMSDp, ...]] = (
+    _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp("battery_level", 2, 1, False),
         BMSDp("battery_health", 3, 1, False),
         BMSDp("runtime", 4, 4, False, int),
@@ -28,39 +33,19 @@ class BMS(BaseBMS):
         BMSDp("balancer", 1, 1, False, lambda x: bool(x & 0x80)),
     )
 
-    def __init__(
-        self,
-        ble_device: BLEDevice,
-        config: BMSConfig | None = None,
-        logger_name: str = "",
-    ) -> None:
+    @override
+    def _init_state(self) -> None:
         """Initialize private BMS members."""
-        super().__init__(ble_device, config, logger_name)
         self._msg: bytes = b""
 
     @staticmethod
-    def matcher_dict_list() -> list[MatcherPattern]:
-        """Provide BluetoothMatcher definition."""
-        return [MatcherPattern(local_name="Epsilon-*", connectable=True)]
+    @override
+    def _device_matchers() -> tuple[MatcherPattern, ...]:
+        """Return the Bluetooth advertisement patterns used to identify the BMS."""
+        return (MatcherPattern(local_name="Epsilon-*", connectable=True),)
 
-    @staticmethod
-    def uuid_services() -> tuple[str, ...]:
-        """Return list of 128-bit UUIDs of services required by BMS."""
-        return ("74b9c2d1-dc6d-42cf-a2e9-7398b8fc2e70",)
-
-    @staticmethod
-    def uuid_rx() -> str:
-        """Return 16-bit UUID of characteristic that provides notification/read property."""
-        return "6edadbe4-4f53-4a5a-96ed-02f93db93790"
-
-    @staticmethod
-    def uuid_tx() -> str:
-        """Return 16-bit UUID of characteristic that provides write property."""
-        raise NotImplementedError
-
-    def _notification_handler(
-        self, _sender: BleakGATTCharacteristic, data: bytearray
-    ) -> None:
+    @override
+    def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
         self._log.debug("RX BLE data: %s", data)
 
@@ -71,10 +56,11 @@ class BMS(BaseBMS):
         self._msg = bytes(data)
         self._msg_event.set()
 
-    async def _async_update(self) -> BMSSample:
+    @override
+    async def _update(self) -> BMSSample:
         """Update battery status information."""
 
-        await asyncio.wait_for(self._wait_event(), timeout=BMS.TIMEOUT)
+        await asyncio.wait_for(self._wait_event(), timeout=BMS._TIMEOUT)
         result: BMSSample = self._decode_data(BMS._FIELDS, self._msg)
 
         result["current"] = round(unpack_from(">f", self._msg, 8)[0], 3)

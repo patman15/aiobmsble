@@ -1,5 +1,6 @@
 """Common fixtures for the aiobmsble library tests.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
@@ -21,7 +22,7 @@ from hypothesis import HealthCheck, settings
 import pytest
 
 from aiobmsble import BMSSample, TempSensor as TS
-from aiobmsble.utils import load_bms_plugins
+from aiobmsble.utils import _load_bms_plugins
 
 logging.basicConfig(level=logging.INFO)
 LOGGER: logging.Logger = logging.getLogger(__package__)
@@ -42,7 +43,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
 
 def pytest_configure(config: pytest.Config) -> None:
     """Configure pytest with custom settings."""
-    max_examples: int = cast(int, config.getoption("--max-examples"))
+    max_examples: int = cast("int", config.getoption("--max-examples"))
     settings.register_profile(
         "default",
         max_examples=max_examples,
@@ -52,9 +53,7 @@ def pytest_configure(config: pytest.Config) -> None:
 
 
 @pytest.fixture(
-    params=sorted(
-        load_bms_plugins(), key=lambda plugin: getattr(plugin, "__name__", "")
-    ),
+    params=sorted(_load_bms_plugins(), key=lambda plugin: getattr(plugin, "__name__", "")),
     ids=lambda param: param.__name__.rsplit(".", 1)[-1],
 )
 def plugin_fixture(request: pytest.FixtureRequest) -> ModuleType:
@@ -88,13 +87,23 @@ class MockBleakClient(BleakClient):
             address_or_ble_device.address
         )  # call with address to avoid backend resolving
         self._connected: bool = False
-        self._notify_callback: Callable | None = None
+        self._notify_callback: Callable[[Any, bytearray], Awaitable[None] | None] | None = None
         self._enabled_notify: set[BleakGATTCharacteristic | int | str | UUID] = set()
-        self._disconnect_callback: Callable[[BleakClient], None] | None = (
-            disconnected_callback
-        )
+        self._disconnect_callback: Callable[[BleakClient], None] | None = disconnected_callback
         self._ble_device: BLEDevice = address_or_ble_device
         self._services: Iterable[str] | None = services
+
+    default_info: Final[dict[str, str]] = {
+        {
+            "2a24": "model",
+            "2a25": "serial_number",
+            "2a26": "fw_version",
+            "2a27": "hw_version",
+            "2a28": "sw_version",
+            "2a29": "manufacturer",
+        }[char]: value.decode(encoding="ASCII")
+        for char, value in BT_INFO.items()
+    }
 
     @property
     def address(self) -> str:
@@ -122,23 +131,19 @@ class MockBleakClient(BleakClient):
     async def start_notify(
         self,
         char_specifier: BleakGATTCharacteristic | int | str | UUID,
-        callback: Callable[
-            [BleakGATTCharacteristic, bytearray], None | Awaitable[None]
-        ],
+        callback: Callable[[BleakGATTCharacteristic, bytearray], Awaitable[None] | None],
         **kwargs: Any,
     ) -> None:
         """Mock start_notify."""
         LOGGER.debug("MockBleakClient start_notify for %s", char_specifier)
         assert self._connected, "start_notify called, but client not connected."
-        assert (
-            char_specifier not in self._enabled_notify
-        ), "start_notify called, but already notifying."
+        assert char_specifier not in self._enabled_notify, (
+            "start_notify called, but already notifying."
+        )
         self._notify_callback = callback
         self._enabled_notify.add(char_specifier)
 
-    async def stop_notify(
-        self, char_specifier: BleakGATTCharacteristic | int | str | UUID
-    ) -> None:
+    async def stop_notify(self, char_specifier: BleakGATTCharacteristic | int | str | UUID) -> None:
         """Mock stop_notify."""
         LOGGER.debug("MockBleakClient stop_notify for %s", char_specifier)
         assert self._connected, "stop_notify called, but client not connected."
@@ -152,9 +157,7 @@ class MockBleakClient(BleakClient):
         response: bool | None = None,
     ) -> None:
         """Mock write GATT characteristics."""
-        LOGGER.debug(
-            "MockBleakClient write_gatt_char %s, data: %s", char_specifier, data
-        )
+        LOGGER.debug("MockBleakClient write_gatt_char %s, data: %s", char_specifier, data)
         assert self._connected, "write_gatt_char called, but client not connected."
 
     async def read_gatt_char(
@@ -194,7 +197,7 @@ def bms_data_fixture(request: pytest.FixtureRequest) -> BMSSample:
         "current": request.param,
         "cycle_charge": 34,
         "cell_voltages": [3.456, 3.567],
-        "temp_values": [TS(v) for v in (-273.15, 0.01, 35.555, 100.0)],
+        "temperatures": [TS(v) for v in (-273.15, 0.01, 35.555, 100.0)],
     }
 
 
@@ -202,13 +205,11 @@ def bms_data_fixture(request: pytest.FixtureRequest) -> BMSSample:
 def patch_bms_timeout(
     monkeypatch: pytest.MonkeyPatch,
 ) -> Callable[[str | None, float], None]:
-    """Fixture to patch BMS.TIMEOUT for different BMS classes."""
+    """Fixture to patch BMS._TIMEOUT for different BMS classes."""
 
     def _patch_timeout(bms_class: str | None = None, timeout: float = 1e-3) -> None:
         patch_class: str = (
-            f"bms.{bms_class}.BMS.TIMEOUT"
-            if bms_class
-            else "basebms.BaseBMS._RETRY_TIMEOUT"
+            f"bms.{bms_class}.BMS._TIMEOUT" if bms_class else "basebms.BaseBMS._RETRY_TIMEOUT"
         )
         monkeypatch.setattr(f"aiobmsble.{patch_class}", timeout)
 
@@ -247,9 +248,7 @@ class DefGATTChar(BleakGATTCharacteristic):
         obj: Any = None,
         properties: list[CharacteristicPropertyName] | None = None,
         max_write_without_response_size: Callable[[], int] | None = None,
-        service: BleakGATTService = BleakGATTService(
-            None, 0, normalize_uuid_str("fff0")
-        ),
+        service: BleakGATTService | None = None,
     ) -> None:
         """Add default values for base class.
 
@@ -275,5 +274,5 @@ class DefGATTChar(BleakGATTCharacteristic):
             normalize_uuid_str(uuid),
             properties or ["read"],
             max_write_without_response_size or (lambda: 512),
-            service,
+            service or BleakGATTService(None, 0, normalize_uuid_str("fff0")),
         )

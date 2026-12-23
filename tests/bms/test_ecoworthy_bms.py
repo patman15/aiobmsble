@@ -1,4 +1,9 @@
-"""Test the ECO-WORTHY implementation."""
+"""Test the ECO-WORTHY implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 import asyncio
 from collections.abc import Awaitable, Buffer, Callable
@@ -52,41 +57,39 @@ _PROTO_DEFS: Final[dict[int, dict[int, bytes]]] = {
 _RESULT_DEFS: Final[dict[int, BMSSample]] = {
     0x1: {
         "cell_count": 4,
-        "temp_sensors": 3,
+        "temp_count": 3,
         "voltage": 13.29,
         "current": -1.14,
         "battery_level": 72,
         "battery_health": 100,
         "cycle_charge": 72.0,
         "design_capacity": 100,
-        #        "cycles": 8,
-        "temperature": 19.567,
-        "cycle_capacity": 956.88,
+        # cycles: 8 not decoded,
+        "cycle_energy": 956.88,
         "power": -15.151,
         "battery_charging": False,
         "cell_voltages": [3.323, 3.325, 3.323, 3.322],
-        "temp_values": [TS(20.5), TS(19.2), TS(19.0)],
-        "delta_voltage": 0.003,
+        "temperatures": [TS(20.5), TS(19.2), TS(19.0)],
+        "delta_cell_voltage": 0.003,
         "runtime": 227368,
         "problem": False,
         "problem_code": 0,
     },
     0x2: {
         "cell_count": 4,
-        "temp_sensors": 2,
+        "temp_count": 2,
         "voltage": 13.28,
         "current": -6.0,
         "battery_level": 98,
         "battery_health": 100,
         "cycle_charge": 98.0,
         "design_capacity": 100,
-        "temperature": 21.7,
-        "cycle_capacity": 1301.44,
+        "cycle_energy": 1301.44,
         "power": -79.68,
         "battery_charging": False,
         "cell_voltages": [3.323, 3.324, 3.323, 3.317],
-        "temp_values": [TS(22.0), TS(21.4)],
-        "delta_voltage": 0.007,
+        "temperatures": [TS(22.0), TS(21.4)],
+        "delta_cell_voltage": 0.007,
         "problem": False,
         "problem_code": 0,
         "runtime": 58799,
@@ -121,9 +124,7 @@ class MockECOWBleakClient(MockBleakClient):
     async def _notify(self) -> None:
         """Notify function."""
 
-        assert (
-            self._notify_callback
-        ), "write to characteristics but notification not enabled"
+        assert self._notify_callback, "write to characteristics but notification not enabled"
 
         while True:
             for msg in self.RESP.values():
@@ -133,9 +134,7 @@ class MockECOWBleakClient(MockBleakClient):
     async def start_notify(
         self,
         char_specifier: BleakGATTCharacteristic | int | str | UUID,
-        callback: Callable[
-            [BleakGATTCharacteristic, bytearray], None | Awaitable[None]
-        ],
+        callback: Callable[[BleakGATTCharacteristic, bytearray], Awaitable[None] | None],
         **kwargs,
     ) -> None:
         """Issue write command to GATT."""
@@ -161,9 +160,7 @@ class MockECOWStreamBleakClient(MockECOWBleakClient):
     async def start_notify(
         self,
         char_specifier: BleakGATTCharacteristic | int | str | UUID,
-        callback: Callable[
-            [BleakGATTCharacteristic, bytearray], None | Awaitable[None]
-        ],
+        callback: Callable[[BleakGATTCharacteristic, bytearray], Awaitable[None] | None],
         **kwargs,
     ) -> None:
         """Issue write command to GATT."""
@@ -179,7 +176,7 @@ class MockECOWStreamBleakClient(MockECOWBleakClient):
         await MockBleakClient.write_gatt_char(self, char_specifier, data, response)
         assert self._notify_callback is not None
         # send any valid response
-        self._notify_callback("MockECOWBleakClient", self.RESP[0xA1])
+        self._notify_callback("MockECOWBleakClient", bytearray(self.RESP[0xA1]))
 
         self._unlock_cmd.update({bytes(data)[-2:]})  # store CRC of received command
         if {b"\x00\x2d", b"\x65\xef"}.issubset(self._unlock_cmd):
@@ -198,11 +195,13 @@ async def test_update(
     monkeypatch.setattr(MockECOWBleakClient, "RESP", _PROTO_DEFS[protocol_type])
     patch_bleak_client(MockECOWBleakClient)
 
-    bms = BMS(generate_ble_device("e2:e7:79:00:00:00"), BMSConfig(keep_alive_fixture))
-    assert await bms.async_update() == _RESULT_DEFS[protocol_type]
+    bms = BMS(
+        generate_ble_device("e2:e7:79:00:00:00"), config=BMSConfig(keep_alive=keep_alive_fixture)
+    )
+    assert await bms.update() == _RESULT_DEFS[protocol_type]
     await asyncio.sleep(1e-3)
     # query again to check already connected state
-    await bms.async_update()
+    await bms.update()
     assert bms.is_connected is keep_alive_fixture
 
     await bms.disconnect()
@@ -214,65 +213,53 @@ async def test_unlock_update(
 ) -> None:
     """Test ECO-WORTHY BMS data update."""
 
-    monkeypatch.setattr(
-        MockECOWStreamBleakClient, "RESP", next(reversed(_PROTO_DEFS.values()))
-    )
+    monkeypatch.setattr(MockECOWStreamBleakClient, "RESP", next(reversed(_PROTO_DEFS.values())))
     patch_bleak_client(MockECOWStreamBleakClient)
 
     bms = BMS(generate_ble_device("e2:e7:79:00:00:00"))
 
-    assert await bms.async_update() == next(reversed(_RESULT_DEFS.values()))
+    assert await bms.update() == next(reversed(_RESULT_DEFS.values()))
 
     # query again to check already connected state
-    await bms.async_update()
+    await bms.update()
 
     await bms.disconnect()
 
 
-@pytest.fixture(
-    name="wrong_response",
-    params=[
+@pytest.mark.parametrize(
+    "wrong_response",
+    [
         (
-            (
-                b"\xa3\x00\x00\x00\x65\x00\x00\x00\x00\x00\x18\x01\x03\x44\x00\x18\x00\x48\x00\x64"
-                b"\x05\x31\xff\x8e\x00\x00\x27\x10\x00\x01\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00"
-                b"\x00\x01\x00\x02\x00\x00\xff\xff\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
-                b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
-                b"\x00\x00\x70\x20"
-            ),
-            "wrong_type",
+            b"\xa3\x00\x00\x00\x65\x00\x00\x00\x00\x00\x18\x01\x03\x44\x00\x18\x00\x48\x00\x64"
+            b"\x05\x31\xff\x8e\x00\x00\x27\x10\x00\x01\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00"
+            b"\x00\x01\x00\x02\x00\x00\xff\xff\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+            b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+            b"\x00\x00\x70\x20"
         ),
         (
-            (
-                b"\xa2\x00\x00\x00\x65\x00\x00\x00\x00\x00\x18\x01\x03\x56\x00\x04\x0c\xfb\x0c\xfd"
-                b"\x0c\xfb\x0c\xfa\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff"
-                b"\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff"
-                b"\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff"
-                b"\x00\x03\x00\xcd\x00\xc0\x00\xbe\xfc\x18\xfc\x18\xfc\x18\xfc\x18\xfc\x18\xfc\x18"
-                b"\x97\x6a"
-            ),
-            "single_type_sent",
+            b"\xa2\x00\x00\x00\x65\x00\x00\x00\x00\x00\x18\x01\x03\x56\x00\x04\x0c\xfb\x0c\xfd"
+            b"\x0c\xfb\x0c\xfa\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff"
+            b"\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff"
+            b"\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff"
+            b"\x00\x03\x00\xcd\x00\xc0\x00\xbe\xfc\x18\xfc\x18\xfc\x18\xfc\x18\xfc\x18\xfc\x18"
+            b"\x97\x6a"
         ),
         (
-            # correct CRC: 0x2186
-            (
-                b"\xa1\x00\x00\x00\x65\x00\x00\x00\x00\x00\x18\x01\x03\x44\x00\x18\x00\x48\x00\x64"
-                b"\x05\x31\xff\x8e\x00\x00\x27\x10\x00\x01\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00"
-                b"\x00\x01\x00\x02\x00\x00\xff\xff\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
-                b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
-                b"\x00\x00\x21\x87"
-            ),
-            "wrong_CRC",
+            b"\xa1\x00\x00\x00\x65\x00\x00\x00\x00\x00\x18\x01\x03\x44\x00\x18\x00\x48\x00\x64"
+            b"\x05\x31\xff\x8e\x00\x00\x27\x10\x00\x01\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00"
+            b"\x00\x01\x00\x02\x00\x00\xff\xff\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+            b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+            b"\x00\x00\x21\x87"
         ),
-        (b"", "empty_response"),
+        b"",
     ],
-    ids=lambda param: param[1],
+    ids=[
+        "wrong_type",
+        "single_type_sent",
+        "wrong_CRC",
+        "empty_response",
+    ],
 )
-def response(request: pytest.FixtureRequest) -> bytes:
-    """Return faulty response frame."""
-    return bytes(request.param[0])
-
-
 async def test_invalid_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
@@ -298,17 +285,17 @@ async def test_invalid_response(
 
     result: BMSSample = {}
     with pytest.raises(TimeoutError):
-        result = await bms.async_update()
+        result = await bms.update()
 
     assert not result
     await bms.disconnect()
 
 
-@pytest.fixture(
-    name="problem_response",
-    params=[
+@pytest.mark.parametrize(
+    "problem_response",
+    [
         (
-            bytearray(
+            (
                 b"\xa1\x00\x00\x00\x65\x00\x00\x00\x00\x00\x18\x01\x03\x44\x00\x18\x00\x48\x00\x64"
                 b"\x05\x31\xff\x8e\x00\x00\x27\x10\x00\x01\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00"
                 b"\x00\x01\x00\x02\x00\x00\xff\xff\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00"
@@ -318,7 +305,7 @@ async def test_invalid_response(
             "first_bit",
         ),
         (
-            bytearray(
+            (
                 b"\xa1\x00\x00\x00\x65\x00\x00\x00\x00\x00\x18\x01\x03\x44\x00\x18\x00\x48\x00\x64"
                 b"\x05\x31\xff\x8e\x00\x00\x27\x10\x00\x01\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00"
                 b"\x00\x01\x00\x02\x00\x00\xff\xff\x00\x00\x00\x80\x00\x00\x00\x00\x00\x00\x00\x00"
@@ -330,16 +317,10 @@ async def test_invalid_response(
     ],
     ids=lambda param: param[1],
 )
-def prb_response(request: pytest.FixtureRequest) -> tuple[bytearray, str]:
-    """Return faulty response frame."""
-    assert isinstance(request.param, tuple)
-    return request.param
-
-
 async def test_problem_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
-    problem_response: tuple[bytearray, str],
+    problem_response: tuple[bytes, str],
 ) -> None:
     """Test data update with BMS returning error flags."""
 
@@ -357,7 +338,7 @@ async def test_problem_response(
 
     bms = BMS(generate_ble_device())
 
-    result: BMSSample = await bms.async_update()
+    result: BMSSample = await bms.update()
     assert result == _RESULT_DEFS[0x1] | {
         "problem": True,
         "problem_code": 1 << (0 if problem_response[1] == "first_bit" else 15),
