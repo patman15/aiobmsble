@@ -33,14 +33,14 @@ class BMS(BaseBMS):
     _MAX_DATA_LEN: Final[int] = 0xFFF
     _CELL_POS: int = 6
 
-    _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
+    _FIELDS: tuple[BMSDp[BMSValue], ...] = (
         BMSDp("voltage", 2, 2, False, lambda x: x / 10),
         BMSDp("current", 0, 2, True, lambda x: x / 10),
         BMSDp("battery_level", 4, 2, False, lambda x: min(x, 100)),
         BMSDp("cycles", 7, 2, False),
         BMSDp("problem_code", 15, 6, False, lambda x: x & 0xFFF000FF000F),
     )
-    _FIELDS_END: Final[int] = max(field.pos + field.size for field in _FIELDS)
+    _FIELDS_END: int = max(field.pos + field.size for field in _FIELDS)
 
     @override
     def _init_state(self) -> None:
@@ -91,7 +91,7 @@ class BMS(BaseBMS):
             self._frame.clear()
             return
 
-        if (ver := bytes.fromhex(self._frame[1:3].decode())) != BMS._RSP_VER:
+        if (ver := bytes.fromhex(self._frame[1:3].decode())) != self._RSP_VER:
             self._log.debug("unknown response frame version: 0x%X", int.from_bytes(ver))
             self._frame.clear()
             return
@@ -131,11 +131,11 @@ class BMS(BaseBMS):
         """Update battery status information."""
 
         await self._await_msg(BMS._cmd(0x42))
-        result: BMSSample = {"cell_count": self._msg[BMS._CELL_POS]}
-        temp_pos: Final[int] = BMS._CELL_POS + result.get("cell_count", 0) * 2 + 1
+        result: BMSSample = {"cell_count": self._msg[self._CELL_POS]}
+        temp_pos: Final[int] = self._CELL_POS + result.get("cell_count", 0) * 2 + 1
         temp_count: Final[int] = int.from_bytes(self._msg[temp_pos : temp_pos + 1])
         field_data_start: Final[int] = temp_pos + 2 * temp_count + 1
-        if len(self._msg) < field_data_start + BMS._FIELDS_END:
+        if len(self._msg) < field_data_start + self._FIELDS_END:
             raise BMSDataError
         result["temp_count"] = temp_count
         result["cell_voltages"] = BMS._decode_cells(
@@ -151,7 +151,7 @@ class BMS(BaseBMS):
         )
 
         result |= BMS._decode_data(
-            BMS._FIELDS,
+            self._FIELDS,
             self._msg,
             start=field_data_start,
         )
