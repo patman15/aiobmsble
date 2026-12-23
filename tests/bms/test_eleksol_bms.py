@@ -1,4 +1,9 @@
-"""Test the Eleksol battery BMS implementation."""
+"""Test the Eleksol battery BMS implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 from aiobmsble.bms.eleksol_bms import BMS
 from tests.test_basebms import BMSBasicTests
@@ -12,5 +17,5 @@ class TestBasicBMS(BMSBasicTests):
 
 def test_characteristic_uuid() -> None:
     """Test that the characteristic UUIDs are correct and get coverage."""
-    assert BMS.uuid_rx() == "ff07"
-    assert BMS.uuid_tx() == "ff08"
+    assert BMS.GATT.rx == "ff07"
+    assert BMS.GATT.tx == "ff08"

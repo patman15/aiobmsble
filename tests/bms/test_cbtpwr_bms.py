@@ -1,6 +1,12 @@
-"""Test the CBT power BMS implementation."""
+"""Test the CBT power BMS implementation.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 from collections.abc import Buffer
+from typing import Final
 from uuid import UUID
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
@@ -13,28 +19,24 @@ from tests.bluetooth import generate_ble_device
 from tests.conftest import MockBleakClient
 from tests.test_basebms import BMSBasicTests
 
-
-def ref_value() -> BMSSample:
-    """Return reference value for mock CBT power BMS."""
-    return {
-        "voltage": 13.4,
-        "current": -3.14,
-        "battery_level": 100,
-        "cycles": 3,
-        "cycle_charge": 40.0,
-        "cell_count": 5,
-        "cell_voltages": [3.339, 3.339, 3.338, 3.338, 2.317],
-        "delta_voltage": 1.022,
-        "temp_values": [TS(-2)],
-        "temperature": -2,
-        "cycle_capacity": 536.0,
-        "design_capacity": 40,
-        "power": -42.076,
-        "runtime": 22608,
-        "battery_charging": False,
-        "problem": False,
-        "problem_code": 0,
-    }
+_RESULT_DEFS: Final[BMSSample] = {
+    "voltage": 13.4,
+    "current": -3.14,
+    "battery_level": 100,
+    "cycles": 3,
+    "cycle_charge": 40.0,
+    "cell_count": 5,
+    "cell_voltages": [3.339, 3.339, 3.338, 3.338, 2.317],
+    "delta_cell_voltage": 1.022,
+    "temperatures": [TS(-2)],
+    "cycle_energy": 536.0,
+    "design_capacity": 40,
+    "power": -42.076,
+    "runtime": 22608,
+    "battery_charging": False,
+    "problem": False,
+    "problem_code": 0,
+}
 
 
 class TestBasicBMS(BMSBasicTests):
@@ -47,12 +49,17 @@ class MockCBTpwrBleakClient(MockBleakClient):
     """Emulate a CBT power BMS BleakClient."""
 
     RESP: dict[int, bytes] = {
-        0x05: b"\xaa\x55\x05\x0a\x0b\x0d\x0b\x0d\x0a\x0d\x0a\x0d\x0d\x09\x83\x0d\x0a",  # cell voltage info (5 cells)
-        0x06: b"\xaa\x55\x06\x0a\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x10\x0d\x0a",  # cell voltage info (no additional cells)
-        0x09: b"\xaa\x55\x09\x0c\xfe\xff\xfe\xff\x00\x00\x00\x00\x00\x00\x00\x00\x0f\x0d\x0a",  # temperature frame
-        0x0B: b"\xaa\x55\x0b\x08\x58\x34\x00\x00\xbc\xf3\xff\xff\x4c\x0d\x0a",  # voltage/current frame
+        0x05: b"\xaa\x55\x05\x0a\x0b\x0d\x0b\x0d\x0a\x0d\x0a\x0d\x0d\x09\x83\x0d\x0a",
+        # cell voltage info (5 cells)
+        0x06: b"\xaa\x55\x06\x0a\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x10\x0d\x0a",
+        # cell voltage info (no additional cells)
+        0x09: b"\xaa\x55\x09\x0c\xfe\xff\xfe\xff\x00\x00\x00\x00\x00\x00\x00\x00\x0f\x0d\x0a",
+        # temperature frame
+        0x0B: b"\xaa\x55\x0b\x08\x58\x34\x00\x00\xbc\xf3\xff\xff\x4c\x0d\x0a",
+        # voltage/current frame
         0x0A: b"\xaa\x55\x0a\x06\x64\x13\x0d\x00\x00\x00\x94\x0d\x0a",  # capacity frame
-        0x0C: b"\xaa\x55\x0c\x0c\x00\x00\x00\x00\x5b\x06\x00\x00\x03\x00\x74\x02\xf2\x0d\x0a",  # runtime info frame, 6.28h*100
+        0x0C: b"\xaa\x55\x0c\x0c\x00\x00\x00\x00\x5b\x06\x00\x00\x03\x00\x74\x02\xf2\x0d\x0a",
+        # runtime info frame, 6.28h*100
         0x15: b"\xaa\x55\x15\x04\x28\x00\x03\x00\x44\x0d\x0a",  # cycle info frame
         0x21: b"\xaa\x55\x21\x04\x00\x00\x00\x00\x25\x0d\x0a",  # warnings frame
     }
@@ -94,12 +101,12 @@ class MockAllCellsBleakClient(MockCBTpwrBleakClient):
         0x06: b"\xaa\x55\x06\x0a\x06\x0d\x05\x0d\x04\x0d\x03\x0d\x02\x0d\x65\x0d\x0a",
         0x07: b"\xaa\x55\x07\x0a\x01\x0d\x00\x0d\xff\x0c\xfe\x0c\xfd\x0c\x4a\x0d\x0a",
         0x08: b"\xaa\x55\x08\x0a\xfc\x0c\xfb\x0c\xfa\x0c\xf9\x0c\xf8\x0c\x30\x0d\x0a",
-        0x09: b"\xaa\x55\x09\x0c\x15\x00\x15\x00\x00\x00\x00\x00\x00\x00\x00\x00\x3f\x0d\x0a",  # temperature frame
-        0x0B: b"\xaa\x55\x0b\x08\x58\x34\x00\x00\x00\x00\x00\x00\x9f\x0d\x0a",  # voltage/current frame
-        0x15: b"\xaa\x55\x15\x04\x28\x00\x03\x00\x44\x0d\x0a",  # cycle info frame
-        0x0A: b"\xaa\x55\x0a\x06\x64\x13\x0d\x00\x00\x00\x94\x0d\x0a",  # capacity frame
-        0x0C: b"\xaa\x55\x0c\x0c\x00\x00\x00\x00\x5b\x06\x00\x00\x03\x00\x74\x02\xf2\x0d\x0a",  # runtime info frame, 6.28h*100
-        0x21: b"\xaa\x55\x21\x04\x00\x00\x00\x00\x25\x0d\x0a",  # warnings frame
+        0x09: b"\xaa\x55\x09\x0c\x15\x00\x15\x00\x00\x00\x00\x00\x00\x00\x00\x00\x3f\x0d\x0a",
+        0x0B: b"\xaa\x55\x0b\x08\x58\x34\x00\x00\x00\x00\x00\x00\x9f\x0d\x0a",
+        0x15: b"\xaa\x55\x15\x04\x28\x00\x03\x00\x44\x0d\x0a",
+        0x0A: b"\xaa\x55\x0a\x06\x64\x13\x0d\x00\x00\x00\x94\x0d\x0a",
+        0x0C: b"\xaa\x55\x0c\x0c\x00\x00\x00\x00\x5b\x06\x00\x00\x03\x00\x74\x02\xf2\x0d\x0a",
+        0x21: b"\xaa\x55\x21\x04\x00\x00\x00\x00\x25\x0d\x0a",
     }
 
     def _response(
@@ -114,20 +121,18 @@ class MockAllCellsBleakClient(MockCBTpwrBleakClient):
         return bytearray(self.RESP.get(cmd, b""))
 
 
-async def test_update(
-    patch_bleak_client, patch_bms_timeout, keep_alive_fixture: bool
-) -> None:
+async def test_update(patch_bleak_client, patch_bms_timeout, keep_alive_fixture: bool) -> None:
     """Test CBT power BMS data update."""
 
     patch_bms_timeout()
     patch_bleak_client(MockCBTpwrBleakClient)
 
-    bms = BMS(generate_ble_device(), BMSConfig(keep_alive_fixture))
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
 
-    assert await bms.async_update() == ref_value()
+    assert await bms.update() == _RESULT_DEFS
 
     # query again to check already connected state
-    await bms.async_update()
+    await bms.update()
     assert bms.is_connected is keep_alive_fixture
 
     await bms.disconnect()
@@ -160,14 +165,14 @@ async def test_invalid_response(
     monkeypatch.setattr(
         MockCBTpwrBleakClient,
         "RESP",
-        MockCBTpwrBleakClient.RESP | {0x0B: bytearray(wrong_response)},
+        MockCBTpwrBleakClient.RESP | {0x0B: wrong_response},
     )
     patch_bleak_client(MockCBTpwrBleakClient)
 
     bms = BMS(generate_ble_device())
 
     with pytest.raises(TimeoutError):
-        await bms.async_update()
+        await bms.update()
 
     await bms.disconnect()
 
@@ -187,8 +192,29 @@ async def test_partly_base_data(
 
     bms = BMS(generate_ble_device())
 
-    with pytest.raises(ValueError, match="BMS data incomplete."):
-        await bms.async_update()
+    with pytest.raises(ValueError, match="BMS data incomplete\\."):
+        await bms.update()
+
+    await bms.disconnect()
+
+
+async def test_wrong_cell_response(
+    monkeypatch: pytest.MonkeyPatch, patch_bleak_client, patch_bms_timeout
+) -> None:
+    """Test that a reply to another command does not break cell voltage parsing."""
+
+    patch_bms_timeout()
+    monkeypatch.setattr(
+        MockCBTpwrBleakClient,
+        "RESP",
+        MockCBTpwrBleakClient.RESP | {0x05: MockCBTpwrBleakClient.RESP[0x0B]},
+    )  # wrong response to cell voltage req (0x5) with voltage/current (0xB)
+    patch_bleak_client(MockCBTpwrBleakClient)
+
+    bms = BMS(generate_ble_device())
+
+    with pytest.raises(ValueError, match="BMS data incomplete\\."):
+        await bms.update()
 
     await bms.disconnect()
 
@@ -201,7 +227,7 @@ async def test_all_cell_voltages(patch_bleak_client, patch_bms_timeout) -> None:
 
     bms = BMS(generate_ble_device())
 
-    assert await bms.async_update() == {
+    assert await bms.update() == {
         "voltage": 13.4,
         "current": 0,
         "battery_level": 100,
@@ -230,10 +256,9 @@ async def test_all_cell_voltages(patch_bleak_client, patch_bms_timeout) -> None:
             3.321,
             3.320,
         ],
-        "delta_voltage": 0.019,
-        "temperature": 21,
-        "temp_values": [21],
-        "cycle_capacity": 536.0,
+        "delta_cell_voltage": 0.019,
+        "temperatures": [TS(21)],
+        "cycle_energy": 536.0,
         "design_capacity": 40,
         "power": 0,
         "battery_charging": False,
@@ -244,9 +269,9 @@ async def test_all_cell_voltages(patch_bleak_client, patch_bms_timeout) -> None:
     await bms.disconnect()
 
 
-@pytest.fixture(
-    name="problem_response",
-    params=[
+@pytest.mark.parametrize(
+    "problem_response",
+    [
         (
             {0x21: b"\xaa\x55\x21\x04\x01\x00\x00\x00\x26\x0d\x0a"},
             "first_bit",
@@ -258,16 +283,6 @@ async def test_all_cell_voltages(patch_bleak_client, patch_bms_timeout) -> None:
     ],
     ids=lambda param: param[1],
 )
-def prb_response(request: pytest.FixtureRequest) -> tuple[dict[int, bytes], str]:
-    """Return faulty response frame."""
-    assert (
-        isinstance(request.param, tuple)
-        and isinstance(request.param[0], dict)
-        and isinstance(request.param[1], str)
-    )
-    return request.param
-
-
 async def test_problem_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
@@ -285,8 +300,8 @@ async def test_problem_response(
 
     bms = BMS(generate_ble_device())
 
-    result: BMSSample = await bms.async_update()
-    assert result == ref_value() | {
+    result: BMSSample = await bms.update()
+    assert result == _RESULT_DEFS | {
         "problem": True,
         "problem_code": 1 << (0 if problem_response[1] == "first_bit" else 31),
     }

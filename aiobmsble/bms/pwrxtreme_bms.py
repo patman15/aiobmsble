@@ -1,69 +1,50 @@
 """Module to support PowerXtreme BMS.
 
+Copyright (c) 2024-present Patrick Loschmidt
 Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 import asyncio
 from contextlib import suppress
-from typing import Literal
+from typing import ClassVar, Final, Literal, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.backends.device import BLEDevice
-from bleak.uuids import normalize_uuid_str
 
-from aiobmsble import BMSConfig, BMSDp, BMSInfo, BMSSample, MatcherPattern
-from aiobmsble.bms.topband_bms import BMS as TopbandBMS
+from aiobmsble import BMSInfo, BMSSample
+from aiobmsble.bms.topband_bms import BMS as TOPBANDBMS
+from aiobmsble.plugin import BMSDp, BMSValue, CellDp, GattDef, MatcherPattern
 
 
-class BMS(TopbandBMS):
+class BMS(TOPBANDBMS):
     """PowerXtreme BMS implementation."""
 
-    INFO: BMSInfo = {"manufacturer": "PowerXtreme", "model": "smart BMS"}
-    FIELDS: tuple[BMSDp, ...] = tuple(
-        f._replace(fct=lambda x: x / 10) if f.key == "current" else f
-        for f in TopbandBMS.FIELDS
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "PowerXtreme", "model": "smart BMS"}
+    GATT: ClassVar[GattDef] = GattDef(services=("fff0",), rx="fff1", tx="fff2")
+    FIELDS: ClassVar[tuple[BMSDp[BMSValue], ...]] = tuple(
+        BMSDp(f.key, f.pos, f.size, f.signed, lambda x: x / 10, f.idx) if f.key == "current" else f
+        for f in TOPBANDBMS.FIELDS
     )
 
-    ALIVE_INTERVAL = 3.0  # seconds
+    _ALIVE_INTERVAL: ClassVar[float | None] = 3.0  # seconds
     _ctrl_proto: bytes = b""  # parse control protocol
-
-    def __init__(
-        self,
-        ble_device: BLEDevice,
-        config: BMSConfig | None = None,
-        logger_name: str = "",
-    ) -> None:
-        """Initialize private BMS members."""
-        super().__init__(ble_device, config, logger_name)
-        self._alive_task: asyncio.Task[None] | None = None
+    _CTRL_START: Final[int] = 0x3C  # control protocol frame start marker (<)
+    _CTRL_END: Final[int] = 0x3E  # control protocol frame end marker (>)
+    _CTRL_FRAME_MIN_LEN: Final[int] = 3  # marker + protocol byte + marker
 
     @staticmethod
-    def matcher_dict_list() -> list[MatcherPattern]:
-        """Provide BluetoothMatcher definition."""
-        return [
+    @override
+    def _device_matchers() -> tuple[MatcherPattern, ...]:
+        """Return the Bluetooth advertisement patterns used to identify the BMS."""
+        return (
             {
-                "service_uuid": BMS.uuid_services()[0],
+                "service_uuid": BMS.GATT.services[0],
                 "connectable": True,
                 "manufacturer_id": 76,
-            }
-        ]
+            },
+        )
 
-    @staticmethod
-    def uuid_services() -> tuple[str, ...]:
-        """Return list of 128-bit UUIDs of services required by BMS."""
-        return (normalize_uuid_str("fff0"),)
-
-    @staticmethod
-    def uuid_rx() -> str:
-        """Return 16-bit UUID of characteristic that provides notification/read property."""
-        return "fff1"
-
-    @staticmethod
-    def uuid_tx() -> str:
-        """Return 16-bit UUID of characteristic that provides write property."""
-        return "fff2"
-
+    @override
     async def _fetch_device_info(self) -> BMSInfo:
         """Fetch the device information via BLE."""
         info_cmd: tuple[tuple[bytes, Literal["serial_number", "model"]], ...] = (
@@ -87,23 +68,25 @@ class BMS(TopbandBMS):
 
         return bms_info
 
+    @override
     async def _alive(self) -> None:
         """Continuously poll the module so it keeps streaming."""
-        with suppress(TimeoutError):
-            self._ctrl_proto = b"I"
-            await self._await_msg(b"<I:WA>")
+        self._ctrl_proto = b"I"
+        try:
+            with suppress(TimeoutError):
+                await self._await_msg(b"<I:WA>")
+        finally:
             self._ctrl_proto = b""
             self._msg_event.clear()
 
-    def _notification_handler(
-        self, _sender: BleakGATTCharacteristic, data: bytearray
-    ) -> None:
+    @override
+    def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
         if self._ctrl_proto:
             if (
-                len(data) >= 3
-                and data[0] == 0x3C
-                and data[-1] == 0x3E
+                len(data) >= BMS._CTRL_FRAME_MIN_LEN
+                and data[0] == BMS._CTRL_START
+                and data[-1] == BMS._CTRL_END
                 and data[1] == self._ctrl_proto[0]
             ):
                 self._log.debug("RX BLE data (ctrl): %s", data)
@@ -112,18 +95,19 @@ class BMS(TopbandBMS):
                 return
             self._log.debug("ignoring non-control data: %s", data)
             return
-        super()._notification_handler(_sender, data)
+        super()._notification_handler(sender, data)
 
-    async def _async_update(self) -> BMSSample:
+    @override
+    async def _update(self) -> BMSSample:
         """Update battery status information."""
 
-        await self._await_msg(b"<B:ST>", wait_for_notify=False)
-        await self._await_msg(b"<H:ST>", wait_for_notify=False)
+        await self._await_msg(b"<B:ST>", await_notify=False)
+        await self._await_msg(b"<H:ST>", await_notify=False)
 
-        await asyncio.wait_for(self._wait_event(), timeout=BMS.TIMEOUT)
+        await asyncio.wait_for(self._wait_event(), timeout=BMS._TIMEOUT)
 
         return self._decode_data(BMS.FIELDS, self._msg, byteorder="little") | {
-            "cell_voltages": BMS._cell_voltages(
-                self._msg, cells=BMS._MAX_CELLS, start=22, byteorder="little"
+            "cell_voltages": BMS._decode_cells(
+                self._msg, CellDp(values=BMS._MAX_CELLS, start=22, byteorder="little")
             )
         }

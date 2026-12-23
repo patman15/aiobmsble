@@ -1,0 +1,89 @@
+"""Module to support Allpowers portable power stations (PPS).
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
+
+import asyncio
+from typing import ClassVar, Final, override
+
+from bleak.backends.characteristic import BleakGATTCharacteristic
+
+from aiobmsble import BMSInfo, BMSSample
+from aiobmsble.basebms import BaseBMS
+from aiobmsble.plugin import BMSDp, BMSValue, GattDef, MatcherPattern
+
+
+class BMS(BaseBMS):
+    """Allpowers portable power station BMS class implementation."""
+
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "Allpowers", "model": "portable power station"}
+    GATT: ClassVar[GattDef] = GattDef(services=("fff0",), rx="fff1")
+
+    _SOF: Final[int] = 0xA5
+    _STATUS_MIN_LEN: Final[int] = 15  # minimum length for a status frame
+
+    # Flag byte (index 7) bit masks
+    _FLAG_DC: Final[int] = 0x01
+    _FLAG_AC: Final[int] = 0x02
+
+    # Sentinel value meaning "no discharge runtime available" (charging or idle)
+    _RUNTIME_NONE: Final[int] = 0xFFFF
+
+    _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
+        BMSDp("charge_mosfet", 7, 1, False, lambda x: bool(x & BMS._FLAG_AC)),
+        BMSDp("discharge_mosfet", 7, 1, False, lambda x: bool(x & BMS._FLAG_DC)),
+        BMSDp("battery_level", 8, 1, False),
+        BMSDp("power", 9, 4, False, lambda x: float((x >> 16) - (x & 0xFFFF))),
+        BMSDp("runtime", 13, 2, False, lambda x: x * 60),
+    )
+
+    @override
+    def _init_state(self) -> None:
+        """Initialize private BMS members."""
+        self._msg: bytes = b""
+
+    @staticmethod
+    @override
+    def _device_matchers() -> tuple[MatcherPattern, ...]:
+        """Return the Bluetooth advertisement patterns used to identify the BMS."""
+        return tuple(
+            MatcherPattern(
+                local_name=pattern,
+                service_uuid=BMS.GATT.services[0],
+                connectable=True,
+            )
+            for pattern in ("AP R*", "VOLIX-*")
+        )
+
+    @override
+    def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
+        """Handle the RX characteristics notify event (new data arrives)."""
+        self._log.debug("RX BLE data: %s", data.hex())
+
+        if len(data) < BMS._STATUS_MIN_LEN:
+            self._log.debug("incorrect frame length")
+            return
+
+        if data[0] != BMS._SOF:
+            self._log.debug("incorrect SOF")
+            return
+
+        self._msg = bytes(data)
+        self._msg_event.set()
+
+    @override
+    async def _update(self) -> BMSSample:
+        """Update battery status information."""
+
+        self._msg_event.clear()
+        await asyncio.wait_for(self._wait_event(), timeout=BMS._TIMEOUT)
+
+        result: BMSSample = BMS._decode_data(BMS._FIELDS, self._msg)
+
+        # runtime only applies while discharging with a valid (non-sentinel) reading
+        if result.get("power", 0) >= 0 or result.get("runtime") == BMS._RUNTIME_NONE * 60:
+            result.pop("runtime", None)
+
+        return result

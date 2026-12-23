@@ -17,7 +17,7 @@ cell voltage delta, and temperature.
 ## Relation to VatrerBMS
 
 This device shares its exact register table with `VatrerBMS`: voltage,
-current, SOC, cycle_charge, cycles, delta_voltage, cell_count and
+current, SOC, cycle_charge, cycles, delta_cell_voltage, cell_count and
 cell_voltages all decode correctly using Vatrer's field offsets and
 scaling, verified byte-for-byte against real captured data.
 
@@ -30,8 +30,7 @@ It only answers a single combined read of all 70 registers, `(0x0,
 0x46)`.
 
 Because of this, `C4SBMS` is implemented as `BMS(VatrerBMS)`, reusing the
-transport layer as-is (`uuid_services`, `uuid_rx`, `uuid_tx`,
-`_notification_handler`, `_HEAD`, `_FRAME_LEN`, `__init__`) and
+transport layer as-is (`GATT`, `_notification_handler`, `_HEAD`, `_FRAME_LEN`, `__init__`) and
 overriding only the register field map and the query/parsing method.
 
 ## Register map
@@ -45,8 +44,8 @@ overriding only the register field map and the query/parsing method.
 | reg5 | `design_capacity` | ×0.01 Ah (100.00 Ah on the reference unit) |
 | reg6 | `cycles` | count |
 | reg7 | `battery_health` (SOH) | % |
-| reg13 | `delta_voltage` | mV, ÷1000 |
-| reg16 | MOS_T temperature | °C |
+| reg13 | `delta_cell_voltage` | mV, ÷1000 |
+| reg16 | FET_T temperature | °C |
 | reg17 | ENV_T temperature | °C |
 | reg21 | `cell_count` | count (4 on the reference unit) |
 | reg22–25 | cell voltages | mV |
@@ -57,14 +56,14 @@ ASCII `"EQ.V01.0.04"` — the firmware version string.
 ## Temperature duplication
 
 The E-BMS app displays four temperature readings, but the device only has
-**two** physical sensors. Registers 16/17 (`MOS_T`/`ENV_T`) reappear a
+**two** physical sensors. Registers 16/17 (`FET_T`/`ENV_T`) reappear a
 second time at registers 52–54 and 57–58 under different app labels
 (`TCell1`/`TCell2`), mirroring the same physical values. Only the first
 copy (reg16/17) is used by this implementation.
 
 ## Known gaps
 
-- The status bits `chrg_mosfet`/`dischrg_mosfet`/`balancer`/`problem`
+- The status bits `charge_mosfet`/`discharge_mosfet`/`balancer`/`problem`
   that `VatrerBMS` derives from its `(0x34,0x12)` block have no confirmed
   ground truth on this device (never observed toggling in testing) and
   are intentionally not reported, to avoid presenting unverified data as

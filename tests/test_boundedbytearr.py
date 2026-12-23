@@ -1,4 +1,9 @@
-"""Test aiobmsble BoundedByteArray helper class."""
+"""Test aiobmsble BoundedByteArray helper class.
+
+Copyright (c) 2024-present Patrick Loschmidt
+Project: aiobmsble, https://pypi.org/p/aiobmsble/
+License: Apache-2.0, http://www.apache.org/licenses/
+"""
 
 from typing import Final
 
@@ -160,6 +165,40 @@ def test_delitem_invalid_key(key: object, error: type[Exception]) -> None:
         del buffer[key]  # type: ignore[arg-type]
 
     assert bytes(buffer) == b"\xde\xad"
+
+
+@pytest.mark.parametrize(
+    ("chars", "result"),
+    [
+        (None, b"\x01\x02\x01"),
+        (b"\x00\x01", b"\x02"),
+        (b"\x01\x02\x03", b""),
+    ],
+    ids=["default_whitespace", "strip_exact_bytes", "all_chars_removed"],
+)
+def test_strip(chars: bytes | None, result: bytes) -> None:
+    """Check trimming of leading and trailing bytes."""
+    buffer: Final[BoundedByteArray] = BoundedByteArray(8, b"\x01\x02\x01")
+
+    assert bytes(buffer.strip(chars)) == result
+    assert bytes(buffer) == b"\x01\x02\x01"
+
+
+@pytest.mark.parametrize(
+    ("chars", "result"),
+    [
+        (None, b"\x01\x02\x01"),
+        (b"\x00\x01", b"\x01\x02"),
+        (b"\x01\x02\x03", b""),
+    ],
+    ids=["default_whitespace", "rstrip_exact_bytes", "trailing_chars_removed"],
+)
+def test_rstrip(chars: bytes | None, result: bytes) -> None:
+    """Check trimming of trailing bytes only."""
+    buffer: Final[BoundedByteArray] = BoundedByteArray(8, b"\x01\x02\x01")
+
+    assert bytes(buffer.rstrip(chars)) == result
+    assert bytes(buffer) == b"\x01\x02\x01"
 
 
 def test_iadd() -> None:
