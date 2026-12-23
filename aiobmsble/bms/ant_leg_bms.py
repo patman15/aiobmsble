@@ -38,9 +38,10 @@ class BMS(BaseBMS):
         SET = 0xA5
 
     class ADR(IntEnum):
-        """Address codes for ANT BMS."""
+        """Addresses for ANT BMS."""
 
         STATUS = 0x00
+        SECRET, SEC2, SEC3, SEC4 = range(0xF1, 0xF5)
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "ANT", "model": "legacy smart BMS"}
     GATT: ClassVar[GattDef] = GattDef(services=("ffe0",), rx="ffe1", tx="ffe1")
@@ -112,7 +113,24 @@ class BMS(BaseBMS):
                 "connectable": True,
             }
             for pattern in ("ANT-BLE[01]*", "ANT-BLE22*")
-        )
+        ]
+
+    async def _init_connection(
+        self, char_notify: BleakGATTCharacteristic | int | str | None = None
+    ) -> None:
+        """Initialize RX/TX characteristics and protocol state."""
+        await super()._init_connection(char_notify)
+        if self._cfg.secret:
+            if len(self._cfg.secret) != 8:
+                raise ValueError("Secret must be 8 characters long")
+
+            _pwd: Final[bytes] = self._cfg.secret.encode("ascii")
+            for i in range(4):
+                value: int = int.from_bytes(_pwd[i * 2 : i * 2 + 2], "big")
+                await self._await_msg(
+                    self._cmd(BMS.CMD.SET, BMS.ADR.SECRET + i, value),
+                    wait_for_notify=False,
+                )
 
     @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
