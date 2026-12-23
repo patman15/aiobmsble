@@ -16,6 +16,7 @@ from crcmod.predefined import mkPredefinedCrcFun
 from aiobmsble import BMSProblem, Limit, PrbType, Severity, TSKind
 
 __all__: list[str] = [
+    "HEX_UPPER",
     "UINT8_MAX",
     "UINT16_MAX",
     "BMSDp",
@@ -43,6 +44,8 @@ __all__: list[str] = [
 # unsigned integer limits used for range checks
 UINT8_MAX: Final[int] = 0xFF
 UINT16_MAX: Final[int] = 0xFFFF
+# uppercase hexadecimal digit bytes used for validating hex-encoded frames
+HEX_UPPER: Final[frozenset[int]] = frozenset(b"0123456789ABCDEF")
 
 type CommonValue = Literal[
     "battery_health",
