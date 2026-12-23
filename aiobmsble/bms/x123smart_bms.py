@@ -15,7 +15,7 @@ from aiobmsble import BMSInfo, BMSLimits, BMSSample, Limit, TempSensor, Threshol
 from aiobmsble._validation import ensure
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSAuthError, BMSCommandRejectedError, BMSDataError
-from aiobmsble.plugin import BMSDp, BMSValue, GattDef, LimitDp, MatcherPattern
+from aiobmsble.plugin import HEX_UPPER, BMSDp, BMSValue, GattDef, LimitDp, MatcherPattern
 
 
 class BMS(BaseBMS):
@@ -34,13 +34,12 @@ class BMS(BaseBMS):
     _ALIVE_INTERVAL: ClassVar[float | None] = 1.0  # s, keep-alive poll rate (app uses 330 ms)
     _CR: Final[bytes] = b"\r"
     _SEP: Final[bytes] = b"_"
-    _FIELDS: tuple[BMSDp[BMSValue], ...] = (
+    _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp("voltage", 1, 1, False, lambda x: x * BMS._V_SCALE, ord("U") << 8),
         BMSDp("current", 3, 1, False, lambda x: x * 0.05, ord("U") << 8),
         BMSDp("battery_level", 4, 1, False, idx=ord("E") << 8),
         BMSDp("battery_health", 1, 1, False, idx=ord("H") << 8),
     )
-    HEX_UPPER: Final[frozenset[int]] = frozenset(b"0123456789ABCDEF")
     _LMSG: Final[int] = -1  # last message index
     _MAX_HEX_LEN: Final[int] = 8  # maximum number of hex digits per value
     _MIN_CELL_LINE_LEN: Final[int] = 7  # min cell line elements to read state2
@@ -57,7 +56,7 @@ class BMS(BaseBMS):
     }
     _PING: Final[bytes] = b"$"
     _REPLIES: Final[frozenset[bytes]] = frozenset({b"OK", b"NA", b"WRONG", b"KO"})
-    _RESPS: frozenset[int] = frozenset(field.idx for field in _FIELDS)
+    _RESPS: Final[frozenset[int]] = frozenset(field.idx for field in _FIELDS)
     _T_OFFS: Final[int] = 0x114  # temperature offset
     _TAGS: Final[frozenset[str]] = frozenset(_MSG_FMT)
     _V_SCALE: Final[float] = 0.005  # voltage scale factor
@@ -185,8 +184,8 @@ class BMS(BaseBMS):
             msg_t: str = chr(line[0])
             if (line in BMS._REPLIES) or (
                 line[1:2] != BMS._SEP
-                and all(c in BMS.HEX_UPPER for c in line[-2:])
-                and all(c in (BMS.HEX_UPPER | frozenset(b"+-_")) for c in line)
+                and all(c in HEX_UPPER for c in line[-2:])
+                and all(c in (HEX_UPPER | frozenset(b"+-_")) for c in line)
                 and self._crc_sum(line[:-2]) == int(line[-2:], 16)
             ):
                 self._msg[BMS._LMSG] = line
