@@ -460,5 +460,11 @@ class Threshold:
     """Trip delay [s], if reported."""
 
 
-type BMSLimits = dict[Limit, Threshold]
-"""Thresholds configured in the BMS, returned by `aiobmsble.basebms.BaseBMS.limits()`."""
+class BMSLimits(dict[Limit, Threshold]):
+    """Thresholds configured in the BMS, returned by `aiobmsble.basebms.BaseBMS.limits()`."""
+
+    @override
+    def __str__(self) -> str:
+        """Return limits with stable, human-readable limit names."""
+        entries = ", ".join(f"'{key.value!s}': {threshold}" for key, threshold in self.items())
+        return f"{{{entries}}}"
