@@ -5,6 +5,7 @@ Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
 
+import asyncio
 from collections.abc import Buffer
 from typing import Final
 from uuid import UUID
@@ -77,6 +78,29 @@ _PROTO_DEFS: Final[dict[int, dict[bytes, bytes]]] = {
             b"\x00\x00\x00\x00\xb1\xcb"
         ),
     },
+}
+
+# recorded from a Daly Smart Active Balancer (16S, 1 A), which answers with several seconds delay
+_BALANCER_RESP: Final[dict[bytes, bytes]] = {
+    b"\xd2\x03\x00\x00\x00\x3e\xd7\xb9": (
+        b"\xd2\x03\x7c\x0c\xfd\x0c\xfd\x0d\x0c\x0d\x53\x0d\x53\x0d\x35\x0d\x52\x0d\x52\x0d"
+        b"\x08\x0d\x55\x0d\x55\x0d\x6c\x0d\x6b\x0c\xfd\x0d\x54\x0d\x4b\x00\x00\x00\x00\x00"
+        b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+        b"\x00\x00\x00\x00\x00\x00\x00\x00\x56\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02"
+        b"\x1d\x0d\x3a\x02\x1d\x75\x30\x00\x00\x0d\x6a\x0c\xfc\x00\x56\x00\x56\x00\x02\x00"
+        b"\x00\x00\x10\x00\x01\x00\x00\x00\x01\x00\x00\x00\x00\x0d\x3a\x00\x6e\x00\x00\x00"
+        b"\x00\x00\x00\x00\x00\x00\x00\x9c\xc7"
+    ),
+    FET_INFO: (
+        b"\xd2\x03\x12\x00\x00\x00\x01\x75\x3a\x00\x01\xff\xff\x00\x00\x00\x00\x00\x00\x00"
+        b"\x00\x9a\x98"
+    ),
+    b"\xd2\x03\x00\xa9\x00\x20\x87\x91": (
+        b"\xd2\x03\x40\x42\x4e\x30\x30\x5f\x39\x30\x39\x30\x35\x32\x5f\x30\x33\x00\x00\x45"
+        b"\x33\x30\x33\x2d\x30\x33\x32\x44\x47\x2d\x53\x4d\x42\x00\x00\x00\x00\x00\x00\x00"
+        b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+        b"\x00\x00\x00\x00\x00\x00\x00\x81\x36"
+    ),
 }
 
 _RESULT_DEFS: Final[dict[int, BMSSample]] = {
@@ -199,6 +223,28 @@ class MockDalyBleakClient(MockBleakClient):
         )
 
 
+class MockDelayedBleakClient(MockDalyBleakClient):
+    """Emulate a slow Daly device that delivers the previous response before the actual one."""
+
+    _last: bytes = b""
+
+    async def write_gatt_char(
+        self,
+        char_specifier: BleakGATTCharacteristic | int | str | UUID,
+        data: Buffer,
+        response: bool | None = None,
+    ) -> None:
+        """Issue write command to GATT."""
+        await MockBleakClient.write_gatt_char(self, char_specifier, data, response)
+        assert self._notify_callback is not None
+        current: Final[bytes] = _BALANCER_RESP[bytes(data)]
+        self._notify_callback("MockDelayedBleakClient", bytearray(self._last))
+        asyncio.get_running_loop().call_later(
+            0.01, self._notify_callback, "MockDelayedBleakClient", bytearray(current)
+        )
+        self._last = current
+
+
 class MockInvalidBleakClient(MockDalyBleakClient):
     """Emulate a Daly BMS BleakClient."""
 
@@ -315,13 +361,52 @@ async def test_fet_excl(
     await bms.disconnect()
 
 
-async def test_too_short_frame(patch_bleak_client) -> None:
+async def test_delayed_response(patch_bleak_client) -> None:
+    """Test that late responses to previous requests are not used for the current one."""
+
+    patch_bleak_client(MockDelayedBleakClient)
+
+    bms = BMS(generate_ble_device())
+
+    dev_info: Final[BMSInfo] = await bms.device_info()
+    assert dev_info.get("sw_version") == "BN00_909052_03"
+    assert dev_info.get("hw_version") == "E303-032DG-SMB"
+
+    for _ in range(2):  # the second update does not request the MOS temperature anymore
+        result: BMSSample = await bms.update()
+        assert result.get("voltage") == 54.1
+        assert result.get("delta_cell_voltage") == 0.11
+        assert result.get("temperatures") == [TS(46.0)]
+        assert result.get("cell_voltages") == [
+            3.325,
+            3.325,
+            3.34,
+            3.411,
+            3.411,
+            3.381,
+            3.41,
+            3.41,
+            3.336,
+            3.413,
+            3.413,
+            3.436,
+            3.435,
+            3.325,
+            3.412,
+            3.403,
+        ]
+
+    await bms.disconnect()
+
+
+async def test_too_short_frame(patch_bleak_client, patch_bms_timeout) -> None:
     """Test data update with BMS returning valid but too short data."""
 
+    patch_bms_timeout()
     patch_bleak_client(MockInvalidBleakClient)
 
     bms: BMS = BMS(generate_ble_device())
-    with pytest.raises(ValueError, match="BMS data incomplete\\."):
+    with pytest.raises(TimeoutError):
         await bms.update()
 
     await bms.disconnect()
@@ -406,10 +491,12 @@ async def test_invalid_response(
 async def test_problem_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
+    patch_bms_timeout,
     problem_response: tuple[bytes, str],
 ) -> None:
     """Test data update with BMS returning error flags."""
 
+    patch_bms_timeout()
     monkeypatch.setattr(MockDalyBleakClient, "_response", lambda _s, _c, _d: problem_response[0])
 
     patch_bleak_client(MockDalyBleakClient)

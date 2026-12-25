@@ -167,5 +167,19 @@
       "source advmon",
       "manufacturer ID 7 (same payload layout as other Daly entries: sub-type + MAC + DL)"
     ]
+  },
+  {
+    "advertisement": {
+      "local_name": "DL-D11A05000000",
+      "platform_data": ["D1:1A:05:00:00:00"],
+      "manufacturer_data": {
+        "6": "05d11a05000000444c"
+      },
+      "rssi": -76
+    },
+    "type": "daly_bms",
+    "_comments": [
+      "source LOG, Daly Smart Active Balancer (16S, 1 A)"
+    ]
   }
 ]
