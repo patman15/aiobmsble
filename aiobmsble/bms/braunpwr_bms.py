@@ -152,7 +152,7 @@ class BMS(BaseBMS):
     @override
     async def _fetch_limits(self) -> BMSLimits:
         """Fetch the protection thresholds; each block is optional."""
-        limits: BMSLimits = {}
+        limits = BMSLimits()
         self._msg.clear()
         for cmd, length, fields in BMS._LIMIT_FIELDS:
             self._exp_reply = (cmd,)
