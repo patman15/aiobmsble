@@ -192,8 +192,17 @@ async def test_problem_response(monkeypatch: pytest.MonkeyPatch, patch_bleak_cli
         b'{"CommVer":1,"wifiSN":"F100011002424470238"',
         b'{"CommVer":2,"wifiSN":"F100011002424470238"}',
         b'{"CommVer":"x","wifiSN":"F100011002424470238"}',
+        b'{"CommVer":1,}',
+        b'{"CommVer":1,"\xff":"1"}',
     ],
-    ids=["invalid frame start", "invalid frame end", "invalid protocol", "non-numeric protocol"],
+    ids=[
+        "invalid frame start",
+        "invalid frame end",
+        "invalid protocol",
+        "non-numeric protocol",
+        "invalid json",
+        "invalid utf-8",
+    ],
 )
 async def test_invalid_response(
     monkeypatch: pytest.MonkeyPatch,
