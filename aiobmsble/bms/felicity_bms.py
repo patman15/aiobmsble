@@ -75,12 +75,13 @@ class BMS(BaseBMS):
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
 
-        if data.startswith(BMS._HEAD):
-            self._frame.clear()
-
         try:
-            if not self._frame or self._frame[0] == BMS._HEAD[0]:
-                self._frame.extend(data)
+            if not self._frame or not self._frame.startswith(BMS._HEAD):
+                if not data.startswith(BMS._HEAD):
+                    self._frame.clear()
+                    return
+                self._frame.clear()
+            self._frame.extend(data)
         except BufferError:
             self._log.debug("frame buffer overflow")
             self._frame.clear()
