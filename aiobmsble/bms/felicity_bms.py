@@ -100,9 +100,9 @@ class BMS(BaseBMS):
             self._frame.clear()
             return
 
+        self._frame.clear()
         if (ver := self._msg.get("CommVer", 0)) != 1:
             self._log.debug("unknown protocol version (%s)", ver)
-            self._frame.clear()
             return
 
         self._msg_event.set()
