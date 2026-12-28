@@ -24,6 +24,23 @@ def test_test_data_availability() -> None:
     assert len(ignore_advertisements()) > 0
 
 
+def test_platform_data_is_anonymized() -> None:
+    """Check that platform data MAC addresses keep only the OUI, last three bytes 00."""
+    violations: list[str] = [
+        f"{sample.bms_type}: {mac}"
+        for sample in bms_advertisements()
+        for mac in sample.advertisement.platform_data
+        if isinstance(mac, str) and not mac.endswith(":00:00:00")
+    ]
+    violations += [
+        f"ignore.json: {mac}"
+        for sample in ignore_advertisements()
+        for mac in sample.advertisement.platform_data
+        if isinstance(mac, str) and not mac.endswith(":00:00:00")
+    ]
+    assert violations == []
+
+
 def test_json_dict_to_advdata() -> None:
     """Check that conversion delivers correct types."""
 

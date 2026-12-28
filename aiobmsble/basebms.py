@@ -379,7 +379,7 @@ class BaseBMS(ABC):
 
     async def _fetch_limits(self) -> BMSLimits:
         """Fetch the thresholds via BLE (default: none available)."""
-        return {}
+        return BMSLimits()
 
     @staticmethod
     def _raw_values() -> frozenset[BMSValue]:
@@ -1007,7 +1007,9 @@ class BaseBMS(ABC):
             values[field.prot][field.attr] = round(raw * field.scale - field.offset, 6)
 
         # a threshold without a trip point is meaningless -> drop it
-        return {prot: Threshold(**attrs) for prot, attrs in values.items() if "trip" in attrs}
+        return BMSLimits(
+            {prot: Threshold(**attrs) for prot, attrs in values.items() if "trip" in attrs}
+        )
 
     @staticmethod
     def _decode_pack(

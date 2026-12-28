@@ -2,6 +2,7 @@
   {
     "advertisement": {
       "local_name": "RNGRBP1228000830",
+      "platform_data": ["4C:E1:74:00:00:00"],
       "manufacturer_data": {
         "57676": "74000000"
       },
@@ -16,6 +17,7 @@
   {
     "advertisement": {
       "local_name": "RNGC122BAT28000194",
+      "platform_data": ["4C:E1:74:00:00:00"],
       "manufacturer_data": {
         "57676": "74000000"
       },

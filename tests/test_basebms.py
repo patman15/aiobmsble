@@ -259,7 +259,7 @@ class OpGuardTestBMS(MinTestBMS):
         try:
             await asyncio.sleep(0)
             await self._await_msg(b"mock_limits", await_notify=False)
-            return {Limit.CELL_OVP: Threshold(trip=3.65)}
+            return BMSLimits({Limit.CELL_OVP: Threshold(trip=3.65)})
         finally:
             self._op_active = False
 

@@ -4,7 +4,7 @@
       "local_name": "DL-466401000000",
       "platform_data": ["46:64:01:00:00:00"],
       "manufacturer_data": {
-        "25670": "010209ac"
+        "25670": "01000000"
       },
       "service_uuids": ["0000fff0-0000-1000-8000-00805f9b34fb"],
       "rssi": -58

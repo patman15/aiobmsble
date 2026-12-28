@@ -68,7 +68,7 @@ async def _try_query(bms_cls: type[BaseBMS], ble_dev: BLEDevice, secret: str = "
         logger.info("BMS info: %s", repr(info).replace(", '", ",\n\t'"))
         logger.info(
             "BMS limits: %s",
-            repr({str(k): v for k, v in limits.items()}).replace(", '", ",\n\t'"),
+            str(limits).replace(", '", ",\n\t'"),
         )
         logger.info("BMS data: %s", repr(data).replace(", '", ",\n\t'"))
     except BMSError as exc:
