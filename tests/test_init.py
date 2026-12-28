@@ -10,7 +10,7 @@ from typing import Final
 import pytest
 
 import aiobmsble
-from aiobmsble import BMSConfig, TempSensor as TS, TSKind
+from aiobmsble import BMSConfig, BMSLimits, Limit, TempSensor as TS, Threshold, TSKind
 
 
 @pytest.mark.parametrize(
@@ -31,6 +31,17 @@ def test_dropped_re_exports() -> None:
     assert "bms_identify" not in aiobmsble.__all__
     assert not hasattr(aiobmsble, "BaseBMS")
     assert not hasattr(aiobmsble, "bms_identify")
+
+
+def test_limits_string_representation() -> None:
+    """Test readable string representation of protection limits."""
+    limits = BMSLimits({Limit.PACK_OVP: Threshold(trip=57.6, release=55.0)})
+
+    assert str(limits) == "{'pack_ovp': Threshold(trip=57.6, release=55.0, delay=None)}"
+    assert (
+        repr(limits)
+        == "{<Limit.PACK_OVP: 'pack_ovp'>: Threshold(trip=57.6, release=55.0, delay=None)}"
+    )
 
 
 def test_tempsensor() -> None:
