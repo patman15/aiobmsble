@@ -2,8 +2,9 @@
   {
     "advertisement": {
       "local_name": "ECO-WORTHY 02_B8EF",
+      "platform_data": ["B4:C2:E0:00:00:00"],
       "manufacturer_data": {
-        "49844": "e0fab8f0"
+        "49844": "e0000000"
       },
       "service_uuids": [
         "00001800-0000-1000-8000-00805f9b34fb",
@@ -21,8 +22,9 @@
   {
     "advertisement": {
       "local_name": "ECO-WORTHY 02_50DB",
+      "platform_data": ["28:BB:ED:00:00:00"],
       "manufacturer_data": {
-        "47912": "ed0050dc"
+        "47912": "ed000000"
       },
       "rssi": -49
     },
@@ -36,7 +38,7 @@
     "advertisement": {
       "local_name": "ECO-WORTHY 0B_5AD4",
       "manufacturer_data": {
-        "57570": "5a783c31"
+        "57570": "5a000000"
       },
       "service_uuids": [
         "0000fff0-0000-1000-8000-00805f9b34fb"
@@ -52,8 +54,9 @@
   {
     "advertisement": {
       "local_name": "ECO-WORTHY 02_3DDF",
+      "platform_data": ["7C:3E:82:00:00:00"],
       "manufacturer_data": {
-        "15996": "821c3de0"
+        "15996": "82000000"
       },
       "rssi": -49
     },
@@ -67,7 +70,7 @@
     "advertisement": {
       "local_name": "DCHOUSE 01_4F9F",
       "manufacturer_data": {
-        "57570": "5a72a745"
+        "57570": "5a000000"
       },
       "service_uuids": [
         "0000fff0-0000-1000-8000-00805f9b34fb"
@@ -84,7 +87,7 @@
     "advertisement": {
       "local_name": "ECO-WORTHY 0B_198D",
       "manufacturer_data": {
-        "59362": "798e373d"
+        "59362": "79000000"
       },
       "service_uuids": [
         "0000fff0-0000-1000-8000-00805f9b34fb"

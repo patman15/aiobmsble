@@ -17,6 +17,7 @@
   {
     "advertisement": {
       "local_name": "BL-25F-170-118",
+      "platform_data": ["B4:2F:03:00:00:00"],
       "manufacturer_data": {
         "123": "02ffff7d"
       },
