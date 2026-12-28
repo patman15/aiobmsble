@@ -12,8 +12,9 @@ from uuid import UUID
 from bleak.backends.characteristic import BleakGATTCharacteristic
 import pytest
 
-from aiobmsble import BMSConfig, BMSSample, TempSensor as TS, TSKind
+from aiobmsble import BMSConfig, BMSSample, Limit, TempSensor as TS, Threshold, TSKind
 from aiobmsble.bms.saihang_bms import BMS
+from aiobmsble.exceptions import BMSDataError
 from tests.bluetooth import generate_ble_device
 from tests.conftest import MockBleakClient
 from tests.test_basebms import BMSBasicTests
@@ -106,6 +107,39 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
     await bms.update()
     assert bms.is_connected is keep_alive_fixture
 
+    await bms.disconnect()
+
+
+async def test_limits(patch_bleak_client, keep_alive_fixture: bool) -> None:
+    """Test decoding of the overvoltage protection thresholds."""
+
+    patch_bleak_client(MockSaihangBleakClient)
+
+    bms = BMS(generate_ble_device(), config=BMSConfig(keep_alive=keep_alive_fixture))
+
+    assert await bms.limits() == {
+        Limit.PACK_OVP: Threshold(trip=29.2, release=26.64, delay=1.0),
+        Limit.CELL_OVP: Threshold(trip=3.65, release=3.33, delay=1.0),
+    }
+    assert bms.is_connected is keep_alive_fixture
+
+    await bms.disconnect()
+
+
+async def test_limits_truncated(
+    monkeypatch: pytest.MonkeyPatch,
+    patch_bleak_client,
+) -> None:
+    """Test that a valid but truncated reply without the threshold block raises an error."""
+
+    # valid frame (SOF, length and CRC correct), but shorter than the threshold block
+    short: bytes = b"\xa5\xa5\x01\x03\x10" + bytes(16) + b"\xe4\x59"
+    monkeypatch.setattr(MockSaihangBleakClient, "_RESP", short)
+    patch_bleak_client(MockSaihangBleakClient)
+
+    bms = BMS(generate_ble_device())
+    with pytest.raises(BMSDataError):
+        await bms.limits()
     await bms.disconnect()
 
 

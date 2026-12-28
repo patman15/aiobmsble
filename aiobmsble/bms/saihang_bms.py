@@ -9,9 +9,19 @@ from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 
-from aiobmsble import BMSInfo, BMSSample, TSKind
+from aiobmsble import BMSInfo, BMSLimits, BMSSample, Limit, TSKind
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import BMSDp, BMSValue, CellDp, GattDef, MatcherPattern, TempDp, crc_modbus
+from aiobmsble.exceptions import BMSDataError
+from aiobmsble.plugin import (
+    BMSDp,
+    BMSValue,
+    CellDp,
+    GattDef,
+    LimitDp,
+    MatcherPattern,
+    TempDp,
+    crc_modbus,
+)
 
 
 class BMS(BaseBMS):
@@ -23,6 +33,16 @@ class BMS(BaseBMS):
     _MIN_FRAME_LEN: Final[int] = 7  # min frame length, including SOF and CRC
     _MAX_TEMP: Final[int] = 10
     _MAX_CELLS: Final[int] = 20
+    # overvoltage thresholds in the telemetry block, positions are frame offsets (incl. header)
+    _LIMIT_FIELDS: Final[tuple[LimitDp, ...]] = (
+        LimitDp(Limit.PACK_OVP, "trip", 129, size=4, scale=0.001),
+        LimitDp(Limit.PACK_OVP, "release", 133, size=4, scale=0.001),
+        LimitDp(Limit.PACK_OVP, "delay", 137, scale=0.1),  # divisor 10
+        LimitDp(Limit.CELL_OVP, "trip", 141, scale=0.001),
+        LimitDp(Limit.CELL_OVP, "release", 143, scale=0.001),
+        LimitDp(Limit.CELL_OVP, "delay", 145, scale=0.1),  # divisor 10
+    )
+    _MIN_LIMIT_LEN: Final[int] = 147  # frame length covering the last threshold (145..146)
     _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp("current", 5, 4, True, lambda x: x / 100),
         BMSDp("voltage", 9, 4, False, lambda x: x / 100),
@@ -56,6 +76,14 @@ class BMS(BaseBMS):
             }
             for pattern in ("HL*", "SH*")
         )
+
+    @override
+    async def _fetch_limits(self) -> BMSLimits:
+        """Fetch the overvoltage protection thresholds from the telemetry register block."""
+        await self._await_msg(BMS._HEAD + BMS._cmd_modbus(count=0x48))
+        if len(self._msg) < BMS._MIN_LIMIT_LEN:
+            raise BMSDataError
+        return BMS._decode_limits(BMS._LIMIT_FIELDS, self._msg)
 
     @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:

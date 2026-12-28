@@ -77,22 +77,29 @@ The current driver request (`0x48` registers) returns a 144-byte data block, whi
 | **Cycle Count** | 29 | 2 | 003e | 62 | Cycle Count |
 | **Problem Code** | 31 | 2 | ffff | 0 | Problem Code (0 = No Error) |
 
+## Protection Thresholds (Limits)
+
+The overvoltage thresholds are part of the `0x48` telemetry block and are exposed through `BaseBMS.limits()` as `PACK_OVP` and `CELL_OVP`. The trip point, the release point, and the trip delay are decoded; the alarm values are not part of `BMSLimits` and are not decoded.
+
+| Limit | Key | Start | Length (bytes) | Divisor | Mapped to |
+| --- | --- | --- | --- | --- | --- |
+| `PACK_OVP` | **pack_ov_protection** | 129 | 4 | 1000 | `trip` [V] |
+| `PACK_OVP` | **pack_ov_release** | 133 | 4 | 1000 | `release` [V] |
+| `PACK_OVP` | **pack_ov_delay** | 137 | 2 | 10 | `delay` [s] |
+| `CELL_OVP` | **cell_ov_protection** | 141 | 2 | 1000 | `trip` [V] |
+| `CELL_OVP` | **cell_ov_release** | 143 | 2 | 1000 | `release` [V] |
+| `CELL_OVP` | **cell_ov_delay** | 145 | 2 | 10 | `delay` [s] |
+
+The alarm values **pack_ov_alarm** (offset 125) and **cell_ov_alarm** (offset 139) are documented but not decoded, because `BMSLimits` only models trip, release, and delay.
+
 ## Known Unsupported Voltage Protection Settings
 
-The Saihang BMS memory map continues after the supported telemetry block with voltage protection settings. These values are currently documented for future extension, but are not exposed by the driver.
+The undervoltage protection settings are documented for future extension, but are not exposed by the driver. They start after the overvoltage block and are not part of the `0x48` reply.
 
 With the current `0x48` request, only the beginning of this settings area may be present. A larger request, such as `0x53`, would be needed to retrieve the complete block.
 
 | Key | Start | Length (bytes) | Divisor |
 | --- | --- | --- | --- |
-| **pack_ov_alarm** | 125 | 4 | 1000 |
-| **pack_ov_protection** | 129 | 4 | 1000 |
-| **pack_ov_release** | 133 | 4 | 1000 |
-| **pack_ov_delay** | 137 | 2 | 10 |
-| **cell_ov_alarm** | 139 | 2 | 1000 |
-| **cell_ov_protection** | 141 | 2 | 1000 |
-| **cell_ov_release** | 143 | 2 | 1000 |
-| **cell_ov_delay** | 145 | 2 | 10 |
 | **pack_uv_alarm** | 147 | 4 | 1000 |
 | **pack_uv_protection** | 151 | 4 | 1000 |
 | **pack_uv_release** | 155 | 4 | 100 |
