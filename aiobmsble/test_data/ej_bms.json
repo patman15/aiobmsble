@@ -35,8 +35,9 @@
   {
     "advertisement": {
       "local_name": "LT-24100B-A00249",
+      "platform_data": ["C8:47:80:00:00:00"],
       "manufacturer_data": {
-        "22618": "c847800bb654"
+        "22618": "c84780000000"
       },
       "rssi": -55
     },
