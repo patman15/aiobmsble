@@ -40,8 +40,9 @@
   {
     "advertisement": {
       "local_name": "NWJ20200720020539",
+      "platform_data": ["34:14:B5:00:00:00"],
       "manufacturer_data": {
-        "0": "3414b59d78e74c"
+        "0": "3414b50000004c"
       },
       "service_uuids": ["0000ffe0-0000-1000-8000-00805f9b34fb"],
       "rssi": -127
@@ -53,10 +54,11 @@
     "advertisement": {
       "local_name": "ZM20210512010036�",
       "manufacturer_data": {
-        "0": "fc45c3bcd6a8"
+        "0": "fc45c3000000"
       },
       "service_uuids": ["0000ffe0-0000-1000-8000-00805f9b34fb"],
-      "rssi": -48
+      "rssi": -48,
+      "platform_data": ["FC:45:C3:00:00:00"]
     },
     "type": "topband_bms",
     "_comments": [
@@ -68,7 +70,7 @@
     "advertisement": {
       "local_name": "NWJ20221223020126\f",
       "manufacturer_data": {
-        "65535": "3055443792f2"
+        "65535": "305544000000"
       },
       "service_uuids": [
         "00001800-0000-1000-8000-00805f9b34fb",

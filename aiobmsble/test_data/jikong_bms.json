@@ -3,7 +3,7 @@
     "advertisement": {
       "local_name": "BatteryOben-00",
       "manufacturer_data": {
-        "2917": "88a0c847800fd5c5"
+        "2917": "88a0c84780000000"
       },
       "service_uuids": ["0000ffe0-0000-1000-8000-00805f9b34fb"],
       "rssi": -83
@@ -15,7 +15,7 @@
     "advertisement": {
       "local_name": "BatterieUnten-01",
       "manufacturer_data": {
-        "2917": "88a0c847800d086b"
+        "2917": "88a0c84780000000"
       },
       "service_uuids": ["0000ffe0-0000-1000-8000-00805f9b34fb"],
       "rssi": -68
@@ -27,7 +27,7 @@
     "advertisement": {
       "local_name": "JK_B2A8S20P",
       "manufacturer_data": {
-        "2917": "88a0c847801488b7"
+        "2917": "88a0c84780000000"
       },
       "service_uuids": [
         "00001800-0000-1000-8000-00805f9b34fb",
@@ -49,7 +49,7 @@
       "rssi": -84,
       "platform_data": ["A4:C1:38:00:00:00"],
       "manufacturer_data": {
-        "2917": "88a0a4c13801085a"
+        "2917": "88a0a4c138000000"
       },
       "service_uuids": [
         "0000ffe0-0000-1000-8000-00805f9b34fb",
@@ -64,7 +64,7 @@
   {
     "advertisement": {
       "local_name": "JK-BD4A8S-4P",
-      "platform_data": ["20:25:03:32:09:75"],
+      "platform_data": ["20:25:03:00:00:00"],
       "rssi": -79,
       "manufacturer_data": { "19274": "0001" },
       "service_uuids": ["0000ffe0-0000-1000-8000-00805f9b34fb"]

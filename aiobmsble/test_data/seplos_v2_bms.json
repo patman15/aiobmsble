@@ -13,6 +13,7 @@
   {
     "advertisement": {
       "local_name": "BP21",
+      "platform_data": ["60:6E:41:00:00:00"],
       "service_uuids": [
         "0000ff00-0000-1000-8000-00805f9b34fb"
       ],
@@ -26,6 +27,7 @@
   {
     "advertisement": {
       "local_name": "BP00",
+      "platform_data": ["60:6E:41:00:00:00"],
       "service_uuids": [
         "00001800-0000-1000-8000-00805f9b34fb",
         "00001801-0000-1000-8000-00805f9b34fb",

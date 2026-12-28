@@ -5,7 +5,7 @@
       "rssi": -84,
       "platform_data": ["80:6F:B0:00:00:00"],
       "manufacturer_data": {
-        "28544": "b0155e71"
+        "28544": "b0000000"
       },
       "service_uuids": ["00001000-0000-1000-8000-00805f9b34fb"]
     },
@@ -20,7 +20,7 @@
       "local_name": "Z121004265",
       "platform_data": ["80:6F:B0:00:00:00"],
       "rssi": -53,
-      "manufacturer_data": { "28544": "b0154870" },
+      "manufacturer_data": { "28544": "b0000000" },
       "service_uuids": ["00001000-0000-1000-8000-00805f9b34fb"]
     },
     "type": "eg4_bms",
