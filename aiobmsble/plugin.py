@@ -7,6 +7,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from importlib.metadata import PackageMetadata, PackageNotFoundError, metadata
 from itertools import takewhile
 from typing import Any, Final, Literal, TypedDict
 
@@ -16,6 +17,7 @@ from crcmod.predefined import mkPredefinedCrcFun
 from aiobmsble import BMSProblem, Limit, PrbType, Severity, TSKind
 
 __all__: list[str] = [
+    "BUG_REPORTS_URL",
     "HEX_UPPER",
     "UINT8_MAX",
     "UINT16_MAX",
@@ -46,6 +48,23 @@ UINT8_MAX: Final[int] = 0xFF
 UINT16_MAX: Final[int] = 0xFFFF
 # uppercase hexadecimal digit bytes used for validating hex-encoded frames
 HEX_UPPER: Final[frozenset[int]] = frozenset(b"0123456789ABCDEF")
+
+
+def _bug_reports_url() -> str:
+    """Read the "Bug Reports" URL from the installed package metadata."""
+    try:
+        meta: Final[PackageMetadata] = metadata("aiobmsble")
+    except PackageNotFoundError:
+        return ""
+    for entry in meta.get_all("Project-URL") or []:
+        name, _, target = str(entry).partition(",")
+        if name.strip() == "Bug Reports":
+            return target.strip()
+    return ""
+
+
+BUG_REPORTS_URL: Final[str] = _bug_reports_url()
+"""URL for reporting bug reports (from pyproject.toml `[project.urls]`)."""
 
 type CommonValue = Literal[
     "battery_health",

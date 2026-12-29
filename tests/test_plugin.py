@@ -5,12 +5,22 @@ Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
 
-from typing import TYPE_CHECKING
+from importlib.metadata import PackageNotFoundError
+from typing import TYPE_CHECKING, NoReturn
 
 from hypothesis import given, settings, strategies as st
 import pytest
 
-from aiobmsble.plugin import GattDef, crc8, crc_modbus, crc_sum, crc_xmodem, lrc_modbus
+import aiobmsble.plugin
+from aiobmsble.plugin import (
+    BUG_REPORTS_URL,
+    GattDef,
+    crc8,
+    crc_modbus,
+    crc_sum,
+    crc_xmodem,
+    lrc_modbus,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -95,3 +105,29 @@ def test_crc_library(data: bytes) -> None:
     assert crc_xmodem(data) == _ref_crc_xmodem(data)
     assert crc8(data) == _ref_crc8(data)
     assert crc_modbus(bytearray(data)) == _ref_crc_modbus(data)
+
+
+def test_bug_reports_url() -> None:
+    """Expose the bug report URL from installed package metadata (pyproject.toml)."""
+    assert BUG_REPORTS_URL == "https://github.com/patman15/aiobmsble/issues"
+    assert "BUG_REPORTS_URL" in aiobmsble.plugin.__all__
+
+
+def test_bug_reports_url_missing_metadata(monkeypatch) -> None:
+    """Return empty string when the package metadata is missing."""
+    def raise_missing(_name) -> NoReturn:
+        msg = "aiobmsble"
+        raise PackageNotFoundError(msg)
+
+    monkeypatch.setattr(aiobmsble.plugin, "metadata", raise_missing)
+    assert aiobmsble.plugin._bug_reports_url() == ""
+
+
+def test_bug_reports_url_missing_entry(monkeypatch) -> None:
+    """Return empty string when no "Bug Reports" entry exists."""
+    class FakeMeta:
+        def get_all(self, _key) -> list[str]:
+            return ["Changelog, https://example.com"]
+
+    monkeypatch.setattr(aiobmsble.plugin, "metadata", lambda _name: FakeMeta())
+    assert aiobmsble.plugin._bug_reports_url() == ""

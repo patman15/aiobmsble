@@ -17,9 +17,11 @@ from aiobmsble import (
     BMSConfig,
     BMSProblem,
     BMSSample,
+    Limit,
     PrbType as PT,
     Severity as Sv,
     TempSensor as TS,
+    Threshold,
 )
 from aiobmsble.bms.renogy_bms import BMS
 from aiobmsble.plugin import crc_modbus
@@ -57,6 +59,41 @@ _RESULT_DEFS: Final[BMSSample] = {
 
 BASE_VALUE_CMD: Final[bytes] = b"\x30\x03\x13\xb2\x00\x07\xa4\x8a"
 
+_LIMIT_CMD: Final[bytes] = b"\x30\x03\x14\x02\x00\x16\x64\x15"
+
+# Synthetic limits block reply (registers 5200-5221); no recorded capture exists for this
+# block, so the frame is constructed per the V1.7 protocol layout rather than captured:
+# 5200 cell over voltage (3.5V), 5201 (3.6V), 5202 (3.3V), 5203 cell under voltage (3.2V),
+# 5204 charge over temp (45.0degC), 5205 (50.0degC), 5206 (0.0degC), 5207 charge under temp
+# (-10.0degC), 5208 charge over2 current (50.00A), 5209 charge over1 current (60.00A),
+# 5210 (80.00A), 5211 module over voltage (14.6V), 5212 (15.0V), 5213 (12.8V),
+# 5214 module under voltage (12.0V), 5215 discharge over temp (60.0degC), 5216 (65.0degC),
+# 5217 (-10.0degC), 5218 discharge under temp (-20.0degC), 5219 discharge over2 current
+# (100.00A), 5220 discharge over1 current (120.00A), 5221 (150.00A)
+_LIMIT_RESP: Final[bytes] = (
+    b"\x30\x03\x2c"
+    b"\x00\x23\x00\x24\x00\x21\x00\x20"  # 5200-5203: cell voltage limits, 0.1V
+    b"\x01\xc2\x01\xf4\x00\x00\xff\x9c"  # 5204-5207: charge temperature limits, 0.1degC
+    b"\x13\x88\x17\x70\x1f\x40"  # 5208-5210: charge current limits, 0.01A
+    b"\x00\x92\x00\x96\x00\x80\x00\x78"  # 5211-5214: module voltage limits, 0.1V
+    b"\x02\x58\x02\x8a\xff\x9c\xff\x38"  # 5215-5218: discharge temperature limits, 0.1degC
+    b"\x27\x10\x2e\xe0\x3a\x98"  # 5219-5221: discharge current limits, 0.01A
+    b"\xe6\x84"  # CRC
+)
+
+_LIMIT_DEFS: Final[dict[Limit, Threshold]] = {
+    Limit.CELL_OVP: Threshold(trip=3.5),
+    Limit.CELL_UVP: Threshold(trip=3.2),
+    Limit.CHARGE_OTP: Threshold(trip=45.0),
+    Limit.CHARGE_UTP: Threshold(trip=-10.0),
+    Limit.CHARGE_OCP: Threshold(trip=60.0),
+    Limit.PACK_OVP: Threshold(trip=14.6),
+    Limit.PACK_UVP: Threshold(trip=12.0),
+    Limit.DISCHARGE_OTP: Threshold(trip=60.0),
+    Limit.DISCHARGE_UTP: Threshold(trip=-20.0),
+    Limit.DISCHARGE_OCP: Threshold(trip=120.0),
+}
+
 
 class TestBasicBMS(BMSBasicTests):
     """Test the basic BMS functionality."""
@@ -88,6 +125,7 @@ class MockRenogyBleakClient(MockBleakClient):
         b"\x30\x03\x14\x02\x00\x08\xe4\x1d": (
             b"\x30\x03\x10\x52\x42\x54\x31\x30\x30\x4c\x46\x50\x31\x32\x2d\x42\x54\x20\x20\x58\xbb"
         ),  # RBT100LFP12-BT
+        _LIMIT_CMD: _LIMIT_RESP,
     }
 
     def _response(
@@ -130,6 +168,18 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
     # query again to check already connected state
     await bms.update()
     assert bms.is_connected is keep_alive_fixture
+
+    await bms.disconnect()
+
+
+async def test_limits(patch_bleak_client) -> None:
+    """Test that the BMS reports protection thresholds from the limits block."""
+
+    patch_bleak_client(MockRenogyBleakClient)
+
+    bms = BMS(generate_ble_device())
+
+    assert await bms.limits() == _LIMIT_DEFS
 
     await bms.disconnect()
 

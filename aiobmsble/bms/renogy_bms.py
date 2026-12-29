@@ -9,15 +9,17 @@ from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 
-from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as Sv
+from aiobmsble import BMSInfo, BMSLimits, BMSSample, Limit, PrbType as PT, Severity as Sv
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
 from aiobmsble.plugin import (
+    BUG_REPORTS_URL,
     BMSDp,
     BMSPrbDef,
     BMSValue,
     CellDp,
     GattDef,
+    LimitDp,
     MatcherPattern,
     TempDp,
     b2str,
@@ -37,6 +39,27 @@ class BMS(BaseBMS):
     _MIN_LEN: Final[int] = 5
     _MIN_FRAME_LEN: Final[int] = 3  # minimum frame: SOF + byte count
     _PRB_MASK: Final[int] = ~((0xE << 16) | (0xFF << 8))
+    # Limits block: registers 5200-5221 (22 registers, 44 bytes)
+    _LIMIT_BLOCK: Final[tuple[int, int]] = (0x1402, 0x16)
+    # Protection trips on the global limits block; positions are absolute frame bytes
+    # (data starts at byte 3, register N at 3 + (N - 5200) * 2). High/low voltage and
+    # temperature thresholds (5201/5202, 5205/5206, 5212/5213, 5216/5217) are only
+    # warnings, the over2 current thresholds (5208, 5219) and the high current thresholds
+    # (5210, 5221) share the single-trip Limit mapping or have no alarm bit, and are
+    # therefore not exposed. Temperatures marked "signed" in the protocol carry a
+    # symbol number and may be below 0 degC.
+    _LIMIT_FIELDS: ClassVar[tuple[LimitDp, ...]] = (
+        LimitDp(Limit.CELL_OVP, "trip", 3, scale=0.1),  # 5200
+        LimitDp(Limit.CELL_UVP, "trip", 9, scale=0.1),  # 5203
+        LimitDp(Limit.CHARGE_OTP, "trip", 11, scale=0.1),  # 5204
+        LimitDp(Limit.CHARGE_UTP, "trip", 17, scale=0.1, signed=True),  # 5207
+        LimitDp(Limit.CHARGE_OCP, "trip", 21, scale=0.01),  # 5209
+        LimitDp(Limit.PACK_OVP, "trip", 25, scale=0.1),  # 5211
+        LimitDp(Limit.PACK_UVP, "trip", 31, scale=0.1),  # 5214
+        LimitDp(Limit.DISCHARGE_OTP, "trip", 33, scale=0.1),  # 5215
+        LimitDp(Limit.DISCHARGE_UTP, "trip", 39, scale=0.1, signed=True),  # 5218
+        LimitDp(Limit.DISCHARGE_OCP, "trip", 43, scale=0.01, signed=True),  # 5220
+    )
     _FIELDS: ClassVar[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp("voltage", 5, 2, False, lambda x: x / 10),
         BMSDp("current", 3, 2, True, lambda x: x / 100),
@@ -71,6 +94,10 @@ class BMS(BaseBMS):
     @override
     def _init_state(self) -> None:
         """Initialize private BMS members."""
+        self._log.warning(
+            "BMS Limits are not verified! Please raise an issue with a debug log at %s.",
+            BUG_REPORTS_URL,
+        )
         self._msg: bytes = b""
 
     @staticmethod
@@ -94,6 +121,14 @@ class BMS(BaseBMS):
             "name": b2str(self._msg[39:55]),
             "sw_version": b2str(self._msg[55:59]),
         }
+
+    @override
+    async def _fetch_limits(self) -> BMSLimits:
+        """Read the protection thresholds (limit block registers 5200-5221)."""
+        await self._await_msg(
+            BMS._cmd_modbus(dev_id=0x30, addr=BMS._LIMIT_BLOCK[0], count=BMS._LIMIT_BLOCK[1])
+        )
+        return BMS._decode_limits(BMS._LIMIT_FIELDS, self._msg)
 
     @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
