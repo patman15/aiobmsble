@@ -403,9 +403,9 @@ async def test_charging(
     bms = BMS(generate_ble_device())
     result: Final[BMSSample] = await bms.update()
 
-    assert result["battery_charging"] is True
-    assert result["current"] == 12.5
-    assert result["power"] == 333.0
+    assert result.get("battery_charging") is True
+    assert result.get("current") == 12.5
+    assert result.get("power") == 333.0
     assert "runtime" not in result
 
     await bms.disconnect()
