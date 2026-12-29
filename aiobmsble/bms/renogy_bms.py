@@ -13,6 +13,7 @@ from aiobmsble import BMSInfo, BMSLimits, BMSSample, Limit, PrbType as PT, Sever
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError
 from aiobmsble.plugin import (
+    BUG_REPORTS_URL,
     BMSDp,
     BMSPrbDef,
     BMSValue,
@@ -93,6 +94,10 @@ class BMS(BaseBMS):
     @override
     def _init_state(self) -> None:
         """Initialize private BMS members."""
+        self._log.warning(
+            "BMS Limits are not verified! Please raise an issue with a debug log at %s.",
+            BUG_REPORTS_URL,
+        )
         self._msg: bytes = b""
 
     @staticmethod
