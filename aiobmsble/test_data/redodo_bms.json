@@ -3,7 +3,7 @@
     "advertisement": {
       "local_name": "R-24100BNN160-A00643",
       "manufacturer_data": {
-        "22618": "c8478015d834"
+        "22618": "c84780000000"
       },
       "service_uuids": ["0000ffe0-0000-1000-8000-00805f9b34fb"],
       "rssi": -127
@@ -14,8 +14,9 @@
   {
     "advertisement": {
       "local_name": "P-24050BNNA70-A01152",
+      "platform_data": ["C8:47:80:00:00:00"],
       "manufacturer_data": {
-        "22618": "c8478018bc81"
+        "22618": "c84780000000"
       },
       "service_uuids": ["0000ffe0-0000-1000-8000-00805f9b34fb"],
       "rssi": -57
@@ -28,8 +29,9 @@
   {
     "advertisement": {
       "local_name": "PQ-24100B-A00292",
+      "platform_data": ["C8:47:80:00:00:00"],
       "manufacturer_data": {
-        "22618": "c8478010b79a"
+        "22618": "c84780000000"
       },
       "service_uuids": ["0000ffe0-0000-1000-8000-00805f9b34fb"],
       "rssi": -65
@@ -43,8 +45,9 @@
   {
     "advertisement": {
       "local_name": "L-12100BNNA70-A09683",
+      "platform_data": ["C8:47:80:00:00:00"],
       "manufacturer_data": {
-        "22618": "c8478015de04"
+        "22618": "c84780000000"
       },
       "service_uuids": ["0000ffe0-0000-1000-8000-00805f9b34fb"],
       "rssi": -46
@@ -57,8 +60,9 @@
   {
     "advertisement": {
       "local_name": "RO-24100B-A00162",
+      "platform_data": ["C8:47:80:00:00:00"],
       "manufacturer_data": {
-        "22618": "c8478012d5e7"
+        "22618": "c84780000000"
       },
       "service_uuids": ["0000ffe0-0000-1000-8000-00805f9b34fb"],
       "rssi": -45
@@ -71,8 +75,9 @@
   {
     "advertisement": {
       "local_name": "LT-51230BGC-A00229",
+      "platform_data": ["C8:47:80:00:00:00"],
       "manufacturer_data": {
-        "22618": "c8478012d64e"
+        "22618": "c84780000000"
       },
       "service_uuids": ["0000ffe0-0000-1000-8000-00805f9b34fb"],
       "rssi": -64
@@ -86,8 +91,9 @@
   {
     "advertisement": {
       "local_name": "LT-12100BG-A07700",
+      "platform_data": ["C8:47:80:00:00:00"],
       "manufacturer_data": {
-        "22618": "c8478012b3b8"
+        "22618": "c84780000000"
       },
       "service_uuids": ["0000ffe0-0000-1000-8000-00805f9b34fb"],
       "rssi": -87
@@ -101,8 +107,9 @@
   {
     "advertisement": {
       "local_name": "L-51030GBNGC2-A00263",
+      "platform_data": ["C8:47:80:00:00:00"],
       "manufacturer_data": {
-        "22618": "c8478014ec68"
+        "22618": "c84780000000"
       },
       "service_uuids": ["0000ffe0-0000-1000-8000-00805f9b34fb"],
       "rssi": -66
@@ -115,8 +122,9 @@
   {
     "advertisement": {
       "local_name": "LT-24100B-A00473",
+      "platform_data": ["C8:47:80:00:00:00"],
       "manufacturer_data": {
-        "22618": "c847800fad8b"
+        "22618": "c84780000000"
       },
       "service_uuids": ["0000ffe0-0000-1000-8000-00805f9b34fb"],
       "rssi": -48

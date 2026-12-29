@@ -30,14 +30,14 @@ class BMS(BaseBMS):
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Renogy", "model": "Bluetooth battery"}
     GATT: ClassVar[GattDef] = GattDef(services=("ffd0", "fff0"), rx="fff1", tx="ffd1")
-    _HEAD: bytes = b"\x30\x03"  # SOP, read fct (x03)
+    _HEAD: Final[bytes] = b"\x30\x03"  # SOP, read fct (x03)
     _CRC_POS: Final[int] = -2
     _TEMP_POS: Final[int] = 37
     _CELL_POS: Final[int] = 3
     _MIN_LEN: Final[int] = 5
     _MIN_FRAME_LEN: Final[int] = 3  # minimum frame: SOF + byte count
     _PRB_MASK: Final[int] = ~((0xE << 16) | (0xFF << 8))
-    _FIELDS: tuple[BMSDp[BMSValue], ...] = (
+    _FIELDS: ClassVar[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp("voltage", 5, 2, False, lambda x: x / 10),
         BMSDp("current", 3, 2, True, lambda x: x / 100),
         BMSDp("design_capacity", 11, 4, False, lambda x: x // 1000),

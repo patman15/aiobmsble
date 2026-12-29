@@ -119,19 +119,12 @@ class BMS(BaseBMS):
     @override
     def _device_matchers() -> tuple[MatcherPattern, ...]:
         """Return the Bluetooth advertisement patterns used to identify the BMS."""
-        return (
+        return tuple(
             MatcherPattern(
-                local_name="DL-*",
-                service_uuid=BMS.GATT.services[0],
+                local_name=pattern,
                 connectable=True,
-            ),
-            *(
-                MatcherPattern(
-                    manufacturer_id=m_id,
-                    connectable=True,
-                )
-                for m_id in (0x102, 0x104, 0x107, 0x302, 0x303, 0x310, 0x402)
-            ),
+            )
+            for pattern in ("DL-*", "JHB-*", "LC???S-*")
         )
 
     @override

@@ -3,7 +3,7 @@
     "advertisement": {
       "local_name": "ANT-BLE24C-001",
       "manufacturer_data": {
-        "8979": "88a0aabbcc900001"
+        "8979": "88a0aabbcc000000"
       },
       "service_uuids": ["0000ffe0-0000-1000-8000-00805f9b34fb"],
       "rssi": -70
@@ -16,9 +16,9 @@
   {
     "advertisement": {
       "local_name": "ANT@BLE24CBUB-1231\r",
-      "platform_data": ["64:9B:F8:2E:A6:6A"],
+      "platform_data": ["64:9B:F8:00:00:00"],
       "rssi": -73,
-      "manufacturer_data": { "5000": "649bf82ea66a22113322" },
+      "manufacturer_data": { "5000": "649bf800000022113322" },
       "service_uuids": ["0000ffe0-0000-1000-8000-00805f9b34fb"]
     },
     "type": "ant_bms",

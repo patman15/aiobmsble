@@ -29,7 +29,7 @@ class BMS(EJBMS):
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Powerboozt", "model": "battery"}
     GATT: ClassVar[GattDef] = GattDef(services=("fff0",), rx="fff1", tx="fff2")
-    _FIELDS: tuple[BMSDp[BMSValue], ...] = (
+    _FIELDS: ClassVar[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp("battery_charging", 45, 1, False, lambda x: bool(x & 0x1)),
         BMSDp("battery_level", 69, 1, False),
         BMSDp("current", 54, 4, True, lambda x: (x & 0x7FFFFFFF) * (-1 if (x >> 31) else 1) / 1000),
@@ -59,8 +59,8 @@ class BMS(EJBMS):
         return (
             {
                 "local_name": "BT-Battery*",
-                "manufacturer_id": 32516,
                 "service_uuid": BMS.GATT.services[0],
+                "oui": "04:7F:0E",
                 "connectable": True,
             },
         )

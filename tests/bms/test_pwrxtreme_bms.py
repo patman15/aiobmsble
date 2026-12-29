@@ -38,7 +38,7 @@ _RESULT_DEFS: Final[dict[int, BMSSample]] = {
         "voltage": 13.356,
         "current": -3.2,
         "battery_level": 99,
-        "cycle_charge": 212.0,
+        # cycle_charge: 212.0,
         "cycles": 2,
         "temperatures": [TS(20.45, TSKind.GENERIC)],
         "problem_code": 0,
@@ -46,11 +46,11 @@ _RESULT_DEFS: Final[dict[int, BMSSample]] = {
         "battery_charging": False,
         "cell_count": 4,
         "delta_cell_voltage": 0.003,
-        "cycle_energy": 2831.472,
+        # cycle_energy: 2831.472,
         "power": -42.739,
         "problem": False,
         "problems": [],
-        "runtime": 238500,
+        # runtime: 238500,
     }
 }
 

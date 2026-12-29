@@ -591,7 +591,7 @@
   {
     "advertisement": {
       "local_name": "LSG-48100Y250930-113",
-      "platform_data": ["BB:30:00:05:31:35"],
+      "platform_data": ["BB:30:00:00:00:00"],
       "rssi": -59,
       "service_uuids": [
         "0000ff00-0000-1000-8000-00805f9b34fb",
@@ -638,7 +638,7 @@
   {
     "advertisement": {
       "local_name": "ECO-LFP48100-3U-3158",
-      "platform_data": ["A2:C2:37:02:31:58"],
+      "platform_data": ["A2:C2:37:00:00:00"],
       "rssi": -61,
       "manufacturer_data": { "49826": "3700000000015507" },
       "service_uuids": ["0000ff00-0000-1000-8000-00805f9b34fb"]

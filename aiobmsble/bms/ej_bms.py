@@ -44,7 +44,7 @@ class BMS(BaseBMS):
     _HEX_LEN_END: Final[int] = 10  # end of hex-encoded length field (pos 7:11, 4 hex digits)
     _SINGLE_FRAME_LEN: Final[int] = 0x45  # single-frame protocol RT reply length
     _PRB_MASK: Final[int] = 0x0FFC
-    _FIELDS: tuple[BMSDp[BMSValue], ...] = (
+    _FIELDS: ClassVar[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp("current", 44, 4, False, lambda x: ((x >> 16) - (x & 0xFFFF)) / 100, Cmd.RT),
         BMSDp("battery_level", 61, 1, False, idx=Cmd.RT),
         BMSDp("cycle_charge", 7, 2, False, lambda x: x / 10, Cmd.CAP),

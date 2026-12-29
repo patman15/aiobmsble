@@ -157,7 +157,7 @@ _INFO_DEFS: Final[dict[str, BMSInfo]] = {
 }
 
 _LIMIT_DEFS: Final[dict[str, BMSLimits]] = {
-    "150Ah": {
+    "150Ah": BMSLimits({
         Limit.CELL_OVP: Threshold(trip=3.65, release=3.33),
         Limit.CELL_UVP: Threshold(trip=2.5, release=2.8),
         Limit.CHARGE_OCP: Threshold(trip=1100.0),
@@ -166,8 +166,8 @@ _LIMIT_DEFS: Final[dict[str, BMSLimits]] = {
         Limit.CHARGE_UTP: Threshold(trip=0.0, release=5.0),
         Limit.DISCHARGE_OTP: Threshold(trip=65.0, release=60.0),
         Limit.DISCHARGE_UTP: Threshold(trip=-20.0, release=-15.0),
-    },
-    "640Ah": {
+    }),
+    "640Ah": BMSLimits({
         Limit.CELL_OVP: Threshold(trip=3.65, release=3.35),
         Limit.CELL_UVP: Threshold(trip=2.5, release=2.95),
         Limit.CHARGE_OCP: Threshold(trip=300.0),
@@ -176,7 +176,7 @@ _LIMIT_DEFS: Final[dict[str, BMSLimits]] = {
         Limit.CHARGE_UTP: Threshold(trip=0.0, release=2.0),
         Limit.DISCHARGE_OTP: Threshold(trip=60.0, release=55.0),
         Limit.DISCHARGE_UTP: Threshold(trip=-20.0, release=-15.0),
-    },
+    }),
 }
 
 

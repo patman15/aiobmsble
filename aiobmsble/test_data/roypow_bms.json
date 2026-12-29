@@ -3,7 +3,7 @@
     "advertisement": {
       "local_name": " B12100A 220600016 ",
       "manufacturer_data": {
-        "424": "88a0126c143922b8"
+        "424": "88a0126c14000000"
       },
       "service_uuids": [
         "0000ffe0-0000-1000-8000-00805f9b34fb",
@@ -22,7 +22,7 @@
     "advertisement": {
       "local_name": " B12100A xxxxxxxxx ",
       "manufacturer_data": {
-        "2865": "88a0126c1439281f"
+        "2865": "88a0126c14000000"
       },
       "platform_data": ["12:6C:14:00:00:00"],
       "service_uuids": [
@@ -41,7 +41,7 @@
     "advertisement": {
       "local_name": " B12100A xxxxxxxxx ",
       "manufacturer_data": {
-        "35579": "88a0c66c1508a7e9"
+        "35579": "88a0c66c15000000"
       },
       "service_uuids": [
         "0000ffe0-0000-1000-8000-00805f9b34fb",
@@ -95,7 +95,7 @@
       "local_name": " S12200A  LE00006",
       "platform_data": ["12:6C:14:00:00:00"],
       "rssi": -59,
-      "manufacturer_data": { "20228": "88a0126c14386c14" },
+      "manufacturer_data": { "20228": "88a0126c14000000" },
       "service_uuids": [
         "0000ffe0-0000-1000-8000-00805f9b34fb",
         "0000fee7-0000-1000-8000-00805f9b34fb"
