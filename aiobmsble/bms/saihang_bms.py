@@ -31,27 +31,28 @@ class BMS(BaseBMS):
     GATT: ClassVar[GattDef] = GattDef(services=("fffa",), rx="fffc", tx="fffb")
     _HEAD: Final[bytes] = b"\xa5\xa5"  # beginning of frame
     _MIN_FRAME_LEN: Final[int] = 7  # min frame length, including SOF and CRC
+    _READ_HOLDING: Final[int] = 0x03
     _MAX_TEMP: Final[int] = 10
     _MAX_CELLS: Final[int] = 20
     # threshold registers 0x3E..0x51 (frame offsets 129..168)
     _LIMIT_ADDR: Final[int] = 0x3E
     _LIMIT_CNT: Final[int] = 0x14
-    # protection thresholds, positions are frame offsets (incl. header) of the full register map
+    # protection thresholds, positions include the five-byte header of the limits reply
     _LIMIT_FIELDS: Final[tuple[LimitDp, ...]] = (
         LimitDp(Limit.PACK_OVP, "trip", 5, size=4, scale=0.001),
         LimitDp(Limit.PACK_OVP, "release", 9, size=4, scale=0.001),
-        LimitDp(Limit.PACK_OVP, "delay",13, scale=0.1),
+        LimitDp(Limit.PACK_OVP, "delay", 13, scale=0.1),
         LimitDp(Limit.CELL_OVP, "trip", 17, scale=0.001),
         LimitDp(Limit.CELL_OVP, "release", 19, scale=0.001),
         LimitDp(Limit.CELL_OVP, "delay", 21, scale=0.1),
         LimitDp(Limit.PACK_UVP, "trip", 27, size=4, scale=0.001),
-        LimitDp(Limit.PACK_UVP, "release", 31, size=4, scale=0.01),
+        LimitDp(Limit.PACK_UVP, "release", 31, size=4, scale=0.001),
         LimitDp(Limit.PACK_UVP, "delay", 35, scale=0.1),
         LimitDp(Limit.CELL_UVP, "trip", 39, scale=0.001),
         LimitDp(Limit.CELL_UVP, "release", 41, scale=0.001),
         LimitDp(Limit.CELL_UVP, "delay", 43, scale=0.1),
     )
-    # telemetry registers 0x00..0x3D (frame offsets 5..110)
+    # telemetry registers 0x00..0x3D (frame offsets 5..128)
     _TELEMETRY_CNT: Final[int] = _LIMIT_ADDR
     _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp("current", 5, 4, True, lambda x: x / 100),
@@ -93,7 +94,7 @@ class BMS(BaseBMS):
         await self._await_msg(
             BMS._HEAD + BMS._cmd_modbus(addr=BMS._LIMIT_ADDR, count=BMS._LIMIT_CNT)
         )
-        if len(self._msg) < BMS._MIN_FRAME_LEN + 2 * BMS._LIMIT_CNT:
+        if len(self._msg) != BMS._MIN_FRAME_LEN + 2 * BMS._LIMIT_CNT:
             raise BMSDataError
         return BMS._decode_limits(BMS._LIMIT_FIELDS, self._msg)
 
@@ -108,6 +109,10 @@ class BMS(BaseBMS):
 
         if len(data) < BMS._MIN_FRAME_LEN or len(data) != BMS._MIN_FRAME_LEN + data[4]:
             self._log.debug("incorrect frame length %d", len(data))
+            return
+
+        if data[3] != BMS._READ_HOLDING:
+            self._log.debug("unexpected Modbus function %02x", data[3])
             return
 
         if not self._check_integrity(
@@ -126,6 +131,8 @@ class BMS(BaseBMS):
     async def _update(self) -> BMSSample:
         """Update battery status information."""
         await self._await_msg(BMS._HEAD + BMS._cmd_modbus(count=BMS._TELEMETRY_CNT))
+        if len(self._msg) != BMS._MIN_FRAME_LEN + 2 * BMS._TELEMETRY_CNT:
+            raise BMSDataError
 
         result: BMSSample = BMS._decode_data(BMS._FIELDS, self._msg)
         result["cell_voltages"] = BMS._decode_cells(
