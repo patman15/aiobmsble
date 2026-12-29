@@ -38,7 +38,10 @@ class BMS(BaseBMS):
     _MODEL_POS: Final[int] = 4  # model string follows the echo and two unidentified bytes
 
     _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
-        BMSDp("voltage", 2, 4, False, lambda x: x / 100, _CMD_LIVE),
+        BMSDp("current", 2, 2, False, lambda x: x / 100, _CMD_LIVE),
+        BMSDp("voltage", 4, 2, False, lambda x: x / 100, _CMD_LIVE),
+        BMSDp("cycle_charge", 14, 2, False, lambda x: x / 100, _CMD_LIVE),
+        BMSDp("battery_charging", 21, 1, False, lambda x: x == 1, _CMD_LIVE),
         BMSDp("battery_level", 22, 1, False, idx=_CMD_LIVE),
     )
 
@@ -116,4 +119,7 @@ class BMS(BaseBMS):
         for cmd in BMS._QUERIES:
             await self._query(cmd)
 
-        return BMS._decode_data(BMS._FIELDS, self._msg)
+        result: BMSSample = BMS._decode_data(BMS._FIELDS, self._msg)
+        if (current := result.get("current")) and not result.get("battery_charging"):
+            result["current"] = -current
+        return result

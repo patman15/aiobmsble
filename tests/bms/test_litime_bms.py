@@ -45,7 +45,12 @@ _PROTO_DEFS: Final[dict[int, bytes]] = {
 
 _RESULT_DEFS: Final[BMSSample] = {
     "voltage": 13.29,
+    "current": 0.0,  # reference frame is idle: pos 2-3 are 0x0000
+    "battery_charging": False,  # reference frame: pos 21 is 0
     "battery_level": 100,
+    "cycle_charge": 200,
+    "cycle_energy": 2658.0,
+    "power": 0.0,
     "problem": False,
 }
 
@@ -113,6 +118,46 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
     # query again to check already connected state
     await bms.update()
     assert bms.is_connected is keep_alive_fixture
+
+    await bms.disconnect()
+
+
+async def test_current_sign_and_charge_flag(
+    monkeypatch: pytest.MonkeyPatch, patch_bleak_client
+) -> None:
+    """Test that the current magnitude is signed by the charge flag (pos 21)."""
+
+    def _frame(current: int, flag: int) -> bytes:
+        frame = bytearray(_PROTO_DEFS[0xFB])
+        frame[2:4] = current.to_bytes(2, "big")
+        frame[21] = flag
+        return bytes(frame)
+
+    # discharge: magnitude 2.80 A, flag 0 -> negative current
+    monkeypatch.setattr(
+        MockLiTimeBleakClient, "_FRAMES", _PROTO_DEFS | {0xFB: _frame(280, 0)}
+    )
+    patch_bleak_client(MockLiTimeBleakClient)
+
+    bms = BMS(generate_ble_device())
+    sample: BMSSample = await bms.update()
+    assert sample.get("current") == -2.8
+    assert sample.get("battery_charging") is False
+    assert sample.get("power") == pytest.approx(-13.29 * 2.8, abs=0.01)
+
+    await bms.disconnect()
+
+    # recharge: magnitude 15.30 A, flag 1 -> positive current
+    monkeypatch.setattr(
+        MockLiTimeBleakClient, "_FRAMES", _PROTO_DEFS | {0xFB: _frame(1530, 1)}
+    )
+    patch_bleak_client(MockLiTimeBleakClient)
+
+    bms = BMS(generate_ble_device())
+    sample = await bms.update()
+    assert sample.get("current") == pytest.approx(15.3)
+    assert sample.get("battery_charging") is True
+    assert sample.get("power") == pytest.approx(13.29 * 15.3, abs=0.01)
 
     await bms.disconnect()
 
