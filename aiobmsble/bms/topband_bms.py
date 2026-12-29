@@ -37,6 +37,7 @@ class BMS(BaseBMS):
     FIELDS: ClassVar[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp("voltage", 0, 4, False, lambda x: x / 1000),
         BMSDp("current", 4, 4, True, lambda x: x / 1000),
+        BMSDp("full_charge", 8, 4, True, lambda x: x / 1000),
         BMSDp("cycles", 12, 2, False),
         BMSDp("battery_level", 14, 2, False),
         BMSDp("temperatures", 16, 2, False, lambda x: [TS(round(x / 10 - 273.15, 3))]),

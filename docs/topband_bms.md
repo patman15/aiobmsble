@@ -35,7 +35,7 @@ The following fields are decoded from the BMS response using `BMSDp` entries:
 |---|---|---|---|---|
 | `voltage` | 0 | 4 bytes | Unsigned | `x / 1000` (mV to V)
 | `current` | 4 | 4 bytes | Signed | `x / 1000` (mA to A)
-| measured capacity | 8 | 4 bytes | Unsigned | `x / 1000` (mAh to Ah)
+| `full charge` | 8 | 4 bytes | Unsigned | `x / 1000` (mAh to Ah)
 | `cycles` | 12 | 2 bytes | Unsigned | Raw value
 | `battery_level` | 14 | 2 bytes | Unsigned | Raw percentage (0-100)
 | `temperatures` | 16 | 2 bytes | Unsigned | `[TS(round(x / 10 - 273.15, 3))]` (raw to °C)

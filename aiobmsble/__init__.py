@@ -335,6 +335,7 @@ class BatterySample(TypedDict, total=False):
     cycle_energy: float  # [Wh]
     delta_cell_voltage: float  # [V]
     design_capacity: int  # [Ah]
+    full_charge: float  # [Ah] full charge capacity (FCC)
     power: float  # [W] (positive: charging)
     temp_count: int  # [#]
     temperatures: list[TempSensor]  # [°C]

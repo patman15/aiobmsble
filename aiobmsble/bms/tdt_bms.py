@@ -55,6 +55,7 @@ class BMS(BaseBMS):
             0x8C,
         ),
         BMSDp("cycle_charge", 4, 2, False, lambda x: x / 10, 0x8C),
+        BMSDp("full_charge", 6, 2, False, lambda x: x / 10, 0x8C),
         BMSDp("battery_level", 12, 2, False, idx=0x8C),
         BMSDp("cycles", 8, 2, False, idx=0x8C),
         BMSDp("design_capacity", 10, 2, False, lambda x: x // 10, 0x8C),
@@ -70,6 +71,7 @@ class BMS(BaseBMS):
             0x8C,
         ),
         BMSDp("cycle_charge", 4, 2, False, idx=0x8C),
+        BMSDp("full_charge", 6, 2, False, idx=0x8C),
         BMSDp("design_capacity", 10, 2, False, idx=0x8C),
     )
 

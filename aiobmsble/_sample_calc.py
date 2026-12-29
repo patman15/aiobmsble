@@ -9,7 +9,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from functools import lru_cache
 from statistics import fmean
-from typing import Any, Final, cast, get_type_hints
+from typing import Any, Final, Literal, cast, get_type_hints
 
 from aiobmsble import BMSSample, PackSample
 from aiobmsble.plugin import BMSPackValue, BMSValue, CommonValue
@@ -63,15 +63,37 @@ def _c_cell_count(data: _Sample) -> bool:
     return True
 
 
+# Capacity keys in order of preference: the first one present in a sample is used
+_CAPACITY_SEQUENCE: Final[tuple[BMSValue, ...]] = ("full_charge", "design_capacity")
+
+
+def _reference_capacity(data: _Sample) -> float | None:
+    """Return the first available capacity along `_CAPACITY_SEQUENCE`, None if none is present."""
+    for key in _CAPACITY_SEQUENCE:
+        if key in data:
+            return cast("float", _as_dict(data)[key])
+    return None
+
+
 def _c_cycle_charge(data: _Sample) -> bool:
-    data["cycle_charge"] = (data.get("design_capacity", 0) * data.get("battery_level", 0)) / 100
+    if (capacity := _reference_capacity(data)) is None:
+        return False
+    data["cycle_charge"] = round(capacity * data.get("battery_level", 0) / 100, 3)
     return True
 
 
 def _c_battery_level(data: _Sample) -> bool:
+    if not (capacity := _reference_capacity(data)):
+        return False
+    data["battery_level"] = round(data.get("cycle_charge", 0) / capacity * 100, 1)
+    return True
+
+
+def _c_battery_health(data: _Sample) -> bool:
     if not (design_capacity := data.get("design_capacity", 0)):
         return False
-    data["battery_level"] = round(data.get("cycle_charge", 0) / design_capacity * 100, 1)
+    health: Final[float] = data.get("full_charge", 0) / design_capacity * 100
+    data["battery_health"] = min(round(health, 1), 100.0)
     return True
 
 
@@ -122,8 +144,9 @@ _COMMON_CALCS: Final[tuple[_C, ...]] = (
     _C("voltage", _fs("cell_voltages"), _c_voltage),
     _C("delta_cell_voltage", _fs("cell_voltages"), _c_delta_cell_voltage),
     _C("cell_count", _fs("cell_voltages"), _c_cell_count),
-    _C("cycle_charge", _fs("design_capacity", "battery_level"), _c_cycle_charge),
-    _C("battery_level", _fs("design_capacity", "cycle_charge"), _c_battery_level),
+    _C("cycle_charge", _fs("battery_level"), _c_cycle_charge),
+    _C("battery_level", _fs("cycle_charge"), _c_battery_level),
+    _C("battery_health", _fs("full_charge", "design_capacity"), _c_battery_health),
     _C("cycle_energy", _fs("voltage", "cycle_charge"), _c_cycle_energy),
     _C("power", _fs("voltage", "current"), _c_power),
 )
@@ -218,6 +241,7 @@ _PACK_AGGREGATES: Final[dict[BMSPackValue, Callable[[list[Any]], Any]]] = {
     "cycle_charge": lambda v: round(sum(v), 3),
     "cycle_energy": lambda v: round(sum(v), 3),
     "design_capacity": sum,
+    "full_charge": lambda v: round(sum(v), 3),
     "cycles": max,
     "delta_cell_voltage": max,
     "voltage": lambda v: round(fmean(v), 3),
@@ -242,13 +266,14 @@ def _aggregate_packs(data: BMSSample, packs: list[PackSample]) -> None:
         if _can_calc(field):
             data[field] = aggregate(_pvalues(field))
 
-    if _can_calc("battery_level") and (capacity := data.get("design_capacity")):
+    weight: Final[Literal["full_charge", "design_capacity"]] = (
+        "full_charge" if all("full_charge" in pack for pack in packs) else "design_capacity"
+    )
+    if _can_calc("battery_level") and (capacity := data.get(weight)):
         data["battery_level"] = round(
             sum(
                 lev * cap
-                for lev, cap in zip(
-                    _pvalues("battery_level"), _pvalues("design_capacity"), strict=True
-                )
+                for lev, cap in zip(_pvalues("battery_level"), _pvalues(weight), strict=True)
             )
             / capacity,
             1,

@@ -24,6 +24,7 @@ _RESULT_DEFS: BMSSample = {
     "current": -4.23,
     "voltage": 53.01,
     "cycle_charge": 74.0,
+    "full_charge": 100.0,
     "design_capacity": 100,
     "battery_level": 74,
     "battery_health": 100,

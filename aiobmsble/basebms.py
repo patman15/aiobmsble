@@ -129,7 +129,7 @@ class BaseBMS(ABC):
     _MAX_RETRY: Final[int] = 3  # max number of retries for data requests
     _MAX_TIMEOUT_FACTOR: Final[int] = 8  # limit timeout increase to 8x
     _NON_NEGATIVE: Final[frozenset[str]] = frozenset(
-        {"cycles", "cycle_energy", "design_capacity", "runtime", "total_charge"}
+        {"cycles", "cycle_energy", "design_capacity", "full_charge", "runtime", "total_charge"}
     )
     # decoding of problem_code, empty: not supported
     _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = ()
