@@ -33,7 +33,7 @@ _RESULT_DEFS: Final[BMSSample] = {
     "cell_count": 22,
     "temp_count": 4,
     "voltage": 50.88,
-    "current": 2.1,
+    "current": -2.1,
     "battery_level": 10,
     "battery_health": 100,
     "cycle_charge": 9.957766,
@@ -41,7 +41,8 @@ _RESULT_DEFS: Final[BMSSample] = {
     "total_charge": 15265,
     "cycles": 190,
     "cycle_energy": 506.651,
-    "power": 106.0,
+    "power": -106.0,
+    "runtime": 17070,
     "battery_charging": False,
     "cell_voltages": [
         2.334,
@@ -371,5 +372,40 @@ async def test_fet_states(
     bms = BMS(generate_ble_device())
 
     assert await bms.update() == _RESULT_DEFS | expected
+
+    await bms.disconnect()
+
+
+async def test_charging(
+    monkeypatch: pytest.MonkeyPatch, patch_bms_timeout, patch_bleak_client
+) -> None:
+    """Test that current and power are positive while charging (ANT-BLE20PHUB, 8 cells)."""
+
+    patch_bms_timeout()
+    monkeypatch.setattr(
+        MockANTBleakClient,
+        "RESP",
+        MockANTBleakClient.RESP
+        | {
+            0x1: (
+                b"\x7e\xa1\x11\x00\x00\x7e\x05\x02\x02\x08\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+                b"\xc4\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x0b\x0d\x08\x0d\x0e\x0d"
+                b"\x02\x0d\x15\x0d\x11\x0d\x15\x0d\xf7\x0c\xd8\xff\xd8\xff\x12\x00\x13\x00\x6d\x0a"
+                b"\x83\xff\x1b\x00\x64\x00\x01\x01\x00\x00\x40\x67\x9a\x0e\x67\xdd\x25\x04\xff\xa5"
+                b"\xbe\x01\xb3\xfe\xff\xff\x58\x66\xbb\x03\x00\x00\x00\x00\x15\x0d\x05\x00\xf7\x0c"
+                b"\x08\x00\x1e\x00\x0a\x0d\xff\xff\x80\x00\x7c\x00\xaa\x02\xf2\xfa\x42\x8e\xd4\x01"
+                b"\xbd\xbd\xa8\x01\xe0\xef\x99\x01\x94\x6f\xa7\x00\x8c\xe1\xaa\x55"
+            )
+        },
+    )
+    patch_bleak_client(MockANTBleakClient)
+
+    bms = BMS(generate_ble_device())
+    result: Final[BMSSample] = await bms.update()
+
+    assert result["battery_charging"] is True
+    assert result["current"] == 12.5
+    assert result["power"] == 333.0
+    assert "runtime" not in result
 
     await bms.disconnect()
