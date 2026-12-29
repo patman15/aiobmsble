@@ -167,7 +167,12 @@ async def test_update(patch_bleak_client, ogt_bms_name: str, keep_alive_fixture:
 
 
 @pytest.mark.parametrize("count", [0, 4, 16], ids=["none", "4s", "16s"])
-async def test_cells(monkeypatch: pytest.MonkeyPatch, patch_bleak_client, count) -> None:
+async def test_cells(
+    monkeypatch: pytest.MonkeyPatch,
+    patch_bleak_client,
+    count,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     """Test OGT BMS data update for different cell count (16 max)."""
 
     monkeypatch.setattr(
@@ -198,6 +203,7 @@ async def test_cells(monkeypatch: pytest.MonkeyPatch, patch_bleak_client, count)
             "cell_count": count,
             "cell_voltages": [3.306, 3.305, 3.304, 3.303] * (count // 4),
         }
+        assert f"cell count: {count}" in caplog.text
     else:
         with pytest.raises(BMSDataError):
             await bms.update()

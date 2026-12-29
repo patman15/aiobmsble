@@ -183,10 +183,13 @@ class BMS(BaseBMS):
                 if self._response.reg <= 0:
                     if not cell_reg or cell_reg < self._cell_count:
                         raise BMSDataError
-                    self._log.debug("cell count: %i", cell_reg + 1)
+                    self._log.debug("cell count: %i", cell_reg)
                     self._cell_count = self._cell_count or cell_reg
                     break
                 result.setdefault("cell_voltages", []).append(self._response.value / 1000)
+            else: # All 16 cell registers returned valid data
+                self._cell_count = 16
+                self._log.debug("cell count: 16")
 
         # remove remaining runtime if battery is charging
         if result.get("runtime") == 0xFFFF * 60:
