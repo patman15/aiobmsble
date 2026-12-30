@@ -894,6 +894,8 @@ class BaseBMS(ABC):
                 if self._PROBLEMS and "problem_code" in data:
                     data["problems"] = decode_problems(data["problem_code"], self._PROBLEMS)
                 self._add_missing_values(data, self._raw_values())
+
+        self._log.debug("BMS sample %s", data)
         return data
 
     @final
