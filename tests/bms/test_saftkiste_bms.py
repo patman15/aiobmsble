@@ -51,6 +51,7 @@ _PROTO_DEFS: Final[dict[bytes, bytes]] = {
 
 _RESULT_DEFS: Final[BMSSample] = {
     "battery_charging": False,
+    "battery_health": 100.0,
     "cell_count": 4,
     "cell_voltages": [
         3.46,
@@ -62,6 +63,7 @@ _RESULT_DEFS: Final[BMSSample] = {
     "cycles": 33,
     "delta_cell_voltage": 0.006,
     "design_capacity": 300,
+    "full_charge": 300.0,
     "power": -1.522,
     "problem": False,
     "voltage": 13.836,

@@ -39,7 +39,7 @@ _RESULT_DEFS: Final[BMSSample] = {
     "voltage": 13.44,
     "battery_level": 64,
     "cycle_charge": 217.32,
-    "design_capacity": 337,
+    "full_charge": 337.15,
     "battery_health": 100,
     "cycles": 3,
     "charge_mosfet": True,

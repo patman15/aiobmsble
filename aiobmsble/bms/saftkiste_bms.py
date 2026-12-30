@@ -35,6 +35,7 @@ class BMS(BaseBMS):
     _SECRET_LEN: Final[int] = 6  # secret is 6 uppercase letters or digits
     _VALID_RSP: Final[frozenset[int]] = frozenset({0x0, 0x2, 0x3, 0x10, 0x43})
     _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
+        BMSDp("full_charge", 3, 4, False, lambda x: x / 1000, 0x2),
         BMSDp("cycle_charge", 7, 4, False, lambda x: x / 1000, 0x2),
         BMSDp("design_capacity", 11, 2, False, lambda x: x, 0x2),
         BMSDp("voltage", 13, 2, False, lambda x: x / 1000, 0x2),

@@ -39,9 +39,9 @@ class BMS(BaseBMS):
     _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp("voltage", 2, 2, False, lambda x: x / 100),
         BMSDp("battery_level", 4, 2, False),
-        BMSDp("cycle_charge", 8, 2, False, lambda x: x / 100),
-        BMSDp("design_capacity", 10, 2, False, lambda x: x // 100),
         BMSDp("battery_health", 6, 2, False),
+        BMSDp("cycle_charge", 8, 2, False, lambda x: x / 100),
+        BMSDp("full_charge", 10, 2, False, lambda x: x / 100),
         BMSDp("cycles", 14, 2, False),
         BMSDp("charge_mosfet", 24, 2, False, lambda x: bool(x & BMS._CHARGE_MOS_BIT)),
         BMSDp("discharge_mosfet", 24, 2, False, lambda x: bool(x & BMS._DISCHARGE_MOS_BIT)),
