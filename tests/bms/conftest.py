@@ -28,6 +28,16 @@ def check_sample_types(monkeypatch: pytest.MonkeyPatch) -> None:
                 f"{type(self).__name__}: {key} has wrong type {type(value).__name__}; "
                 f"expected {hints[key]}"
             )
+        name: str = type(self).__name__
+        if "current" in result and "power" in result:
+            current, power = result["current"], result["power"]
+            assert current * power >= 0, (
+                f"{name}: current ({current}) and power ({power}) have different signs"
+            )
+        if "current" in result and "battery_charging" in result and result["current"] < 0:
+            assert result["battery_charging"] is False, (
+                f"{name}: battery_charging must be False for negative current ({result['current']})"
+            )
         return result
 
     monkeypatch.setattr(BaseBMS, "update", _checked_update)
