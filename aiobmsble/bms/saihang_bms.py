@@ -91,11 +91,7 @@ class BMS(BaseBMS):
     @override
     async def _fetch_limits(self) -> BMSLimits:
         """Fetch the protection thresholds from the threshold register block."""
-        await self._await_msg(
-            BMS._HEAD + BMS._cmd_modbus(addr=BMS._LIMIT_ADDR, count=BMS._LIMIT_CNT)
-        )
-        if len(self._msg) != BMS._MIN_FRAME_LEN + 2 * BMS._LIMIT_CNT:
-            raise BMSDataError
+        await self._await_cmd_resp(addr=BMS._LIMIT_ADDR, count=BMS._LIMIT_CNT)
         return BMS._decode_limits(BMS._LIMIT_FIELDS, self._msg)
 
     @override
@@ -127,12 +123,15 @@ class BMS(BaseBMS):
         self._msg = bytes(data)
         self._msg_event.set()
 
+    async def _await_cmd_resp(self, *, addr: int = 0, count: int = 0) -> None:
+        await self._await_msg(BMS._HEAD + BMS._cmd_modbus(addr=addr, count=count))
+        if len(self._msg) != BMS._MIN_FRAME_LEN + 2 * count:
+            raise BMSDataError
+
     @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
-        await self._await_msg(BMS._HEAD + BMS._cmd_modbus(count=BMS._TELEMETRY_CNT))
-        if len(self._msg) != BMS._MIN_FRAME_LEN + 2 * BMS._TELEMETRY_CNT:
-            raise BMSDataError
+        await self._await_cmd_resp(count=BMS._TELEMETRY_CNT)
 
         result: BMSSample = BMS._decode_data(BMS._FIELDS, self._msg)
         result["cell_voltages"] = BMS._decode_cells(
