@@ -52,7 +52,7 @@ TX_UUID: Final[str | None] = BMS.GATT.tx
 _RESULT_DEFS: Final[BMSSample] = {
     "voltage": 13.24,
     "current": -4.8,
-    "power": 63.0,
+    "power": -63.0,
     "battery_level": 91,
     "battery_health": 99,
     "design_capacity": 100,
