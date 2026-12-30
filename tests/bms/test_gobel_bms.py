@@ -452,7 +452,9 @@ async def test_unexpected_data_ignored(monkeypatch: pytest.MonkeyPatch, patch_bl
     await bms.disconnect()
 
 
-async def test_short_initial_frame(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) -> None:
+async def test_short_initial_frame(
+    monkeypatch: pytest.MonkeyPatch, patch_bleak_client, caplog: pytest.LogCaptureFixture
+) -> None:
     """Test handling of short initial frame that needs more data."""
 
     class MockMinFrameBleakClient(MockGobelBleakClient):
@@ -467,8 +469,10 @@ async def test_short_initial_frame(monkeypatch: pytest.MonkeyPatch, patch_bleak_
             """Issue write command and send short initial frame then rest."""
             await MockBleakClient.write_gatt_char(self, char_specifier, data, response)
             assert self._notify_callback is not None
-            # First send a very short frame (MIN_FRAME_LEN=5)
+            # First send a very short frame (less than MIN_FRAME_LEN=5)
             full_response = bytearray(self._RESP)
+            self._notify_callback("MockMinFrameBleakClient", full_response[:3])
+            # send new short frame fragment
             self._notify_callback("MockMinFrameBleakClient", full_response[:5])
             # Then send the rest
             self._notify_callback("MockMinFrameBleakClient", full_response[5:])
@@ -478,5 +482,6 @@ async def test_short_initial_frame(monkeypatch: pytest.MonkeyPatch, patch_bleak_
 
     bms = BMS(generate_ble_device())
     assert await bms.update() == _RESULT_MAIN_DATA
+    assert "unexpected data, ignoring: 01 03 76" in caplog.text
 
     await bms.disconnect()

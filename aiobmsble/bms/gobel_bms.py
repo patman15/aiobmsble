@@ -134,12 +134,8 @@ class BMS(BaseBMS):
             self._frame.clear()
             return
 
-        self._frame.extend(data)
         self._log.debug("RX BLE data (%s): %s", "start" if not self._frame else "cnt.", data)
-
-        # Check if we have enough data for minimum frame
-        if len(self._frame) < BMS._MIN_FRAME_LEN:
-            return
+        self._frame.extend(data)
 
         # Check for error response
         if self._frame[1] == (BMS._FUNC_READ | 0x80):
