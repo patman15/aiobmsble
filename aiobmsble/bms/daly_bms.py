@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, ClassVar, Final, NamedTuple, override
 
 from aiobmsble import BMSInfo, BMSSample, TempSensor, TSKind
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.exceptions import BMSDataError, BMSTimeoutError
+from aiobmsble.exceptions import BMSTimeoutError
 from aiobmsble.plugin import (
     BMSDp,
     BMSValue,
@@ -113,6 +113,7 @@ class BMS(BaseBMS):
         """Initialize private BMS members."""
         self._proto: _Proto = _Proto.D2
         self._msg: bytes = b""
+        self._exp_len: int = 0  # expected payload length of the pending request
         self._fet_avail: bool | None = None
 
     @staticmethod
@@ -127,10 +128,15 @@ class BMS(BaseBMS):
             for pattern in ("DL-*", "JHB-*", "LC???S-*")
         )
 
+    async def _request(self, cmd: _DCmd) -> None:
+        """Send a read command and wait for the response with matching length."""
+        self._exp_len = cmd.length * 2
+        await self._await_msg(BMS._cmd_modbus(self._proto, *cmd))
+
     @override
     async def _fetch_device_info(self) -> BMSInfo:
         """Fetch the device information via BLE."""
-        await self._await_msg(BMS._cmd_modbus(self._proto, *BMS._PROTOS[self._proto].info))
+        await self._request(BMS._PROTOS[self._proto].info)
         if self._msg[0] == BMS._PROTOS[_Proto.X81].resp:
             return {
                 "sw_version": b2str(self._msg[3:31]),
@@ -150,9 +156,7 @@ class BMS(BaseBMS):
         await super()._init_connection(char_notify)
         for self._proto in BMS._PROTOS:
             try:
-                await self._await_msg(
-                    BMS._cmd_modbus(self._proto, *BMS._PROTOS[self._proto].cmds[0])
-                )
+                await self._request(BMS._PROTOS[self._proto].cmds[0])
                 self._log.debug("detected protocol: 0x%X", self._proto)
                 if BMS._PROTOS[self._proto].mos is None:
                     self._fet_avail = False
@@ -185,6 +189,11 @@ class BMS(BaseBMS):
         ):
             return
 
+        # slow devices answer retried requests repeatedly, drop responses to previous requests
+        if data[2] != self._exp_len:
+            self._log.debug("unexpected response length %i (expected %i)", data[2], self._exp_len)
+            return
+
         self._msg = bytes(data)
         self._msg_event.set()
 
@@ -196,7 +205,7 @@ class BMS(BaseBMS):
         if self._fet_avail in (True, None) and proto_def.mos is not None:
             try:
                 # request MOS temperature (possible: response, stuck response, no response)
-                await self._await_msg(BMS._cmd_modbus(self._proto, *proto_def.mos))
+                await self._request(proto_def.mos)
 
                 if self._fet_avail is None and self._msg[
                     BMS._MOSTEMP_POS : BMS._MOSTEMP_POS + 2
@@ -221,14 +230,8 @@ class BMS(BaseBMS):
 
         rt_msgs: dict[int, bytes] = {}
         for cmd in proto_def.cmds:
-            await self._await_msg(BMS._cmd_modbus(self._proto, *cmd))
-            if self._msg[2] // 2 != cmd.length:
-                self._log.debug("incorrect response %i", self._msg[2])
-                break
+            await self._request(cmd)
             rt_msgs[cmd.length] = self._msg
-
-        if len(rt_msgs) != len(proto_def.cmds):
-            raise BMSDataError
 
         result |= BMS._decode_data(proto_def.fields, rt_msgs, start=BMS._HEAD_LEN)
 
