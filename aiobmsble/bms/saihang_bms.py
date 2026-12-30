@@ -31,7 +31,7 @@ class BMS(BaseBMS):
     GATT: ClassVar[GattDef] = GattDef(services=("fffa",), rx="fffc", tx="fffb")
     _HEAD: Final[bytes] = b"\xa5\xa5"  # beginning of frame
     _MIN_FRAME_LEN: Final[int] = 7  # min frame length, including SOF and CRC
-    _READ_HOLDING: Final[int] = 0x03
+    _FCT_READ: Final[int] = 0x03
     _MAX_TEMP: Final[int] = 10
     _MAX_CELLS: Final[int] = 20
     # threshold registers 0x3E..0x51 (frame offsets 129..168)
@@ -111,7 +111,7 @@ class BMS(BaseBMS):
             self._log.debug("incorrect frame length %d", len(data))
             return
 
-        if data[3] != BMS._READ_HOLDING:
+        if data[3] != BMS._FCT_READ:
             self._log.debug("unexpected Modbus function %02x", data[3])
             return
 
