@@ -138,7 +138,8 @@ class BMS(BaseBMS):
 
         result: BMSSample = BMS._decode_data(BMS._FIELDS, self._msg, start=3)
         # power register is absolute, sign follows the current direction
-        result["power"] = result.get("power", 0) * (-1 if result.get("current", 0) < 0 else 1)
+        if (power := result.get("power")):
+            result["power"] = power * (-1 if power < 0 else 1)
         # Modbus exposes only min/max cell aggregates (0x1018, 0x1019), not per-cell values.
         result["cell_voltages"] = BMS._decode_cells(self._msg, CellDp(values=2, start=7))
         result["temperatures"] = BMS._decode_temp(self._msg, TempDp(start=11, values=2, divider=10))
