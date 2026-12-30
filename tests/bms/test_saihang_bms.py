@@ -178,11 +178,19 @@ def test_gatt_tx() -> None:
         (b"\xa5\xa5\x00\x03\x90\x71\x5c", TimeoutError),
         (b"\xa5\xa6" + MockSaihangBleakClient._RESP[2:], TimeoutError),
         (
-            MockSaihangBleakClient._RESP[:3] + b"\x04" + MockSaihangBleakClient._RESP[4:],
+            MockSaihangBleakClient._RESP[:3]
+            + b"\x04"
+            + MockSaihangBleakClient._RESP[4:-2]
+            + b"\x37\x6e",
             TimeoutError,
         ),
         (MockSaihangBleakClient._RESP[:-2] + b"\x00\x00", TimeoutError),
-        (b"\xa5\xa5\x00\x03\x89" + MockSaihangBleakClient._RESP[5:-2] + b"\xfc\x79", TimeoutError),
+        (
+            b"\xa5\xa5\x00\x03\x89"
+            + MockSaihangBleakClient._RESP[5:-2]
+            + b"\xf1\x3f",
+            TimeoutError,
+        ),
         (MockSaihangBleakClient._LIMITS, BMSDataError),
     ],
     ids=[
