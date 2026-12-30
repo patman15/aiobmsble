@@ -166,34 +166,24 @@ async def test_limits_truncated(
     await bms.disconnect()
 
 
-async def test_mismatched_replies(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) -> None:
-    """A late reply to one read must not be decoded as the other register block."""
-    telemetry, limits = MockSaihangBleakClient._RESP, MockSaihangBleakClient._LIMITS
-    monkeypatch.setattr(MockSaihangBleakClient, "_RESP", limits)
-    monkeypatch.setattr(MockSaihangBleakClient, "_LIMITS", telemetry)
-    patch_bleak_client(MockSaihangBleakClient)
-
-    async with BMS(generate_ble_device(), config=BMSConfig(keep_alive=True)) as bms:
-        with pytest.raises(BMSDataError):
-            await bms.limits()
-        with pytest.raises(BMSDataError):
-            await bms.update()
-
-
 def test_gatt_tx() -> None:
     """Check the write characteristic used for register reads."""
     assert BMS.GATT.tx == "fffb"
 
 
 @pytest.mark.parametrize(
-    ("wrong_response"),
+    ("wrong_response", "exp_exception"),
     [
-        b"",
-        b"\xa5\xa5\x00\x03\x90\x71\x5c",
-        b"\xa5\xa6" + MockSaihangBleakClient._RESP[2:],
-        MockSaihangBleakClient._RESP[:3] + b"\x04" + MockSaihangBleakClient._RESP[4:],
-        MockSaihangBleakClient._RESP[:-2] + b"\x00\x00",
-        b"\xa5\xa5\x00\x03\x89" + MockSaihangBleakClient._RESP[5:-2] + b"\xfc\x79",
+        (b"", TimeoutError),
+        (b"\xa5\xa5\x00\x03\x90\x71\x5c", TimeoutError),
+        (b"\xa5\xa6" + MockSaihangBleakClient._RESP[2:], TimeoutError),
+        (
+            MockSaihangBleakClient._RESP[:3] + b"\x04" + MockSaihangBleakClient._RESP[4:],
+            TimeoutError,
+        ),
+        (MockSaihangBleakClient._RESP[:-2] + b"\x00\x00", TimeoutError),
+        (b"\xa5\xa5\x00\x03\x89" + MockSaihangBleakClient._RESP[5:-2] + b"\xfc\x79", TimeoutError),
+        (MockSaihangBleakClient._LIMITS, BMSDataError),
     ],
     ids=[
         "empty",
@@ -202,6 +192,7 @@ def test_gatt_tx() -> None:
         "wrong_function",
         "wrong_CRC",
         "wrong_length",
+        "wrong_reply",
     ],
 )
 async def test_invalid_response(
@@ -209,6 +200,7 @@ async def test_invalid_response(
     patch_bleak_client,
     patch_bms_timeout,
     wrong_response: bytes,
+    exp_exception: type[Exception],
 ) -> None:
     """Test data up date with BMS returning invalid data."""
 
@@ -219,7 +211,7 @@ async def test_invalid_response(
     bms = BMS(generate_ble_device())
 
     result: BMSSample = {}
-    with pytest.raises(TimeoutError):
+    with pytest.raises(exp_exception):
         result = await bms.update()
 
     assert not result
