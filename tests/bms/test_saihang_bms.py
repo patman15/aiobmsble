@@ -6,7 +6,7 @@ License: Apache-2.0, http://www.apache.org/licenses/
 """
 
 from collections.abc import Buffer
-from typing import Final
+from typing import Final, override
 from uuid import UUID
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
@@ -91,7 +91,36 @@ class MockSaihangBleakClient(MockBleakClient):
 
         assert self._notify_callback, "write to characteristics but notification not enabled"
 
-        self._notify_callback("MockRoyPowBleakClient", bytearray(self._RESP))
+        for notification in self._responses():
+            self._notify_callback("MockSaihangBleakClient", bytearray(notification))
+
+    def _responses(self) -> tuple[bytes, ...]:
+        """Return the notifications sent as reply to a request."""
+        return (self._RESP,)
+
+
+class MockFragmentedBleakClient(MockSaihangBleakClient):
+    """Emulate a Saihang BMS that splits its reply over two notifications."""
+
+    # recorded from a 16 cell Saihang BMS via an ESPHome Bluetooth proxy
+    _FRAGMENTS: tuple[bytes, ...] = (
+        (
+            b"\xa5\xa5\x00\x03\x90\x00\x00\x00\xd9\x00\x00\x14\xbe\x00\x53\x00\x64\x00\x00\x21\x76\x00"
+            b"\x00\x28\x3e\x00\x00\x27\x10\x01\x4d\xff\xff\x00\x00\x00\x00\x26\x00\x00\x00\x00\x00\x00"
+            b"\x10\x0c\xf7\x0c\xf7\x0c\xf8\x0c\xf7\x0c\xf7\x0c\xf7\x0c\xf8\x0c\xf7\x0c\xf7\x0c\xf6\x0c"
+            b"\xf6\x0c\xf7\x0c\xf7\x0c\xf7\x0c\xf7\x0c\xf5\xff\xff\xff\xff\xff\xff\xff\xff\x00\x04\x0b"
+            b"\x6a\x0b\x65\x0b\x69"
+        ),
+        (
+            b"\x0b\x67\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\x0b\x5f\x0b\x6f\xff\xff\xff\xff"
+            b"\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\x00\x00\xdd\xe0\x00\x00\xe1\x00\x00\x00\xd3\x40"
+            b"\x00\x0a\x0e\x10\x0e\x42\x0d\x34\x00\x0a\x00\x00\xe4\x0b"
+        ),
+    )
+
+    @override
+    def _responses(self) -> tuple[bytes, ...]:
+        return self._FRAGMENTS
 
 
 async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
@@ -106,6 +135,57 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
     await bms.update()
     assert bms.is_connected is keep_alive_fixture
 
+    await bms.disconnect()
+
+
+async def test_fragmented_response(patch_bleak_client) -> None:
+    """Test that a reply split over two notifications is reassembled."""
+
+    patch_bleak_client(MockFragmentedBleakClient)
+
+    bms = BMS(generate_ble_device())
+
+    # query twice to verify that no data of the first reply is left over
+    for _ in range(2):
+        result: BMSSample = await bms.update()
+        assert result.get("voltage") == 53.1
+        assert result.get("current") == 2.17
+        assert result.get("cell_count") == 16
+        assert result.get("temperatures") == [
+            TS(19.2, TSKind.CELL),
+            TS(18.7, TSKind.CELL),
+            TS(19.1, TSKind.CELL),
+            TS(18.9, TSKind.CELL),
+            TS(18.1, TSKind.MOSFET),
+            TS(19.7, TSKind.AMBIENT),
+        ]
+
+    await bms.disconnect()
+
+
+@pytest.mark.parametrize(
+    "fragments",
+    [MockFragmentedBleakClient._FRAGMENTS[:1], MockFragmentedBleakClient._FRAGMENTS[1:]],
+    ids=["missing_end", "missing_start"],
+)
+async def test_incomplete_response(
+    monkeypatch: pytest.MonkeyPatch,
+    patch_bleak_client,
+    patch_bms_timeout,
+    fragments: tuple[bytes, ...],
+) -> None:
+    """Test that an incomplete reply is discarded and the next complete one is decoded."""
+
+    patch_bms_timeout()
+    patch_bleak_client(MockFragmentedBleakClient)
+    bms = BMS(generate_ble_device())
+
+    with monkeypatch.context() as ctx:
+        ctx.setattr(MockFragmentedBleakClient, "_FRAGMENTS", fragments)
+        with pytest.raises(TimeoutError):
+            await bms.update()
+
+    assert (await bms.update()).get("voltage") == 53.1
     await bms.disconnect()
 
 

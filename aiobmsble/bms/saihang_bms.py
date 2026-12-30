@@ -60,18 +60,33 @@ class BMS(BaseBMS):
     @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
-        self._log.debug("RX BLE data: %s", data)
+        if data.startswith(BMS._HEAD):
+            self._frame.clear()
 
-        if not data.startswith(BMS._HEAD):
+        self._frame.extend(data)
+        self._log.debug("RX BLE data (%s): %s", "start" if data == self._frame else "cnt.", data)
+
+        if not self._frame.startswith(BMS._HEAD):
             self._log.debug("incorrect SOF")
+            self._frame.clear()
             return
 
-        if len(data) < BMS._MIN_FRAME_LEN or len(data) != BMS._MIN_FRAME_LEN + data[4]:
-            self._log.debug("incorrect frame length %d", len(data))
+        # a reply can be split over several notifications, wait for the remaining data
+        if (
+            len(self._frame) < BMS._MIN_FRAME_LEN
+            or len(self._frame) < BMS._MIN_FRAME_LEN + self._frame[4]
+        ):
+            return
+
+        frame: Final[bytes] = bytes(self._frame)
+        self._frame.clear()
+
+        if len(frame) != BMS._MIN_FRAME_LEN + frame[4]:
+            self._log.debug("incorrect frame length %d", len(frame))
             return
 
         if not self._check_integrity(
-            data,
+            frame,
             crc_modbus,
             slice(2, -2),
             slice(-2, None),
@@ -79,7 +94,7 @@ class BMS(BaseBMS):
         ):
             return
 
-        self._msg = bytes(data)
+        self._msg = frame
         self._msg_event.set()
 
     @override
