@@ -128,5 +128,20 @@
       "MOBILEKTRO MLB-1280D-NT",
       "nRF connect (https://github.com/patman15/BMS_BLE-HA/issues/759)"
     ]
+  },
+  {
+    "advertisement": {
+      "local_name": "M-12V200Ah-0055",
+      "platform_data": [
+        "02:00:07:00:00:00"
+      ],
+      "rssi": -48,
+      "tx_power": 5
+    },
+    "type": "ej_bms",
+    "_comments": [
+      "MeritSun 12V 200Ah LiFePO4",
+      "source advmon (https://github.com/patman15/BMS_BLE-HA/issues/934)"
+    ]
   }
 ]

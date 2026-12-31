@@ -107,8 +107,9 @@ class BMS(BaseBMS):
                 "manufacturer_id": 22618,
                 "connectable": True,
             },
-            # Chins/MOBILEKTRO Battery "G-{voltage}V{capacity}Ah-{serial}"
-            MatcherPattern(local_name="G-[0-5][2-8]V[0-9]*A[Hh]-[0-9]*", connectable=True),
+            # Chins/MOBILEKTRO battery "G-{voltage}V{capacity}Ah-{serial}"
+            # Meritsun battery "M-{voltage}V{capacity}Ah-{serial}"
+            MatcherPattern(local_name="[MG]-[0-5][2-8]V[0-9]*A[Hh]-[0-9]*", connectable=True),
         )
 
     @override
