@@ -76,5 +76,19 @@
       "source advmon (https://github.com/patman15/BMS_BLE-HA/issues/794)",
       "uses POWERBELY app"
     ]
+  },
+  {
+    "advertisement": {
+      "local_name": "BG-FM-02-101",
+      "service_uuids": [
+        "0000ff00-0000-1000-8000-00805f9b34fb"
+      ],
+      "rssi": -74
+    },
+    "type": "braunpwr_bms",
+    "_comments": [
+      "source advmon (https://github.com/patman15/BMS_BLE-HA/issues/896)",
+      "BasenGreen BR-OW-LV-V2"
+    ]
   }
 ]

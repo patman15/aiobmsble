@@ -120,7 +120,7 @@ class BMS(BaseBMS):
                 manufacturer_id=0x7B,
                 connectable=True,
             )
-            for pattern in ("HSKS-*", "BL-*", "KS-*", "Vanvolt-*")
+            for pattern in ("BG-*", "BL-*", "HSKS-*", "KS-*", "Vanvolt-*")
         )
 
     @override
