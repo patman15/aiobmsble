@@ -87,7 +87,7 @@ class BMS(BaseBMS):
     @override
     def _init_state(self) -> None:
         """Initialize private BMS members."""
-        self._valid_reply: int = 0x00
+        self._exp_reply: set[int] = set()
         self._exp_len: int = 0
         self._msg: bytes = b""
 
@@ -231,7 +231,7 @@ class BMS(BaseBMS):
         if len(self._frame) != self._exp_len:
             self._log.debug("wrong data length (%i != %i)", len(self._frame), self._exp_len)
 
-        if self._frame[1] != self._valid_reply or self._frame[2] & 0x80:
+        if self._frame[1] not in self._exp_reply or self._frame[2] & 0x80:
             self._log.debug(
                 "unexpected response (type 0x%X, code: 0x%X)", self._frame[1], self._frame[2]
             )
@@ -259,9 +259,9 @@ class BMS(BaseBMS):
 
     async def _await_cmd_resp(self, cmd: int, data: bytes = b"") -> None:
         msg: Final[bytes] = BMS._cmd(cmd, data)
-        self._valid_reply = msg[2]
+        self._exp_reply = {msg[2]}
         await self._await_msg(msg)
-        self._valid_reply = 0x00
+        self._exp_reply.clear()
 
     @override
     async def _update(self) -> BMSSample:

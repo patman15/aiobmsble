@@ -642,7 +642,7 @@ async def test_wait_for_bms_ready(monkeypatch: pytest.MonkeyPatch, patch_bleak_c
     patch_bleak_client(MockJikongBleakClient)
 
     async def wait_for_ready(bms: BMS) -> None:
-        if bms._valid_reply == 0xC8 and not bms._bms_ready:
+        if 0xC8 in bms._exp_reply and not bms._bms_ready:
             ready_waited.append(True)
             bms._bms_ready = True
         await wait_event(bms)

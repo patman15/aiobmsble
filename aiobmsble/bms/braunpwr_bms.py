@@ -107,7 +107,7 @@ class BMS(BaseBMS):
     def _init_state(self) -> None:
         """Initialize private BMS members."""
         self._msg: dict[int, bytes] = {}
-        self._exp_reply: tuple[int] = (0x01,)
+        self._exp_reply: set[int] = {0x01}
 
     @staticmethod
     @override
@@ -127,7 +127,7 @@ class BMS(BaseBMS):
     async def _fetch_device_info(self) -> BMSInfo:
         """Fetch the device information via BLE."""
         for cmd in BMS._INIT_CMDS:
-            self._exp_reply = (cmd,)
+            self._exp_reply = {cmd}
             await self._await_msg(BMS._cmd(cmd))
         info: BMSInfo = {
             "sw_version": ".".join(str(x) for x in self._msg[0xF4][3:6]),
@@ -143,7 +143,7 @@ class BMS(BaseBMS):
 
     async def _fetch_optional_str(self, cmd: int) -> str:
         """Fetch an optional ASCII identity reply, return empty string if absent."""
-        self._exp_reply = (cmd,)
+        self._exp_reply = {cmd}
         self._msg.pop(cmd, None)
         with suppress(TimeoutError):
             await self._await_msg(BMS._cmd(cmd))
@@ -155,7 +155,7 @@ class BMS(BaseBMS):
         limits = BMSLimits()
         self._msg.clear()
         for cmd, length, fields in BMS._LIMIT_FIELDS:
-            self._exp_reply = (cmd,)
+            self._exp_reply = {cmd}
             await self._await_msg(BMS._cmd(cmd))
             payload: bytes = self._msg.get(cmd, b"")[3:-1]
             if len(payload) != length:
@@ -230,7 +230,7 @@ class BMS(BaseBMS):
         """Update battery status information."""
         self._msg.clear()
         for cmd in BMS._CMDS:
-            self._exp_reply = (cmd,)
+            self._exp_reply = {cmd}
             await self._await_msg(BMS._cmd(cmd))
 
         data: BMSSample = BMS._decode_data(BMS._FIELDS, self._msg)

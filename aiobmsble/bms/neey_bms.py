@@ -112,7 +112,7 @@ class BMS(BaseBMS):
         self._exp_len: int = BMS._MIN_FRAME
         self._msg: bytes = b""
         self._proto: str = "v1"
-        self._valid_reply: int = BMS._CELL_INFO_TAG
+        self._exp_reply: set[int] = {BMS._CELL_INFO_TAG}
 
     @staticmethod
     @override
@@ -130,9 +130,9 @@ class BMS(BaseBMS):
     @override
     async def _fetch_device_info(self) -> BMSInfo:
         """Fetch the device information via BLE."""
-        self._valid_reply = 0x01
+        self._exp_reply = {0x01}
         await self._await_msg(self._cmd(b"\x01"))
-        self._valid_reply = BMS._CELL_INFO_TAG
+        self._exp_reply = {BMS._CELL_INFO_TAG}
         if (model := b2str(self._msg[8:24])).startswith("EK-B"):
             self._proto = "v2"
 
@@ -149,7 +149,7 @@ class BMS(BaseBMS):
         """Initialize RX/TX characteristics and protocol state."""
         await super()._init_connection(char_notify)
         await self._fetch_device_info()
-        self._valid_reply = BMS._CELL_INFO_TAG  # cell information
+        self._exp_reply = {BMS._CELL_INFO_TAG}  # cell information
 
     @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
@@ -188,7 +188,7 @@ class BMS(BaseBMS):
             return
 
         # check that message type is expected
-        if self._frame[BMS._TYPE_POS] != self._valid_reply:
+        if self._frame[BMS._TYPE_POS] not in self._exp_reply:
             self._log.debug(
                 "unexpected message type 0x%X (length %i): %s",
                 self._frame[BMS._TYPE_POS],

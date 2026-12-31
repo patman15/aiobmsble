@@ -80,7 +80,7 @@ class BMS(BaseBMS):
         """Initialize private BMS members."""
         self._msg: dict[int, bytes] = {}
         self._cmd_heads: set[int] = BMS._CMD_HEADS
-        self._valid_reply: int = 0  # expected reply type
+        self._exp_reply: set[int] = set()
         self._exp_len: int = 0
         self._fields: tuple[BMSDp[BMSValue], ...] = BMS._FIELDS
         self._crc_fix: bool | None = None  # disable CRC for 0x8D messages (BMS bug!)
@@ -114,7 +114,7 @@ class BMS(BaseBMS):
         """Fetch the device information via BLE."""
         for head in self._cmd_heads:
             try:
-                self._valid_reply = BMS._DEVICE_INFO_MSG
+                self._exp_reply = {BMS._DEVICE_INFO_MSG}
                 await self._await_msg(BMS._cmd(BMS._DEVICE_INFO_MSG, cmd_head=head))
                 break
             except TimeoutError:
@@ -183,7 +183,7 @@ class BMS(BaseBMS):
             self._frame.clear()
             return
 
-        if self._frame[4] or self._frame[5] != self._valid_reply:
+        if self._frame[4] or self._frame[5] not in self._exp_reply:
             self._log.debug("unexpected BMS reply (error code: 0x%X)", self._frame[4])
             self._frame.clear()
             return
@@ -227,7 +227,7 @@ class BMS(BaseBMS):
         for head in self._cmd_heads:
             try:
                 for cmd in BMS._CMDS:
-                    self._valid_reply = cmd
+                    self._exp_reply = {cmd}
                     await self._await_msg(BMS._cmd(cmd, cmd_head=head))
                 if len(self._cmd_heads) > 1:
                     self._log.debug("detected command head: 0x%X", head)

@@ -73,7 +73,7 @@ class BMS(BaseBMS):
     def _init_state(self) -> None:
         """Initialize BMS."""
         self._data_final: dict[int, dict[int, bytes]] = {}
-        self._exp_reply: bytes = b""
+        self._exp_prefix: bytes = b""
         self._disconnect_event: asyncio.Event = asyncio.Event()
         self._ch_b_event: asyncio.Event = asyncio.Event()
         self._ch_c_event: asyncio.Event = asyncio.Event()
@@ -123,7 +123,7 @@ class BMS(BaseBMS):
 
         await super()._init_connection(char_notify)
 
-        self._exp_reply = b"MST+AEN"
+        self._exp_prefix = b"MST+AEN"
         try:
             await self._await_msg(
                 b"APP+AEN" + (f"={self._cfg.secret}".encode("ASCII") if self._cfg.secret else b""),
@@ -134,7 +134,7 @@ class BMS(BaseBMS):
                 raise BMSAuthError from exc
             raise
 
-        self._exp_reply = b"MST+NET="
+        self._exp_prefix = b"MST+NET="
         await self._await_msg(b"APP+NET", await_notify=True)
         self._msg_event.clear()
 
@@ -172,8 +172,8 @@ class BMS(BaseBMS):
             self._disconnect_event.set()
             return
 
-        if self._exp_reply and bytes(data).startswith(self._exp_reply):
-            self._exp_reply = b""
+        if self._exp_prefix and bytes(data).startswith(self._exp_prefix):
+            self._exp_prefix = b""
             self._msg_event.set()
             return
 
@@ -224,7 +224,7 @@ class BMS(BaseBMS):
         if not self._msg_event.is_set():
             self._log.debug("requesting data update")
             self._data_final.clear()
-            self._exp_reply = b"MST+DCO="
+            self._exp_prefix = b"MST+DCO="
             await self._await_msg(b"APP+RDN=1")
             self._msg_event.clear()
 
