@@ -12,7 +12,7 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 
 from aiobmsble import BMSInfo, BMSSample, TempSensor as TS
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.exceptions import BMSTimeoutError
+from aiobmsble.exceptions import BMSDataError, BMSTimeoutError
 from aiobmsble.plugin import BMSDp, BMSValue, GattDef, MatcherPattern
 
 
@@ -74,6 +74,7 @@ class BMS(BaseBMS):
             self._key,
         )
         self._exp_reply: int = 0x0
+        self._cell_count: int = 0
         self._response: BMS._Response = BMS._Response(0, 0)
         self._fields: tuple[BMSDp[BMSValue], ...] = (
             BMS._FIELDS_A if self._type == "A" else BMS._FIELDS_B if self._type == "B" else ()
@@ -180,9 +181,15 @@ class BMS(BaseBMS):
                 self._exp_reply = 63 - cell_reg
                 await self._await_msg(data=self._ogt_command(63 - cell_reg, 2))
                 if self._response.reg <= 0:
+                    if not cell_reg or cell_reg < self._cell_count:
+                        raise BMSDataError
                     self._log.debug("cell count: %i", cell_reg)
+                    self._cell_count = self._cell_count or cell_reg
                     break
                 result.setdefault("cell_voltages", []).append(self._response.value / 1000)
+            else: # All 16 cell registers returned valid data
+                self._cell_count = 16
+                self._log.debug("cell count: 16")
 
         # remove remaining runtime if battery is charging
         if result.get("runtime") == 0xFFFF * 60:
