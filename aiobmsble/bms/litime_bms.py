@@ -5,44 +5,60 @@ Project: aiobmsble, https://pypi.org/p/aiobmsble/
 License: Apache-2.0, http://www.apache.org/licenses/
 """
 
+from enum import IntEnum
 from functools import lru_cache
 from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 
-from aiobmsble import BMSInfo, BMSSample
+from aiobmsble import BMSInfo, BMSSample, TSKind
 from aiobmsble._validation import ensure
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import BMSDp, BMSValue, GattDef, MatcherPattern, b2str
+from aiobmsble.plugin import BMSDp, BMSValue, GattDef, MatcherPattern, TempDp, b2str
 
 
 class BMS(BaseBMS):
     """LiTime smart shunt implementation."""
 
+    class Cmd(IntEnum):
+        """Command IDs."""
+
+        LIVE = 0xFB
+        SN = 0xF8
+        CONFIG = 0xFE
+        UNKNOWN_FC = 0xFC
+        UNKNOWN_F6 = 0xF6
+        UNKNOWN_F4 = 0xF4
+
     INFO: ClassVar[BMSInfo] = {"manufacturer": "LiTime", "model": "500A smart shunt"}
     GATT: ClassVar[GattDef] = GattDef(services=("ffe0",), rx="ffe1", tx="ffe2")
     _HEAD_LEN: Final[int] = 2  # command ID and argument
     _CMD_ARG: Final[int] = 0x01  # second byte of every command and its reply
-    _CMD_LIVE: Final[int] = 0xFB
-    _CMD_MODEL: Final[int] = 0xF8
     # reply length including the command echo, replies have neither length field nor checksum
     _FRAME_LEN: Final[dict[int, int]] = {
-        _CMD_LIVE: 24,
-        0xFC: 41,
-        _CMD_MODEL: 31,
-        0xFE: 32,
-        0xF6: 98,
-        0xF4: 122,
+        Cmd.LIVE: 24,
+        Cmd.UNKNOWN_FC: 41,
+        Cmd.SN: 31,
+        Cmd.CONFIG: 32,
+        Cmd.UNKNOWN_F6: 98,
+        Cmd.UNKNOWN_F4: 122,
     }
-    _QUERIES: Final[tuple[int, ...]] = (_CMD_LIVE, 0xFC, 0xFE, 0xF6, 0xF4)  # all but model
-    _MODEL_POS: Final[int] = 4  # model string follows the echo and two unidentified bytes
+    _QUERIES: Final[tuple[Cmd, ...]] = (  # all but SN
+        Cmd.LIVE,
+        Cmd.UNKNOWN_FC,
+        Cmd.CONFIG,
+        Cmd.UNKNOWN_F6,
+        Cmd.UNKNOWN_F4,
+    )
+    _SN_POS: Final[int] = 4  # serial number follows the echo and two unidentified bytes
 
     _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
-        BMSDp("current", 2, 2, False, lambda x: x / 100, _CMD_LIVE),
-        BMSDp("voltage", 4, 2, False, lambda x: x / 100, _CMD_LIVE),
-        BMSDp("cycle_charge", 14, 2, False, lambda x: x / 100, _CMD_LIVE),
-        BMSDp("battery_charging", 21, 1, False, lambda x: x == 1, _CMD_LIVE),
-        BMSDp("battery_level", 22, 1, False, idx=_CMD_LIVE),
+        BMSDp("current", 2, 2, False, lambda x: x / 100, Cmd.LIVE),
+        BMSDp("voltage", 4, 2, False, lambda x: x / 100, Cmd.LIVE),
+        BMSDp("cycle_charge", 12, 4, False, lambda x: x / 1000, Cmd.LIVE),
+        BMSDp("battery_charging", 21, 1, False, lambda x: x == 1, Cmd.LIVE),
+        BMSDp("battery_level", 22, 1, False, idx=Cmd.LIVE),
+        BMSDp("design_capacity", 2, 2, False, lambda x: x // 10, Cmd.CONFIG),
     )
 
     @override
@@ -67,8 +83,8 @@ class BMS(BaseBMS):
     @override
     async def _fetch_device_info(self) -> BMSInfo:
         """Fetch the device information via BLE."""
-        await self._query(BMS._CMD_MODEL)
-        return BMSInfo(model=b2str(self._msg[BMS._CMD_MODEL][BMS._MODEL_POS :]))
+        await self._query(BMS.Cmd.SN)
+        return BMSInfo(serial_number=b2str(self._msg[BMS.Cmd.SN][BMS._SN_POS :]))
 
     @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
@@ -107,7 +123,7 @@ class BMS(BaseBMS):
         ensure(cmd in BMS._FRAME_LEN, ValueError, f"unsupported command: {cmd}")
         return bytes([cmd, BMS._CMD_ARG])
 
-    async def _query(self, cmd: int) -> None:
+    async def _query(self, cmd: Cmd) -> None:
         """Send a command and wait for its reply."""
         self._frame.clear()  # drop remains of previous replies
         self._exp_cmd = cmd
@@ -120,6 +136,10 @@ class BMS(BaseBMS):
             await self._query(cmd)
 
         result: BMSSample = BMS._decode_data(BMS._FIELDS, self._msg)
+        result["temperatures"] = BMS._decode_temp(
+            self._msg[BMS.Cmd.LIVE],
+            TempDp(start=20, size=1, signed=False, offset=20, types=(TSKind.AMBIENT,)),
+        )
         if (current := result.get("current")) and not result.get("battery_charging"):
             result["current"] = -current
         return result

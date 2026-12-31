@@ -14,7 +14,7 @@ from bleak.backends.service import BleakGATTService
 from bleak.uuids import normalize_uuid_str
 import pytest
 
-from aiobmsble import BMSConfig, BMSSample
+from aiobmsble import BMSConfig, BMSSample, TempSensor, TSKind
 from aiobmsble.bms.litime_bms import BMS
 from tests.bluetooth import generate_ble_device
 from tests.conftest import MockBleakClient
@@ -31,7 +31,7 @@ _PROTO_DEFS: Final[dict[int, bytes]] = {
         b"\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00"
         b"\x17\x00\x00\x32\xcf\x00\x00\x00\x00"
     ),
-    0xF8: (  # model SQLRB500A-BNN-C221437R-000R
+    0xF8: (  # serial number SQLRB500A-BNN-C221437R-000R
         b"\xf8\x01\x04\xd2\x53\x51\x4c\x52\x42\x35\x30\x30\x41\x2d\x42\x4e"
         b"\x4e\x2d\x43\x32\x32\x31\x34\x33\x37\x52\x2d\x30\x30\x30\x52"
     ),
@@ -48,8 +48,10 @@ _RESULT_DEFS: Final[BMSSample] = {
     "current": 0.0,  # reference frame is idle: pos 2-3 are 0x0000
     "battery_charging": False,  # reference frame: pos 21 is 0
     "battery_level": 100,
-    "cycle_charge": 200,
-    "cycle_energy": 2658.0,
+    "cycle_charge": 20.0,
+    "design_capacity": 20,
+    "cycle_energy": 265.8,
+    "temperatures": [TempSensor(37, TSKind.AMBIENT)],
     "power": 0.0,
     "problem": False,
 }
@@ -122,48 +124,64 @@ async def test_update(patch_bleak_client, keep_alive_fixture: bool) -> None:
     await bms.disconnect()
 
 
-async def test_current_sign_and_charge_flag(
-    monkeypatch: pytest.MonkeyPatch, patch_bleak_client
+@pytest.mark.parametrize(
+    ("frame", "expected"),
+    [
+        (
+            (
+                b"\xfb\x01\x01\x12\x05\x29\x00\x00\x00\x00\x00\x40\x00\x00\x4e\x03"
+                b"\x00\x00\x15\x66\x3c\x00\x63\x00"
+            ),
+            {
+                "voltage": 13.21,
+                "current": -2.74,
+                "battery_charging": False,
+                "battery_level": 99,
+                "cycle_charge": 19.971,
+                "cycle_energy": 263.817,
+                "power": -36.195,
+                "runtime": 26239,
+            },
+        ),
+        (
+            (
+                b"\xfb\x01\x05\xf5\x05\x5f\x00\x00\x00\x00\x00\x43\x00\x00\x4e\x20"
+                b"\x00\x00\x15\x68\x3c\x01\x64\x00"
+            ),
+            {
+                "voltage": 13.75,
+                "current": 15.25,
+                "battery_charging": True,
+                "battery_level": 100,
+                "cycle_charge": 20.0,
+                "cycle_energy": 275.0,
+                "power": 209.688,
+            },
+        ),
+    ],
+    ids=["discharging", "charging"],
+)
+async def test_current_direction(
+    monkeypatch: pytest.MonkeyPatch, patch_bleak_client, frame: bytes, expected: BMSSample
 ) -> None:
-    """Test that the current magnitude is signed by the charge flag (pos 21)."""
+    """Test recorded frames while discharging and charging."""
 
-    def _frame(current: int, flag: int) -> bytes:
-        frame = bytearray(_PROTO_DEFS[0xFB])
-        frame[2:4] = current.to_bytes(2, "big")
-        frame[21] = flag
-        return bytes(frame)
-
-    # discharge: magnitude 2.80 A, flag 0 -> negative current
-    monkeypatch.setattr(
-        MockLiTimeBleakClient, "_FRAMES", _PROTO_DEFS | {0xFB: _frame(280, 0)}
-    )
+    monkeypatch.setattr(MockLiTimeBleakClient, "_FRAMES", _PROTO_DEFS | {0xFB: frame})
     patch_bleak_client(MockLiTimeBleakClient)
 
     bms = BMS(generate_ble_device())
-    sample: BMSSample = await bms.update()
-    assert sample.get("current") == -2.8
-    assert sample.get("battery_charging") is False
-    assert sample.get("power") == pytest.approx(-13.29 * 2.8, abs=0.01)
 
-    await bms.disconnect()
-
-    # recharge: magnitude 15.30 A, flag 1 -> positive current
-    monkeypatch.setattr(
-        MockLiTimeBleakClient, "_FRAMES", _PROTO_DEFS | {0xFB: _frame(1530, 1)}
-    )
-    patch_bleak_client(MockLiTimeBleakClient)
-
-    bms = BMS(generate_ble_device())
-    sample = await bms.update()
-    assert sample.get("current") == pytest.approx(15.3)
-    assert sample.get("battery_charging") is True
-    assert sample.get("power") == pytest.approx(13.29 * 15.3, abs=0.01)
+    assert await bms.update() == expected | {
+        "design_capacity": 20,
+        "temperatures": [TempSensor(40, TSKind.AMBIENT)],  # as shown by the vendor app
+        "problem": False,
+    }
 
     await bms.disconnect()
 
 
 async def test_update_queries_all_commands(patch_bleak_client) -> None:
-    """Test that every known command is requested, the model only for the device info."""
+    """Test that every known command is requested, the SN only for the device info."""
 
     patch_bleak_client(MockLiTimeBleakClient)
 
@@ -176,13 +194,13 @@ async def test_update_queries_all_commands(patch_bleak_client) -> None:
 
 
 async def test_device_info(patch_bleak_client) -> None:
-    """Test that the model is read from the 0xF8 command."""
+    """Test that the serial number is read from the 0xF8 command."""
 
     await verify_device_info(
         patch_bleak_client,
         MockLiTimeBleakClient,
         BMS,
-        {"model": "SQLRB500A-BNN-C221437R-000R"},
+        {"serial_number": "SQLRB500A-BNN-C221437R-000R"},
     )
 
 
