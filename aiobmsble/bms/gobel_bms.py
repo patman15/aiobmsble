@@ -39,7 +39,6 @@ class BMS(BaseBMS):
 
     # Frame constants
     _MIN_FRAME_LEN: Final[int] = 5  # addr + func + len + 2*crc minimum
-    _MIN_HEADER_LEN: Final[int] = 2  # header: addr + function code
     _MAX_CELLS: Final[int] = 32
     _MAX_TEMP: Final[int] = 8
 
@@ -121,10 +120,9 @@ class BMS(BaseBMS):
     @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Handle the RX characteristics notify event (new data arrives)."""
-        self._log.debug("RX BLE data (%s): %s", "start" if not self._frame else "cnt.", data)
 
         # Start of a new frame - check for valid Modbus response header
-        if len(data) >= BMS._MIN_HEADER_LEN and data[0] == BMS._SLAVE_ADDR:
+        if not self._frame and len(data) >= BMS._MIN_FRAME_LEN and data[0] == BMS._SLAVE_ADDR:
             # Check if it's a valid read response or error response
             if data[1] != BMS._FCT_READ and data[1] != (BMS._FCT_READ | 0x80):
                 self._log.debug("unexpected function code: 0x%02X", data[1])
@@ -133,13 +131,11 @@ class BMS(BaseBMS):
             self._frame.clear()
         elif not self._frame:
             self._log.debug("unexpected data, ignoring: %s", data.hex(" "))
+            self._frame.clear()
             return
 
+        self._log.debug("RX BLE data (%s): %s", "start" if not self._frame else "cnt.", data)
         self._frame.extend(data)
-
-        # Check if we have enough data for minimum frame
-        if len(self._frame) < BMS._MIN_FRAME_LEN:
-            return
 
         # Check for error response
         if self._frame[1] == (BMS._FCT_READ | 0x80):
@@ -164,6 +160,7 @@ class BMS(BaseBMS):
 
         self._log.debug("valid frame received: %d bytes", len(self._frame))
         self._msg = bytes(self._frame)
+        self._frame.clear()
         self._msg_event.set()
 
     @override

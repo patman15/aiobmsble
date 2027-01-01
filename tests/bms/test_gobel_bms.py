@@ -166,6 +166,46 @@ async def test_fragmented_response(monkeypatch: pytest.MonkeyPatch, patch_bleak_
     await bms.disconnect()
 
 
+async def test_fragmented_response_slave_addr_chunk_boundary(
+    monkeypatch: pytest.MonkeyPatch,
+    patch_bleak_client,
+) -> None:
+    """Test a fragmented response where a chunk boundary starts with a slave address byte.
+
+    A mid-frame chunk whose first byte equals the Modbus slave address (0x01) is register
+    data, not the start of a new frame. It must not be treated as a new frame - otherwise
+    the remainder of the response is dropped and the update never completes.
+    """
+
+    class MockSlaveAddrFragmentedBleakClient(MockGobelBleakClient):
+        """Send the response in chunks with a boundary on a 0x01 byte."""
+
+        async def write_gatt_char(
+            self,
+            char_specifier: BleakGATTCharacteristic | int | str | UUID,
+            data: Buffer,
+            response: bool | None = None,
+        ) -> None:
+            """Issue write command and send fragmented response."""
+            await MockBleakClient.write_gatt_char(self, char_specifier, data, response)
+            assert self._notify_callback is not None
+            full_response = self._response(char_specifier, data)
+            # 48-byte chunks put a boundary at offset 96, where the recorded
+            # frame contains a byte equal to the slave address (0x01)
+            for i in range(0, len(full_response), 48):
+                chunk = full_response[i : i + 48]
+                self._notify_callback("MockSlaveAddrFragmentedBleakClient", bytearray(chunk))
+
+    monkeypatch.setattr(MockSlaveAddrFragmentedBleakClient, "_RESP", _FRAME_MAIN_DATA)
+    patch_bleak_client(MockSlaveAddrFragmentedBleakClient)
+
+    bms = BMS(generate_ble_device())
+
+    assert await bms.update() == _RESULT_MAIN_DATA
+
+    await bms.disconnect()
+
+
 async def test_device_info(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) -> None:
     """Test fetching device info from BMS via Modbus."""
 
@@ -412,7 +452,9 @@ async def test_unexpected_data_ignored(monkeypatch: pytest.MonkeyPatch, patch_bl
     await bms.disconnect()
 
 
-async def test_short_initial_frame(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) -> None:
+async def test_short_initial_frame(
+    monkeypatch: pytest.MonkeyPatch, patch_bleak_client, caplog: pytest.LogCaptureFixture
+) -> None:
     """Test handling of short initial frame that needs more data."""
 
     class MockMinFrameBleakClient(MockGobelBleakClient):
@@ -430,13 +472,16 @@ async def test_short_initial_frame(monkeypatch: pytest.MonkeyPatch, patch_bleak_
             # First send a very short frame (less than MIN_FRAME_LEN=5)
             full_response = bytearray(self._RESP)
             self._notify_callback("MockMinFrameBleakClient", full_response[:3])
+            # send new short frame fragment
+            self._notify_callback("MockMinFrameBleakClient", full_response[:5])
             # Then send the rest
-            self._notify_callback("MockMinFrameBleakClient", full_response[3:])
+            self._notify_callback("MockMinFrameBleakClient", full_response[5:])
 
     monkeypatch.setattr(MockMinFrameBleakClient, "_RESP", _FRAME_MAIN_DATA)
     patch_bleak_client(MockMinFrameBleakClient)
 
     bms = BMS(generate_ble_device())
     assert await bms.update() == _RESULT_MAIN_DATA
+    assert "unexpected data, ignoring: 01 03 76" in caplog.text
 
     await bms.disconnect()
