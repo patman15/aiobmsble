@@ -108,7 +108,7 @@ class BMS(BaseBMS):
         self._char_write_handle: int = -1
         self._sw_version: int = 0
         self._prot_offset: int = 0
-        self._valid_reply: int = BMS._CELL_INFO_TAG
+        self._exp_reply: set[int] = {BMS._CELL_INFO_TAG}
         self._bms_ready: bool = False
 
     @staticmethod
@@ -129,11 +129,11 @@ class BMS(BaseBMS):
     @override
     async def _fetch_device_info(self) -> BMSInfo:
         """Fetch the device information via BLE."""
-        self._valid_reply = 0x03
+        self._exp_reply = {0x03}
         try:
             await self._await_msg(self._cmd(0x97), char=self._char_write_handle)
         finally:
-            self._valid_reply = BMS._CELL_INFO_TAG
+            self._exp_reply = {BMS._CELL_INFO_TAG}
         return {
             "model": b2str(self._msg[6:22]),
             "hw_version": b2str(self._msg[22:30]),
@@ -183,9 +183,9 @@ class BMS(BaseBMS):
         self._prot_offset = -32 if self._sw_version < BMS._V11_SW_VERSION else 0
         if not self._bms_ready:
             self._msg_event.clear()
-            self._valid_reply = BMS._READY_TAG  # wait for BMS ready
+            self._exp_reply = {BMS._READY_TAG}  # wait for BMS ready
             await asyncio.wait_for(self._wait_event(), timeout=BMS._TIMEOUT)
-        self._valid_reply = BMS._CELL_INFO_TAG  # cell information
+        self._exp_reply = {BMS._CELL_INFO_TAG}  # cell information
 
     @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
@@ -210,7 +210,7 @@ class BMS(BaseBMS):
             return
 
         # check that message type is expected
-        if self._frame[BMS._TYPE_POS] not in (self._valid_reply, BMS._READY_TAG):
+        if self._frame[BMS._TYPE_POS] not in (*self._exp_reply, BMS._READY_TAG):
             self._log.debug(
                 "unexpected message type 0x%X (length %i)",
                 self._frame[BMS._TYPE_POS],
@@ -242,7 +242,7 @@ class BMS(BaseBMS):
             self._log.debug("BMS ready message")
             self._bms_ready = True
             self._frame.clear()
-            if self._valid_reply == BMS._READY_TAG:
+            if BMS._READY_TAG in self._exp_reply:
                 self._msg_event.set()
             return
 

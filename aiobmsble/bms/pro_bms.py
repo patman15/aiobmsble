@@ -56,7 +56,7 @@ class BMS(BaseBMS):
     @override
     def _init_state(self) -> None:
         """Initialize private BMS members."""
-        self._valid_reply: int = BMS._RT_DATA
+        self._exp_reply: set[int] = {BMS._RT_DATA}
         self._msg: bytes = b""
 
     @staticmethod
@@ -77,14 +77,14 @@ class BMS(BaseBMS):
     ) -> None:
         """Initialize RX/TX characteristics and protocol state."""
         await super()._init_connection()
-        self._valid_reply = BMS._INIT_RESP
+        self._exp_reply = {BMS._INIT_RESP}
 
         # Send initialization command and await response
         await self._await_msg(BMS._HEAD + BMS._CMD_INIT)
         for cmd in (BMS._CMD_HWID, BMS._CMD_DATA_STREAM, BMS._CMD_TRIGGER_DATA):
             await self._await_msg(BMS._HEAD + cmd, await_notify=False)
 
-        self._valid_reply = BMS._RT_DATA
+        self._exp_reply = {BMS._RT_DATA}
 
     @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
@@ -94,7 +94,7 @@ class BMS(BaseBMS):
             self._log.debug("invalid packet header")
             return
 
-        if data[3] != self._valid_reply:
+        if data[3] not in self._exp_reply:
             self._log.debug("unexpected response (type 0x%X)", data[3])
             return
 

@@ -113,7 +113,7 @@ class BMS(BaseBMS):
     def _init_state(self) -> None:
         """Initialize private BMS members."""
         self._msg: bytes = b""
-        self._valid_reply: int = BMS._CMD_STAT | 0x10  # valid reply mask
+        self._exp_reply: set[int] = {BMS._CMD_STAT | 0x10}
         self._exp_len: int = 0
 
     @staticmethod
@@ -175,7 +175,7 @@ class BMS(BaseBMS):
         if len(self._frame) < self._exp_len or len(self._frame) < BMS._MIN_LEN:
             return
 
-        if self._frame[2] != self._valid_reply:
+        if self._frame[2] not in self._exp_reply:
             self._log.debug("unexpected response (type 0x%X)", self._frame[2])
             self._frame.clear()
             return
@@ -233,7 +233,7 @@ class BMS(BaseBMS):
     ) -> None:
         """Send data to the BMS and wait for valid reply notification."""
 
-        self._valid_reply = data[2] | 0x10  # expected reply type
+        self._exp_reply = {data[2] | 0x10}
         await super()._await_msg(data, char, await_notify=await_notify, max_size=max_size)
 
     @override

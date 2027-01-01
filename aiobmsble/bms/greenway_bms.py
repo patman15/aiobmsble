@@ -84,7 +84,7 @@ class BMS(BaseBMS):
     def _init_state(self) -> None:
         """Initialize private BMS members."""
         self._msg: dict[int, bytes] = {}
-        self._exp_reply: int = 0
+        self._exp_reply: set[int] = set()
 
     @staticmethod
     @override
@@ -103,7 +103,7 @@ class BMS(BaseBMS):
         """Fetch the device information via BLE."""
 
         for addr in BMS._INFO_SET:
-            self._exp_reply = addr
+            self._exp_reply = {addr}
             await self._await_msg(BMS._cmd(addr))
 
         ver: bytes = self._msg[_MsgT.VERSION][BMS._LEN_POS + 1 : -1]
@@ -139,9 +139,9 @@ class BMS(BaseBMS):
             self._frame.clear()
             return
 
-        if self._frame[3] != self._exp_reply:
+        if self._frame[3] not in self._exp_reply:
             self._log.debug(
-                "received message type 0x%X, expected 0x%X",
+                "received message type 0x%X, expected %s",
                 self._frame[3],
                 self._exp_reply,
             )
@@ -199,7 +199,7 @@ class BMS(BaseBMS):
         """Update battery status information."""
 
         for addr in BMS._MSG_SET:
-            self._exp_reply = addr
+            self._exp_reply = {addr}
             await self._await_msg(BMS._cmd(addr))
 
         result: BMSSample = self._decode_data(

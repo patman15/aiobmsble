@@ -127,9 +127,7 @@ class BMS(BaseBMS):
             values.setdefault(field.prot, {})[field.attr] = round(
                 raw * field.scale - field.offset, 6
             )
-        return BMSLimits(
-            {prot: Threshold(**attrs) for prot, attrs in values.items()}
-        )
+        return BMSLimits({prot: Threshold(**attrs) for prot, attrs in values.items()})
 
     @override
     async def _fetch_limits(self) -> BMSLimits:
