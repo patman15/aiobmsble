@@ -12,7 +12,16 @@ from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import BMSDp, BMSValue, CellDp, GattDef, MatcherPattern, TempDp, crc_modbus
+from aiobmsble.plugin import (
+    MB_READ,
+    BMSDp,
+    BMSValue,
+    CellDp,
+    GattDef,
+    MatcherPattern,
+    TempDp,
+    crc_modbus,
+)
 
 
 class BMS(BaseBMS):
@@ -25,6 +34,7 @@ class BMS(BaseBMS):
     }
     GATT: ClassVar[GattDef] = GattDef(services=("fff0",), rx="fff1", tx="fff2")
     _DEV_ID: Final[int] = 0xD2
+    _HEAD: Final[bytes] = bytes([_DEV_ID, MB_READ])
     _HEAD_LEN: Final[int] = 3  # device id, function code, byte count
     _CRC_POS: Final[int] = -2
     _REG_COUNT: Final[int] = 0x10  # request size
@@ -61,7 +71,7 @@ class BMS(BaseBMS):
         """Handle the RX characteristics notify event (new data arrives)."""
         self._log.debug("RX BLE data: %s", data)
 
-        if not data.startswith(bytes([BMS._DEV_ID, 0x03])) or len(data) < BMS._HEAD_LEN:
+        if not data.startswith(BMS._HEAD) or len(data) < BMS._HEAD_LEN:
             self._log.debug("incorrect SOF")
             return
 

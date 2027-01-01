@@ -16,7 +16,7 @@ import pytest
 
 from aiobmsble import BMSConfig, BMSInfo, BMSSample, TempSensor as TS, TSKind
 from aiobmsble.bms.daly_bms import BMS
-from aiobmsble.plugin import crc_modbus
+from aiobmsble.plugin import MB_READ, crc_modbus
 from tests.bluetooth import generate_ble_device
 from tests.conftest import MockBleakClient
 from tests.test_basebms import BMSBasicTests
@@ -166,7 +166,6 @@ class TestBasicBMS(BMSBasicTests):
 class MockDalyBleakClient(MockBleakClient):
     """Emulate a Daly BMS BleakClient."""
 
-    _FCT_READ: Final[int] = 0x03
     FET_AVAIL: bool = True
     RESP: Final[dict[bytes, bytes]] = _PROTO_DEFS[0xD2]
 
@@ -177,7 +176,7 @@ class MockDalyBleakClient(MockBleakClient):
             isinstance(char_specifier, str)
             and normalize_uuid_str(char_specifier) == normalize_uuid_str("fff2")
             and bytes(data)[0] == next(iter(MockDalyBleakClient.RESP))[0]  # 1st resp
-            and bytes(data)[1] == MockDalyBleakClient._FCT_READ
+            and bytes(data)[1] == MB_READ
         ):
             if bytes(data) == FET_INFO and not self.FET_AVAIL:
                 raise TimeoutError

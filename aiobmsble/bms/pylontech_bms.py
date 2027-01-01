@@ -34,7 +34,7 @@ class BMS(BaseBMS):
         rx="00010203-0405-0607-0809-0a0b0c0d2b10",
         tx="00010203-0405-0607-0809-0a0b0c0d2b11",
     )
-    _DEV_ID: Final[int] = 1
+    _DEV_ID: Final[int] = 0x1
     _REG_SN: Final[tuple[int, int]] = (0x2000, 8)
     # Contiguous block 0x1016-0x1022 = 13 registers
     _INFO_BLOCK: Final[tuple[int, int]] = (0x1016, 13)

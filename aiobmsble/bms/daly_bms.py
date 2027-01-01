@@ -15,6 +15,7 @@ from aiobmsble import BMSInfo, BMSSample, TempSensor, TSKind
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.exceptions import BMSDataError, BMSTimeoutError
 from aiobmsble.plugin import (
+    MB_READ,
     BMSDp,
     BMSValue,
     CellDp,
@@ -41,7 +42,6 @@ class BMS(BaseBMS):
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Daly", "model": "smart BMS"}
     GATT: ClassVar[GattDef] = GattDef(services=("fff0",), rx="fff1", tx="fff2")
-    _FCT_READ: Final[int] = 0x03
     _HEAD_LEN: Final[int] = 3
     _CRC_LEN: Final[int] = 2
     _MAX_TEMP: Final[int] = 8
@@ -67,9 +67,9 @@ class BMS(BaseBMS):
         _Proto.D2: _ProtoDef(
             resp=0xD2,
             max_cells=32,
-            cmds=(_DCmd(_FCT_READ, 0x0, 62),),
-            info=_DCmd(_FCT_READ, 0xA9, 32),
-            mos=_DCmd(_FCT_READ, 0x3E, 0x9),
+            cmds=(_DCmd(MB_READ, 0x0, 62),),
+            info=_DCmd(MB_READ, 0xA9, 32),
+            mos=_DCmd(MB_READ, 0x3E, 0x9),
             fields=(
                 BMSDp("voltage", 80, 2, False, lambda x: x / 10, 62),
                 BMSDp("current", 82, 2, False, lambda x: (x - 30000) / 10, 62),
@@ -88,8 +88,8 @@ class BMS(BaseBMS):
         _Proto.X81: _ProtoDef(
             resp=0x51,
             max_cells=48,
-            cmds=(_DCmd(_FCT_READ, 0x0, 64), _DCmd(_FCT_READ, 0x41, 62)),
-            info=_DCmd(_FCT_READ, 0x178, 74),
+            cmds=(_DCmd(MB_READ, 0x0, 64), _DCmd(MB_READ, 0x41, 62)),
+            info=_DCmd(MB_READ, 0x178, 74),
             mos=None,
             fields=(
                 BMSDp("voltage", 112, 2, False, lambda x: x / 10, 64),
@@ -170,7 +170,7 @@ class BMS(BaseBMS):
         if (
             len(data) < BMS._HEAD_LEN
             or data[0] != BMS._PROTOS[self._proto].resp
-            or data[1] != BMS._FCT_READ
+            or data[1] != MB_READ
             or data[2] != len(data) - BMS._HEAD_LEN - BMS._CRC_LEN
         ):
             self._log.debug("response data is invalid")

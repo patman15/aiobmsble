@@ -23,6 +23,7 @@ class BMS(BaseBMS):
         rx="00002760-08c2-11e1-9073-0e8ac72e0002",
         tx="00002760-08c2-11e1-9073-0e8ac72e0001",
     )
+    _DEV_ID: Final[int] = 0x1
     _HEAD: Final[bytes] = b"\x01\x03"  # dev, read (0x03)
     _HEAD_LEN: Final[int] = 3  # device id, function code, byte count
     _MIN_LEN: Final[int] = 5  # length of frame, including SOF and checksum
@@ -87,15 +88,17 @@ class BMS(BaseBMS):
     @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
-        await self._await_msg(BMS._cmd_modbus(dev_id=0x1, addr=0x0, count=0xD))
+        await self._await_msg(BMS._cmd_modbus(dev_id=BMS._DEV_ID, addr=0x0, count=0xD))
         result: BMSSample = BMS._decode_data(BMS._FIELDS, self._msg)
 
-        await self._await_msg(BMS._cmd_modbus(dev_id=0x1, addr=0x39, count=0x1))
+        await self._await_msg(BMS._cmd_modbus(dev_id=BMS._DEV_ID, addr=0x39, count=0x1))
         result["temperatures"] = BMS._decode_temp(
             self._msg, TempDp(start=3, divider=10, types=(TSKind.MOSFET,))
         )
 
-        await self._await_msg(BMS._cmd_modbus(dev_id=0x1, addr=0x2E, count=BMS._MAX_TEMP + 1))
+        await self._await_msg(
+            BMS._cmd_modbus(dev_id=BMS._DEV_ID, addr=0x2E, count=BMS._MAX_TEMP + 1)
+        )
         result["temp_count"] = int.from_bytes(self._msg[3:5], "big")
         result["temperatures"].extend(
             BMS._decode_temp(

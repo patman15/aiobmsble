@@ -58,6 +58,7 @@ from aiobmsble.exceptions import (
     BMSUnsupportedError,
 )
 from aiobmsble.plugin import (
+    MB_READ,
     UINT8_MAX,
     UINT16_MAX,
     BMSDp,
@@ -899,7 +900,7 @@ class BaseBMS(ABC):
     @final
     @staticmethod
     @lru_cache(maxsize=512)
-    def _cmd_modbus(dev_id: int = 0, fct: int = 0x3, addr: int = 0, count: int = 1) -> bytes:
+    def _cmd_modbus(dev_id: int = 0, fct: int = MB_READ, addr: int = 0, count: int = 1) -> bytes:
         """Assemble a MODBUS command.
 
         Args:

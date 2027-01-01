@@ -12,6 +12,7 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 from aiobmsble import BMSInfo, BMSSample, TempSensor, TSKind
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.plugin import (
+    MB_READ,
     BMSDp,
     BMSValue,
     CellDp,
@@ -35,7 +36,6 @@ class BMS(BaseBMS):
 
     # Modbus constants
     _SLAVE_ADDR: Final[int] = 0x01
-    _FCT_READ: Final[int] = 0x03
 
     # Frame constants
     _MIN_FRAME_LEN: Final[int] = 5  # addr + func + len + 2*crc minimum
@@ -126,7 +126,7 @@ class BMS(BaseBMS):
         # Start of a new frame - check for valid Modbus response header
         if len(data) >= BMS._MIN_HEADER_LEN and data[0] == BMS._SLAVE_ADDR:
             # Check if it's a valid read response or error response
-            if data[1] != BMS._FCT_READ and data[1] != (BMS._FCT_READ | 0x80):
+            if data[1] != MB_READ and data[1] != (MB_READ | 0x80):
                 self._log.debug("unexpected function code: 0x%02X", data[1])
                 return
             # Start new frame (clear any old data)
@@ -142,7 +142,7 @@ class BMS(BaseBMS):
             return
 
         # Check for error response
-        if self._frame[1] == (BMS._FCT_READ | 0x80):
+        if self._frame[1] == (MB_READ | 0x80):
             self._log.warning("Modbus error response: 0x%02X", self._frame[2])
             self._frame.clear()
             return

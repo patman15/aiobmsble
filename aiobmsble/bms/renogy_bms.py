@@ -30,6 +30,7 @@ class BMS(BaseBMS):
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Renogy", "model": "Bluetooth battery"}
     GATT: ClassVar[GattDef] = GattDef(services=("ffd0", "fff0"), rx="fff1", tx="ffd1")
+    _DEV_ID: Final[int] = 0x30
     _HEAD: Final[bytes] = b"\x30\x03"  # SOP, read fct (x03)
     _CRC_POS: Final[int] = -2
     _TEMP_POS: Final[int] = 37
@@ -88,7 +89,7 @@ class BMS(BaseBMS):
     @override
     async def _fetch_device_info(self) -> BMSInfo:
         """Fetch the device information via BLE."""
-        await self._await_msg(self._cmd_modbus(dev_id=0x30, addr=0x13F0, count=0x1C))
+        await self._await_msg(self._cmd_modbus(dev_id=BMS._DEV_ID, addr=0x13F0, count=0x1C))
         return {
             "serial_number": b2str(self._msg[15:31]),
             "name": b2str(self._msg[39:55]),
@@ -128,10 +129,10 @@ class BMS(BaseBMS):
     async def _update(self) -> BMSSample:
         """Update battery status information."""
 
-        await self._await_msg(self._cmd_modbus(dev_id=0x30, addr=0x13B2, count=0x7))
+        await self._await_msg(self._cmd_modbus(dev_id=BMS._DEV_ID, addr=0x13B2, count=0x7))
         result: BMSSample = BMS._decode_data(self._FIELDS, self._msg)
 
-        await self._await_msg(self._cmd_modbus(dev_id=0x30, addr=0x1388, count=0x22))
+        await self._await_msg(self._cmd_modbus(dev_id=BMS._DEV_ID, addr=0x1388, count=0x22))
         result["cell_count"] = BMS._read_int16(self._msg, BMS._CELL_POS)
         result["cell_voltages"] = BMS._decode_cells(
             self._msg,
@@ -153,7 +154,7 @@ class BMS(BaseBMS):
             ),
         )
 
-        await self._await_msg(self._cmd_modbus(dev_id=0x30, addr=0x13EC, count=0x8))
+        await self._await_msg(self._cmd_modbus(dev_id=BMS._DEV_ID, addr=0x13EC, count=0x8))
         if len(self._msg) < BMS._MIN_LEN + 0x8 * 2:
             raise BMSDataError
         result["problem_code"] = int.from_bytes(self._msg[3:19], byteorder="big") & BMS._PRB_MASK

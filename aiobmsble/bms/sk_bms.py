@@ -28,6 +28,7 @@ class BMS(BaseBMS):
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "SOK", "model": "Modbus BMS"}
     GATT: ClassVar[GattDef] = GattDef(services=("fff0",), rx="fff1", tx="fff2")
+    _DEV_ID: Final[int] = 0x1
     _HEAD: Final[bytes] = b"\x01\x03\xf4"
     _FRAME_LEN: Final[int] = 249
     _MODEL_START: Final[int] = 187
@@ -71,7 +72,7 @@ class BMS(BaseBMS):
         info: BMSInfo = await super()._fetch_device_info()
         self._frame.clear()
         self._msg = b""
-        await self._await_msg(BMS._cmd_modbus(dev_id=1, addr=0x80, count=0x7A))
+        await self._await_msg(BMS._cmd_modbus(dev_id=BMS._DEV_ID, addr=0x80, count=0x7A))
 
         info.update(
             {
@@ -113,7 +114,7 @@ class BMS(BaseBMS):
         """Update battery status information."""
         self._frame.clear()
         self._msg = b""
-        await self._await_msg(BMS._cmd_modbus(dev_id=1, addr=0x80, count=0x7A))
+        await self._await_msg(BMS._cmd_modbus(dev_id=BMS._DEV_ID, addr=0x80, count=0x7A))
 
         result: BMSSample = BMS._decode_data(BMS._FIELDS, self._msg, start=3)
         result["cell_voltages"] = BMS._decode_cells(
