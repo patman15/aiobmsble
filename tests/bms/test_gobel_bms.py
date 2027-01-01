@@ -15,6 +15,7 @@ import pytest
 
 from aiobmsble import BMSConfig, BMSInfo, BMSSample, TempSensor as TS, TSKind
 from aiobmsble.bms.gobel_bms import BMS
+from aiobmsble.exceptions import BMSDataError
 from aiobmsble.plugin import crc_modbus
 from tests.bluetooth import generate_ble_device
 from tests.conftest import MockBleakClient
@@ -189,13 +190,6 @@ def _corrupt_crc(frame: bytes) -> bytearray:
     return result
 
 
-def _modbus_error_response() -> bytearray:
-    """Build a Modbus error response."""
-    error_frame = bytearray([0x01, 0x83, 0x02])  # Illegal data address
-    error_frame.extend(crc_modbus(error_frame).to_bytes(2, "little"))
-    return error_frame
-
-
 def _short_response() -> bytearray:
     """Build a valid but short response (insufficient data)."""
     short_data = bytearray(20)
@@ -205,34 +199,23 @@ def _short_response() -> bytearray:
     return frame
 
 
-def _wrong_function_code() -> bytearray:
-    """Build response with wrong function code."""
-    return bytearray([0x01, 0x10, 0x00, 0x00, 0x00, 0x3B])
-
-
 @pytest.mark.parametrize(
-    ("wrong_response", "expect_timeout"),
+    ("wrong_response", "expect_exc"),
     [
-        (b"", True),
-        (_corrupt_crc(_FRAME_MAIN_DATA), True),
-        (_modbus_error_response(), True),
-        (_wrong_function_code(), True),
-        (_short_response(), False),  # Returns empty result, no timeout
+        (b"", TimeoutError),
+        (_corrupt_crc(_FRAME_MAIN_DATA), TimeoutError),
+        (b"\x01\x83\x00\xc0\xf1", TimeoutError),
+        (b"\x01\x10\x01\x00\x00\x3b", TimeoutError),
+        (_short_response(), BMSDataError),
     ],
-    ids=[
-        "empty",
-        "invalid_crc",
-        "modbus_error",
-        "wrong_func_code",
-        "short_response",
-    ],
+    ids=["empty", "invalid_crc", "modbus_error", "wrong_func_code", "short_response"],
 )
 async def test_invalid_response(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
     patch_bms_timeout,
     wrong_response: bytes,
-    expect_timeout: bool,
+    expect_exc: type[Exception],
 ) -> None:
     """Test data update with BMS returning invalid data."""
 
@@ -242,14 +225,9 @@ async def test_invalid_response(
 
     bms = BMS(generate_ble_device())
 
-    result: BMSSample = {}
-    if expect_timeout:
-        with pytest.raises(TimeoutError):
-            result = await bms.update()
-    else:
-        result = await bms.update()
+    with pytest.raises(expect_exc):
+        await bms.update()
 
-    assert not result
     await bms.disconnect()
 
 
@@ -346,22 +324,25 @@ def _build_device_info(length: int) -> bytearray:
 
 
 @pytest.mark.parametrize(
-    "device_info_frame",
+    ("device_info_frame", "response"),
     [
-        _build_device_info(40),
-        _build_device_info(70),
-        bytearray(),  # No response (timeout)
+        (_build_device_info(40), BMSDataError),
+        (_build_device_info(70), ""),
+        (_build_device_info(71), BMSDataError),
+        (bytearray(),  ""),
     ],
     ids=[
         "short_data",
         "empty_strings",
+        "long_data",
         "timeout",
     ],
 )
-async def test_device_info_edge_cases(
+async def test_device_info_failures(
     monkeypatch: pytest.MonkeyPatch,
     patch_bleak_client,
     patch_bms_timeout,
+    response: str | type[Exception],
     device_info_frame: bytearray,
 ) -> None:
     """Test device info handling with various edge cases."""
@@ -371,14 +352,15 @@ async def test_device_info_edge_cases(
     patch_bleak_client(MockGobelBleakClient)
 
     bms = BMS(generate_ble_device())
-    info: Final[BMSInfo] = await bms.device_info()
 
     # For short/timeout cases, model_id should not be present
     # For empty_strings case, model_id is present but empty
-    if len(device_info_frame) >= 65:
-        assert info.get("model_id") == ""
+    if isinstance(response, str):
+        info: Final[BMSInfo] = await bms.device_info()
+        assert info.get("model_id","") == response
     else:
-        assert "model_id" not in info
+        with pytest.raises(response):
+            await bms.device_info()
 
     await bms.disconnect()
 

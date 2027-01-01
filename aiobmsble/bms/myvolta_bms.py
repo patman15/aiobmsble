@@ -51,7 +51,7 @@ class BMS(BaseBMS):
     _CMD_ID: Final[int] = 0x01  # expected command ID in frame header
     _PACK_ID: Final[int] = 0x02  # expected pack ID in frame header
     _DATA_LEN: Final[int] = 0x08  # expected data length in frame header
-    _MIN_FRAME_LEN: Final[int] = 9  # minimum frame size (header + at least one payload byte + CRC)
+    _MIN_LEN: Final[int] = 9  # minimum frame size (header + at least one payload byte + CRC)
     _PRB_MASK: Final[int] = 0xFF00FFFF  # mask to extract problem code (byte 3 unused)
     _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp("voltage", 0, 2, False, lambda x: x / 1000, _MsgT.METRICS),
@@ -96,7 +96,7 @@ class BMS(BaseBMS):
         if not (frame := self._parser.feed(data)):
             return
 
-        if len(frame) < BMS._MIN_FRAME_LEN:
+        if len(frame) < BMS._MIN_LEN:
             self._log.debug("frame too short: %s", frame)
             return
 

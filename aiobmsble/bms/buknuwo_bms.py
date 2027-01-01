@@ -41,12 +41,14 @@ class BMS(BaseBMS):
         BMSDp("discharge_mosfet", 25, 1, False, lambda x: bool(x & 0x8)),
         BMSDp("problem_code", 21, 6, False, lambda x: x & BMS._PRB_MASK),
     )
+    _CMDS: Final[tuple[tuple[int, int], ...]] = ((0x0, 0xD), (0x39, 0x1))
+    _RESPS: Final[frozenset[int]] = frozenset(cmd[1] for cmd in _CMDS)
 
     @override
     def _init_state(self) -> None:
         """Initialize private BMS members."""
         self._exp_len: int = 0
-        self._msg: bytes = b""
+        self._msg: dict[int, bytes] = {}
 
     @staticmethod
     @override
@@ -81,28 +83,28 @@ class BMS(BaseBMS):
             self._frame.clear()
             return
 
-        self._msg = bytes(self._frame)
+        self._msg[self._frame[2] // 2] = bytes(self._frame)
         self._frame.clear()
         self._msg_event.set()
 
     @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
-        await self._await_msg(BMS._cmd_modbus(dev_id=BMS._DEV_ID, addr=0x0, count=0xD))
-        result: BMSSample = BMS._decode_data(BMS._FIELDS, self._msg)
+        await self._query_modbus(self._msg, dev_id=BMS._DEV_ID, regset=BMS._CMDS)
 
-        await self._await_msg(BMS._cmd_modbus(dev_id=BMS._DEV_ID, addr=0x39, count=0x1))
+        result: BMSSample = BMS._decode_data(BMS._FIELDS, self._msg[0xD])
         result["temperatures"] = BMS._decode_temp(
-            self._msg, TempDp(start=3, divider=10, types=(TSKind.MOSFET,))
+            self._msg[0x1], TempDp(start=3, divider=10, types=(TSKind.MOSFET,))
         )
 
-        await self._await_msg(
-            BMS._cmd_modbus(dev_id=BMS._DEV_ID, addr=0x2E, count=BMS._MAX_TEMP + 1)
+        await self._query_modbus(
+            self._msg, dev_id=BMS._DEV_ID, regset=((0x2E, (BMS._MAX_TEMP + 1)),)
         )
-        result["temp_count"] = int.from_bytes(self._msg[3:5], "big")
+
+        result["temp_count"] = int.from_bytes(self._msg[BMS._MAX_TEMP + 1][3:5], "big")
         result["temperatures"].extend(
             BMS._decode_temp(
-                self._msg,
+                self._msg[BMS._MAX_TEMP + 1],
                 TempDp(
                     start=5,
                     values=result.get("temp_count", 0),

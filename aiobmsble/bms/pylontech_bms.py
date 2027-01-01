@@ -35,13 +35,12 @@ class BMS(BaseBMS):
         tx="00010203-0405-0607-0809-0a0b0c0d2b11",
     )
     _DEV_ID: Final[int] = 0x1
-    _REG_SN: Final[tuple[int, int]] = (0x2000, 8)
+    _REG_SN: Final[tuple[tuple[int, int], ...]] = ((0x2000, 0x8),)
     # Contiguous block 0x1016-0x1022 = 13 registers
-    _INFO_BLOCK: Final[tuple[int, int]] = (0x1016, 13)
+    _REG_INFO: Final[tuple[tuple[int, int], ...]] = ((0x1016, 0xD),)
     # Contiguous block 0x1023-0x1024 = 2 registers (charge voltage / discharge cutoff)
-    _LIMIT_BLOCK: Final[tuple[int, int]] = (0x1023, 2)
-    # minimum frame length: addr + func + byte count + 0 data bytes + 2 CRC bytes
-    _MIN_FRAME_LEN: Final[int] = 5
+    _REG_LIMIT: Final[tuple[tuple[int, int], ...]] = ((0x1023, 0x2),)
+    _MIN_LEN: Final[int] = 5  #  addr + func + byte count + 0 data bytes + 2 CRC bytes
 
     _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp("voltage", 0, 2, False, lambda x: x / 100),
@@ -60,7 +59,7 @@ class BMS(BaseBMS):
     @override
     def _init_state(self) -> None:
         """Initialize private BMS members."""
-        self._msg: bytes = b""
+        self._msg: dict[int, bytes] = {}
         self._exp_len: int = 0
 
     @staticmethod
@@ -81,10 +80,8 @@ class BMS(BaseBMS):
         info: BMSInfo = await super()._fetch_device_info()
 
         try:
-            await self._await_msg(
-                BMS._cmd_modbus(dev_id=BMS._DEV_ID, addr=BMS._REG_SN[0], count=BMS._REG_SN[1])
-            )
-            if sn := b2str(self._msg[3 : 3 + BMS._REG_SN[1] * 2]):
+            await self._query_modbus(self._msg, dev_id=BMS._DEV_ID, regset=BMS._REG_SN)
+            if sn := b2str(self._msg[0x8][3:-2]):
                 info["serial_number"] = sn
         except TimeoutError:
             pass
@@ -94,10 +91,9 @@ class BMS(BaseBMS):
     @override
     async def _fetch_limits(self) -> BMSLimits:
         """Read charge voltage limit and discharge cutoff voltage registers."""
-        await self._await_msg(
-            BMS._cmd_modbus(dev_id=BMS._DEV_ID, addr=BMS._LIMIT_BLOCK[0], count=BMS._LIMIT_BLOCK[1])
-        )
-        return BMS._decode_limits(BMS._LIMIT_FIELDS, self._msg, byteorder="big")
+        await self._query_modbus(self._msg, dev_id=BMS._DEV_ID, regset=BMS._REG_LIMIT)
+
+        return BMS._decode_limits(BMS._LIMIT_FIELDS, self._msg[0x2])
 
     @override
     def _notification_handler(
@@ -109,7 +105,7 @@ class BMS(BaseBMS):
         self._frame.extend(data)
         self._log.debug("RX BLE data (%s): %s", "start" if data == self._frame else "cnt.", data)
 
-        if len(self._frame) >= BMS._MIN_FRAME_LEN and self._frame.startswith(b"\x01\x03"):
+        if len(self._frame) >= BMS._MIN_LEN and self._frame.startswith(b"\x01\x03"):
             self._exp_len = 3 + self._frame[2] + 2
         else:
             self._log.debug("unexpected SOF")
@@ -126,21 +122,21 @@ class BMS(BaseBMS):
         if not self._check_integrity(frame, crc_modbus, slice(None, -2), slice(-2, None), "little"):
             return
 
-        self._msg = frame
+        self._msg[frame[2] // 2] = frame
         self._msg_event.set()
 
     @override
     async def _update(self) -> BMSSample:
         """Read current BMS state and return a BMSSample."""
-        await self._await_msg(
-            BMS._cmd_modbus(dev_id=BMS._DEV_ID, addr=BMS._INFO_BLOCK[0], count=BMS._INFO_BLOCK[1])
-        )
+        await self._query_modbus(self._msg, dev_id=BMS._DEV_ID, regset=BMS._REG_INFO)
 
-        result: BMSSample = BMS._decode_data(BMS._FIELDS, self._msg, start=3)
+        result: BMSSample = BMS._decode_data(BMS._FIELDS, self._msg[0xD], start=3)
         # power register is absolute, sign follows the current direction
         result["power"] = result.get("power", 0) * (-1 if result.get("current", 0) < 0 else 1)
         # Modbus exposes only min/max cell aggregates (0x1018, 0x1019), not per-cell values.
-        result["cell_voltages"] = BMS._decode_cells(self._msg, CellDp(values=2, start=7))
-        result["temperatures"] = BMS._decode_temp(self._msg, TempDp(start=11, values=2, divider=10))
+        result["cell_voltages"] = BMS._decode_cells(self._msg[0xD], CellDp(values=2, start=7))
+        result["temperatures"] = BMS._decode_temp(
+            self._msg[0xD], TempDp(start=11, values=2, divider=10)
+        )
 
         return result

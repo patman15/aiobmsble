@@ -12,6 +12,7 @@ from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample
 from aiobmsble.basebms import BaseBMS
+from aiobmsble.exceptions import BMSDataError
 from aiobmsble.plugin import (
     MB_READ,
     BMSDp,
@@ -33,6 +34,7 @@ class BMS(BaseBMS):
         "model_id": "RD-RJ8S150A",
     }
     GATT: ClassVar[GattDef] = GattDef(services=("fff0",), rx="fff1", tx="fff2")
+    _MIN_LEN: Final[int] = 5
     _DEV_ID: Final[int] = 0xD2
     _HEAD: Final[bytes] = bytes([_DEV_ID, MB_READ])
     _HEAD_LEN: Final[int] = 3  # device id, function code, byte count
@@ -75,7 +77,7 @@ class BMS(BaseBMS):
             self._log.debug("incorrect SOF")
             return
 
-        if data[2] + 5 != len(data):
+        if len(data) != data[2] + BMS._MIN_LEN:
             self._log.debug("incorrect frame length: %i != %i", len(data), data[2] + 5)
             return
 
@@ -97,6 +99,9 @@ class BMS(BaseBMS):
                 self._cmd_modbus(dev_id=BMS._DEV_ID, addr=addr, count=BMS._REG_COUNT)
             )
             msgs[addr] = self._msg
+
+        if any(len(m) != BMS._REG_COUNT * 2 + BMS._MIN_LEN for m in msgs.values()):
+            raise BMSDataError
 
         result: BMSSample = BMS._decode_data(BMS._FIELDS, msgs, start=BMS._HEAD_LEN)
         result["cell_voltages"] = BMS._decode_cells(

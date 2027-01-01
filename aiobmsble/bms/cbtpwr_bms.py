@@ -26,7 +26,7 @@ class BMS(BaseBMS):
     _HEAD: Final[bytes] = b"\xaa\x55"
     _TAIL_RX: Final[bytes] = b"\x0d\x0a"
     _TAIL_TX: Final[bytes] = b"\x0a\x0d"
-    _MIN_FRAME: Final[int] = len(_HEAD) + len(_TAIL_RX) + 3  # + CMD, LEN, CRC
+    _MIN_LEN: Final[int] = len(_HEAD) + len(_TAIL_RX) + 3  # + CMD, LEN, CRC
     _CRC_POS: Final[int] = -len(_TAIL_RX) - 1
     _LEN_POS: Final[int] = 3
     _CMD_POS: Final[int] = 2
@@ -72,7 +72,7 @@ class BMS(BaseBMS):
         self._log.debug("RX BLE data: %s", data)
 
         # verify that data is long enough
-        if len(data) < BMS._MIN_FRAME or len(data) != BMS._MIN_FRAME + data[BMS._LEN_POS]:
+        if len(data) < BMS._MIN_LEN or len(data) != BMS._MIN_LEN + data[BMS._LEN_POS]:
             self._log.debug("incorrect frame length (%i): %s", len(data), data)
             return
 
@@ -110,7 +110,7 @@ class BMS(BaseBMS):
         self._msg.clear()
         for cmd in BMS._CMDS:
             await self._await_msg(BMS._cmd(cmd.to_bytes(1)))
-        if not BMS._CMDS.issubset(set(self._msg.keys())):
+        if not BMS._CMDS.issubset(self._msg.keys()):
             self._log.debug("incomplete data set %s", self._msg.keys())
             raise BMSDataError
 

@@ -9,7 +9,7 @@ from typing import ClassVar, Final, override
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 
-from aiobmsble import BMSInfo, BMSSample, TempSensor, TSKind
+from aiobmsble import BMSDataError, BMSInfo, BMSSample, TempSensor, TSKind
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.plugin import (
     MB_READ,
@@ -35,23 +35,17 @@ class BMS(BaseBMS):
     )
 
     # Modbus constants
-    _SLAVE_ADDR: Final[int] = 0x01
+    _DEV_ID: Final[int] = 0x01
 
     # Frame constants
-    _MIN_FRAME_LEN: Final[int] = 5  # addr + func + len + 2*crc minimum
+    _MIN_LEN: Final[int] = 5  # addr + func + len + 2*crc minimum
     _MIN_HEADER_LEN: Final[int] = 2  # header: addr + function code
     _MAX_CELLS: Final[int] = 32
     _MAX_TEMP: Final[int] = 8
 
     # Each command: (start_address, register_count)
-    _RD_CMD_STATUS: Final[tuple[int, int]] = (
-        0x0000,
-        0x003B,  # 59 registers
-    )
-    _RD_CMD_DEV_INFO: Final[tuple[int, int]] = (
-        0x00AA,
-        0x0023,  # 35 registers
-    )
+    _CMD_STATUS: Final[tuple[int, int]] = (0x0000, 0x003B)
+    _CMD_DEV_INFO: Final[tuple[int, int]] = (0x00AA, 0x0023)
 
     _FIELDS: Final[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp("current", 0, 2, True, lambda x: x / 100),
@@ -98,25 +92,20 @@ class BMS(BaseBMS):
     @override
     async def _fetch_device_info(self) -> BMSInfo:
         """Fetch device info from BMS via Modbus."""
-        # First get standard BLE device info (may contain generic values)
-        info: BMSInfo = await super()._fetch_device_info()
 
-        # Read device info registers via Modbus
         try:
-            await self._await_msg(BMS._cmd_modbus(0x1, 0x3, *BMS._RD_CMD_DEV_INFO))
+            await self._await_msg(BMS._cmd_modbus(BMS._DEV_ID, MB_READ, *BMS._CMD_DEV_INFO))
         except TimeoutError:
-            return info
+            return {}
 
-        if len(self._msg) >= BMS._DEV_INFO_MIN_LEN:
-            info.update(
-                {
-                    "sw_version": b2str(self._msg[3:21]),
-                    "serial_number": b2str(self._msg[23:43]),
-                    "model_id": b2str(self._msg[43:63]),
-                }
-            )
+        if len(self._msg) != BMS._CMD_DEV_INFO[1] * 2 + BMS._MIN_LEN:
+            raise BMSDataError
 
-        return info
+        return {
+            "sw_version": b2str(self._msg[3:21]),
+            "serial_number": b2str(self._msg[23:43]),
+            "model_id": b2str(self._msg[43:63]),
+        }
 
     @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
@@ -124,7 +113,7 @@ class BMS(BaseBMS):
         self._log.debug("RX BLE data (%s): %s", "start" if not self._frame else "cnt.", data)
 
         # Start of a new frame - check for valid Modbus response header
-        if len(data) >= BMS._MIN_HEADER_LEN and data[0] == BMS._SLAVE_ADDR:
+        if len(data) >= BMS._MIN_HEADER_LEN and data[0] == BMS._DEV_ID:
             # Check if it's a valid read response or error response
             if data[1] != MB_READ and data[1] != (MB_READ | 0x80):
                 self._log.debug("unexpected function code: 0x%02X", data[1])
@@ -138,7 +127,7 @@ class BMS(BaseBMS):
         self._frame.extend(data)
 
         # Check if we have enough data for minimum frame
-        if len(self._frame) < BMS._MIN_FRAME_LEN:
+        if len(self._frame) < BMS._MIN_LEN:
             return
 
         # Check for error response
@@ -148,7 +137,7 @@ class BMS(BaseBMS):
             return
 
         # Get expected frame length from byte count field
-        expected_len: Final[int] = BMS._MIN_FRAME_LEN + self._frame[2]
+        expected_len: Final[int] = BMS._MIN_LEN + self._frame[2]
 
         if len(self._frame) < expected_len:
             return
@@ -169,15 +158,15 @@ class BMS(BaseBMS):
     @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
-        await self._await_msg(BMS._cmd_modbus(0x1, 0x3, *BMS._RD_CMD_STATUS))
+        await self._await_msg(BMS._cmd_modbus(BMS._DEV_ID, MB_READ, *BMS._CMD_STATUS))
 
-        if self._msg[2] != BMS._RD_CMD_STATUS[1] * 2:
+        if len(self._msg) != BMS._CMD_STATUS[1] * 2 + BMS._MIN_LEN:
             self._log.debug(
                 "incorrect response: %d bytes, expected %d",
                 self._msg[2],
-                BMS._RD_CMD_STATUS[1] * 2,
+                BMS._CMD_STATUS[1] * 2,
             )
-            return {}
+            raise BMSDataError
 
         result: BMSSample = BMS._decode_data(BMS._FIELDS, self._msg, byteorder="big", start=3)
 

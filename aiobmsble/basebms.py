@@ -930,6 +930,35 @@ class BaseBMS(ABC):
         )
         return frame + crc_modbus(frame).to_bytes(2, "little")
 
+    @final
+    async def _query_modbus(
+        self,
+        msgs: dict[int, bytes],
+        dev_id: int = 0,
+        fct: int = MB_READ,
+        regset: tuple[tuple[int, int], ...] = ((0, 1),),
+        header: bytes = b"",
+    ) -> None:
+        """Read a MODBUS register ranges.
+
+        Args:
+            msgs: dictionary of message received
+            dev_id: 8-bit slave device id (default: 0x0)
+            fct: 8-bit function code (default: 0x3, read registers)
+            regset: tuple of (16-bit start address and 16-bit number of elements)
+            header: bytes to add in front of Modbus message
+
+        """
+        resps: Final[frozenset[int]] = frozenset({reg[1] for reg in regset})
+        msgs.clear()
+        for addr, length in regset:
+            await self._await_msg(
+                header + BaseBMS._cmd_modbus(dev_id=dev_id, fct=fct, addr=addr, count=length)
+            )
+        if not resps.issubset(msgs.keys()):
+            self._log.debug("incomplete data set %s", msgs.keys())
+            raise BMSDataError
+
     @staticmethod
     def _decode_data(
         fields: Iterable[BMSDp[BMSValue]],

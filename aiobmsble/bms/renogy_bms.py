@@ -11,7 +11,6 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 
 from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as Sv
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.exceptions import BMSDataError
 from aiobmsble.plugin import (
     BMSDp,
     BMSPrbDef,
@@ -39,12 +38,17 @@ class BMS(BaseBMS):
     _MIN_FRAME_LEN: Final[int] = 3  # minimum frame: SOF + byte count
     _PRB_MASK: Final[int] = ~((0xE << 16) | (0xFF << 8))
     _FIELDS: ClassVar[tuple[BMSDp[BMSValue], ...]] = (
-        BMSDp("voltage", 5, 2, False, lambda x: x / 10),
-        BMSDp("current", 3, 2, True, lambda x: x / 100),
-        BMSDp("design_capacity", 11, 4, False, lambda x: x // 1000),
-        BMSDp("cycle_charge", 7, 4, False, lambda x: x / 1000),
-        BMSDp("cycles", 15, 2, False),
+        BMSDp("voltage", 5, 2, False, lambda x: x / 10, 0x7),
+        BMSDp("current", 3, 2, True, lambda x: x / 100, 0x7),
+        BMSDp("design_capacity", 11, 4, False, lambda x: x // 1000, 0x7),
+        BMSDp("cycle_charge", 7, 4, False, lambda x: x / 1000, 0x7),
+        BMSDp("cycles", 15, 2, False, idx=0x7),
+        BMSDp("problem_code", 3, 16, False, lambda x: x & BMS._PRB_MASK, 0x8),
+        BMSDp("charge_mosfet", 16, 1, False, lambda x: bool(x & 0x2), 0x8),
+        BMSDp("discharge_mosfet", 16, 1, False, lambda x: bool(x & 0x4), 0x8),
+        BMSDp("heater", 17, 1, False, lambda x: bool(x & 0x20), 0x8),
     )
+
     _PROBLEMS: ClassVar[tuple[BMSPrbDef, ...]] = (
         BMSPrbDef(1 << 16, PT.SHORT_CIRCUIT),
         BMSPrbDef(1 << 20, PT.CHARGE_OC, text="Charge overcurrent 2"),
@@ -72,7 +76,7 @@ class BMS(BaseBMS):
     @override
     def _init_state(self) -> None:
         """Initialize private BMS members."""
-        self._msg: bytes = b""
+        self._msg: dict[int, bytes] = {}
 
     @staticmethod
     @override
@@ -89,11 +93,12 @@ class BMS(BaseBMS):
     @override
     async def _fetch_device_info(self) -> BMSInfo:
         """Fetch the device information via BLE."""
-        await self._await_msg(self._cmd_modbus(dev_id=BMS._DEV_ID, addr=0x13F0, count=0x1C))
+        await self._query_modbus(self._msg, dev_id=BMS._DEV_ID, regset=((0x13F0, 0x1C),))
+
         return {
-            "serial_number": b2str(self._msg[15:31]),
-            "name": b2str(self._msg[39:55]),
-            "sw_version": b2str(self._msg[55:59]),
+            "serial_number": b2str(self._msg[0x1C][15:31]),
+            "name": b2str(self._msg[0x1C][39:55]),
+            "sw_version": b2str(self._msg[0x1C][55:59]),
         }
 
     @override
@@ -118,7 +123,7 @@ class BMS(BaseBMS):
         ):
             return
 
-        self._msg = bytes(data)
+        self._msg[data[2] // 2] = bytes(data)
         self._msg_event.set()
 
     @staticmethod
@@ -129,13 +134,14 @@ class BMS(BaseBMS):
     async def _update(self) -> BMSSample:
         """Update battery status information."""
 
-        await self._await_msg(self._cmd_modbus(dev_id=BMS._DEV_ID, addr=0x13B2, count=0x7))
+        await self._query_modbus(
+            self._msg, dev_id=BMS._DEV_ID, regset=((0x13B2, 0x7), (0x1388, 0x22), (0x13EC, 0x8))
+        )
         result: BMSSample = BMS._decode_data(self._FIELDS, self._msg)
 
-        await self._await_msg(self._cmd_modbus(dev_id=BMS._DEV_ID, addr=0x1388, count=0x22))
-        result["cell_count"] = BMS._read_int16(self._msg, BMS._CELL_POS)
+        result["cell_count"] = BMS._read_int16(self._msg[0x22], BMS._CELL_POS)
         result["cell_voltages"] = BMS._decode_cells(
-            self._msg,
+            self._msg[0x22],
             CellDp(
                 values=min(16, result.get("cell_count", 0)),
                 start=BMS._CELL_POS + 2,
@@ -144,22 +150,14 @@ class BMS(BaseBMS):
             ),
         )
 
-        result["temp_count"] = BMS._read_int16(self._msg, BMS._TEMP_POS)
+        result["temp_count"] = BMS._read_int16(self._msg[0x22], BMS._TEMP_POS)
         result["temperatures"] = BMS._decode_temp(
-            self._msg,
+            self._msg[0x22],
             TempDp(
                 start=BMS._TEMP_POS + 2,
                 values=min(16, result.get("temp_count", 0)),
                 divider=10,
             ),
         )
-
-        await self._await_msg(self._cmd_modbus(dev_id=BMS._DEV_ID, addr=0x13EC, count=0x8))
-        if len(self._msg) < BMS._MIN_LEN + 0x8 * 2:
-            raise BMSDataError
-        result["problem_code"] = int.from_bytes(self._msg[3:19], byteorder="big") & BMS._PRB_MASK
-        result["charge_mosfet"] = bool(self._msg[16] & 0x2)
-        result["discharge_mosfet"] = bool(self._msg[16] & 0x4)
-        result["heater"] = bool(self._msg[17] & 0x20)
 
         return result

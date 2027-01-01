@@ -107,12 +107,12 @@ class BMS(BaseBMS):
             return
 
         self._msg = bytes(self._frame)
+        self._frame.clear()
         self._msg_event.set()
 
     @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
-        self._frame.clear()
         self._msg = b""
         await self._await_msg(BMS._cmd_modbus(dev_id=BMS._DEV_ID, addr=0x80, count=0x7A))
 

@@ -14,6 +14,7 @@ import pytest
 
 from aiobmsble import BMSConfig, BMSSample, TempSensor as TS, TSKind
 from aiobmsble.bms.rollsvb_bms import BMS
+from aiobmsble.exceptions import BMSDataError
 from aiobmsble.plugin import crc_modbus
 from tests.bluetooth import generate_ble_device
 from tests.conftest import MockBleakClient
@@ -149,6 +150,27 @@ async def test_update_charging(monkeypatch: pytest.MonkeyPatch, patch_bleak_clie
     bms = BMS(generate_ble_device())
 
     assert await bms.update() == _RESULT_CHARGING
+
+    await bms.disconnect()
+
+
+async def test_update_invalid(monkeypatch: pytest.MonkeyPatch, patch_bleak_client) -> None:
+    """Test Rolls VB-series BMS data update with wrong message length."""
+
+    resp: Final[dict[bytes, bytes]] = _RESP | {
+        b"\xd2\x03\x00\x30\x00\x10\x57\xaa": (
+            b"\xd2\x03\x1e\x04\x93\x00\x08\x00\x02\x00\x02\x00\x00\x00\x01\x00\x01\x0d\x07\x00\x03"
+            b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xcd\x0b"  # shortened by 2 bytes
+        )
+    }
+
+    monkeypatch.setattr(MockRollsVBBleakClient, "RESP", resp)
+    patch_bleak_client(MockRollsVBBleakClient)
+
+    bms = BMS(generate_ble_device())
+
+    with pytest.raises(BMSDataError):
+        await bms.update()
 
     await bms.disconnect()
 
