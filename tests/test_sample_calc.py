@@ -420,6 +420,81 @@ def test_derive_from_packs_single_pack() -> None:
     }
 
 
+def test_full_charge_preferred_over_design_capacity() -> None:
+    """Check cycle_charge uses full_charge, cycles keeps using design_capacity."""
+    data: BMSSample = {
+        "battery_level": 50,
+        "design_capacity": 100,
+        "full_charge": 90.0,
+        "total_charge": 500,
+    }
+    derive_missing_fields(data)
+
+    assert data == {
+        "battery_level": 50,
+        "design_capacity": 100,
+        "full_charge": 90.0,
+        "total_charge": 500,
+        "cycle_charge": 45.0,
+        "battery_health": 90.0,
+        "cycles": 5,
+    }
+
+
+@pytest.mark.parametrize(
+    ("sample", "derived"),
+    [
+        ({"battery_level": 50, "full_charge": 90.0}, {"cycle_charge": 45.0}),
+        ({"cycle_charge": 45.0, "full_charge": 90.0}, {"battery_level": 50.0}),
+        ({"full_charge": 110.0, "design_capacity": 100}, {"battery_health": 100.0}),
+        ({"full_charge": 90.0, "design_capacity": 0}, {}),
+        (
+            {"battery_level": 50, "full_charge": 0.0, "design_capacity": 100},
+            {"cycle_charge": 0.0, "battery_health": 0.0},
+        ),
+        ({"cycle_charge": 45.0, "full_charge": 0.0}, {}),
+    ],
+    ids=[
+        "charge_without_design",
+        "level_without_design",
+        "health_capped",
+        "health_zero_design",
+        "zero_full_charge",
+        "level_zero_full_charge",
+    ],
+)
+def test_full_charge_derivations(sample: BMSSample, derived: BMSSample) -> None:
+    """Check values derived from full_charge."""
+    data: BMSSample = sample.copy()
+    derive_missing_fields(data)
+
+    assert data == sample | derived
+
+
+@pytest.mark.parametrize(
+    ("full_charge", "level"),
+    [((80.0, 120.0), 68.0), ((80.0, None), 65.0)],
+    ids=["all_packs", "fallback_design_capacity"],
+)
+def test_derive_from_packs_full_charge(
+    full_charge: tuple[float | None, ...], level: float
+) -> None:
+    """Check full_charge is summed and weights battery_level if all packs provide it."""
+    data: BMSSample = {
+        "packs": [
+            {"battery_level": 50.0, "design_capacity": 100},
+            {"battery_level": 80.0, "design_capacity": 100},
+        ]
+    }
+    for pack, value in zip(data["packs"], full_charge, strict=True):
+        if value is not None:
+            pack["full_charge"] = value
+    derive_missing_fields(data)
+
+    assert data.get("battery_level") == level
+    assert data.get("full_charge") == (None if None in full_charge else 200.0)
+
+
 def test_battery_level_missing_design_capacity() -> None:
     """Check battery_level is not derived when design_capacity is absent."""
     data: BMSSample = {"cycle_charge": 20.0}

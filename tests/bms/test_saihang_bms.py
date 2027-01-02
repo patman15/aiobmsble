@@ -27,6 +27,7 @@ _RESULT_DEFS: Final[BMSSample] = {
     "cell_count": 16,
     "current": 5.23,
     "cycles": 137,
+    "full_charge": 301.88,
     "temp_count": 6,
     "temperatures": [
         TS(7.7, TSKind.CELL),

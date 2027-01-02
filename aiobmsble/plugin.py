@@ -58,6 +58,7 @@ type CommonValue = Literal[
     "cycles",
     "delta_cell_voltage",
     "design_capacity",
+    "full_charge",
     "power",
     "temp_count",
     "temperatures",

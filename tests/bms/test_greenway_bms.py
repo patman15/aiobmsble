@@ -90,6 +90,7 @@ _RESULT_DEFS: Final[BMSSample] = {
     "cycles": 16,
     "delta_cell_voltage": 0.009,
     "design_capacity": 37,
+    "full_charge": 37.76,
     "power": 1201.453,
     "problem": False,
     "problem_code": 0,

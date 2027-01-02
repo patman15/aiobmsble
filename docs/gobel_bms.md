@@ -16,7 +16,7 @@ Reg 2  (byte 4-5):   SOC %
 Reg 3  (byte 6-7):   SOH %
 Reg 4  (byte 8-9):   Remaining capacity *10 mAh
 Reg 5  (byte 10-11): Full capacity *10 mAh
-Reg 6  (byte 12-13): Unknown
+Reg 6  (byte 12-13): Design capacity *10 mAh
 Reg 7  (byte 14-15): Cycles
 Reg 8-10: Alarm/Protection/Fault
 Reg 11 (byte 22-23): Balance status

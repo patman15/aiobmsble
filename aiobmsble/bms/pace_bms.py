@@ -54,6 +54,7 @@ class BMS(BaseBMS):
         BMSDp("current", 1, 4, True, lambda x: x / 100),
         BMSDp("voltage", 5, 4, False, lambda x: x / 100),
         BMSDp("cycle_charge", 9, 4, False, lambda x: x / 100),
+        BMSDp("full_charge", 13, 4, False, lambda x: x / 100),
         BMSDp("design_capacity", 17, 4, False, lambda x: x // 100),
         BMSDp("battery_level", 21, 1, False),
         BMSDp("battery_health", 22, 1, False),
@@ -189,6 +190,7 @@ class BMS(BaseBMS):
             self._msg[BMS._BAL_POS : BMS._BAL_POS + 2], byteorder="little"
         )
         if not result.get("pack_count"):  # zero on all packs except the master
+            result.pop("full_charge", None)  # system reply is all zero
             result |= cast("BMSSample", pack)  # overwrite if pack is individual device
         else:
             result["packs"] = [pack]

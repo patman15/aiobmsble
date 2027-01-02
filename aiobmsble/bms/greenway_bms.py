@@ -36,7 +36,8 @@ class _MsgT(IntEnum):
     CURRENT = 0xA
     SOC = 0xD
     SOH = 0xE
-    CYC_charge = 0xF
+    CYC_CHARGE = 0xF
+    FCC = 0x10
     STATUS = 0x16
     CYCLES = 0x17
     DCAP = 0x18
@@ -69,8 +70,9 @@ class BMS(BaseBMS):
         BMSDp("battery_level", 0, 4, False, idx=_MsgT.SOC),
         BMSDp("battery_health", 0, 4, False, idx=_MsgT.SOH),
         BMSDp("cycles", 0, 4, False, idx=_MsgT.CYCLES),
-        BMSDp("cycle_charge", 0, 4, False, lambda x: x / 1000, _MsgT.CYC_charge),
+        BMSDp("cycle_charge", 0, 4, False, lambda x: x / 1000, _MsgT.CYC_CHARGE),
         BMSDp("design_capacity", 0, 4, False, lambda x: x // 1000, _MsgT.DCAP),
+        BMSDp("full_charge", 0, 4, False, lambda x: x / 1000, _MsgT.FCC),
         BMSDp("problem_code", 2, 8, False, idx=_MsgT.STATUS),
     )
     _INFO_SET: Final[frozenset[int]] = frozenset(
