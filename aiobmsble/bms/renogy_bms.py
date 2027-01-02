@@ -12,6 +12,7 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 from aiobmsble import BMSInfo, BMSSample, PrbType as PT, Severity as Sv
 from aiobmsble.basebms import BaseBMS
 from aiobmsble.plugin import (
+    MB_READ,
     BMSDp,
     BMSPrbDef,
     BMSValue,
@@ -30,12 +31,12 @@ class BMS(BaseBMS):
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Renogy", "model": "Bluetooth battery"}
     GATT: ClassVar[GattDef] = GattDef(services=("ffd0", "fff0"), rx="fff1", tx="ffd1")
     _DEV_ID: Final[int] = 0x30
-    _HEAD: Final[bytes] = b"\x30\x03"  # SOP, read fct (x03)
+    _HEAD: Final[bytes] = bytes([_DEV_ID, MB_READ])
     _CRC_POS: Final[int] = -2
     _TEMP_POS: Final[int] = 37
     _CELL_POS: Final[int] = 3
     _MIN_LEN: Final[int] = 5
-    _MIN_FRAME_LEN: Final[int] = 3  # minimum frame: SOF + byte count
+    _REQ_FRM_LEN: Final[int] = 3  # required frame: SOF + byte count
     _PRB_MASK: Final[int] = ~((0xE << 16) | (0xFF << 8))
     _FIELDS: ClassVar[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp("voltage", 5, 2, False, lambda x: x / 10, 0x7),
@@ -106,7 +107,7 @@ class BMS(BaseBMS):
         """Handle the RX characteristics notify event (new data arrives)."""
         self._log.debug("RX BLE data: %s", data)
 
-        if not data.startswith(BMS._HEAD) or len(data) < BMS._MIN_FRAME_LEN:
+        if not data.startswith(BMS._HEAD) or len(data) < BMS._REQ_FRM_LEN:
             self._log.debug("incorrect SOF")
             return
 
