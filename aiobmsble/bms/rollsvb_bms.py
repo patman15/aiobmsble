@@ -12,7 +12,17 @@ from bleak.uuids import normalize_uuid_str
 
 from aiobmsble import BMSInfo, BMSSample
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.plugin import BMSDp, BMSValue, CellDp, GattDef, MatcherPattern, TempDp, crc_modbus
+from aiobmsble.exceptions import BMSDataError
+from aiobmsble.plugin import (
+    MB_READ,
+    BMSDp,
+    BMSValue,
+    CellDp,
+    GattDef,
+    MatcherPattern,
+    TempDp,
+    crc_modbus,
+)
 
 
 class BMS(BaseBMS):
@@ -24,7 +34,9 @@ class BMS(BaseBMS):
         "model_id": "RD-RJ8S150A",
     }
     GATT: ClassVar[GattDef] = GattDef(services=("fff0",), rx="fff1", tx="fff2")
+    _MIN_LEN: Final[int] = 5
     _DEV_ID: Final[int] = 0xD2
+    _HEAD: Final[bytes] = bytes([_DEV_ID, MB_READ])
     _HEAD_LEN: Final[int] = 3  # device id, function code, byte count
     _CRC_POS: Final[int] = -2
     _REG_COUNT: Final[int] = 0x10  # request size
@@ -61,11 +73,11 @@ class BMS(BaseBMS):
         """Handle the RX characteristics notify event (new data arrives)."""
         self._log.debug("RX BLE data: %s", data)
 
-        if not data.startswith(bytes([BMS._DEV_ID, 0x03])) or len(data) < BMS._HEAD_LEN:
+        if not data.startswith(BMS._HEAD) or len(data) < BMS._HEAD_LEN:
             self._log.debug("incorrect SOF")
             return
 
-        if data[2] + 5 != len(data):
+        if len(data) != data[2] + BMS._MIN_LEN:
             self._log.debug("incorrect frame length: %i != %i", len(data), data[2] + 5)
             return
 
@@ -87,6 +99,9 @@ class BMS(BaseBMS):
                 self._cmd_modbus(dev_id=BMS._DEV_ID, addr=addr, count=BMS._REG_COUNT)
             )
             msgs[addr] = self._msg
+
+        if any(len(m) != BMS._REG_COUNT * 2 + BMS._MIN_LEN for m in msgs.values()):
+            raise BMSDataError
 
         result: BMSSample = BMS._decode_data(BMS._FIELDS, msgs, start=BMS._HEAD_LEN)
         result["cell_voltages"] = BMS._decode_cells(

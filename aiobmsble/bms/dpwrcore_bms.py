@@ -162,7 +162,7 @@ class BMS(BaseBMS):
         for request in BMS._CMDS:
             await self._await_msg(self._cmd(request, b""))
 
-        if not BMS._CMDS.issubset(set(self._msg.keys())):
+        if not BMS._CMDS.issubset(self._msg.keys()):
             self._log.debug("incomplete data set %s", self._msg.keys())
             raise BMSDataError
 

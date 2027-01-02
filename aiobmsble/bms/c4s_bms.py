@@ -9,7 +9,6 @@ from typing import ClassVar, Final, override
 
 from aiobmsble import BMSInfo, BMSSample, TSKind
 from aiobmsble.bms.vatrer_bms import BMS as VATRERBMS
-from aiobmsble.exceptions import BMSDataError
 from aiobmsble.plugin import BMSDp, BMSValue, CellDp, MatcherPattern, TempDp
 
 
@@ -48,18 +47,14 @@ class BMS(VATRERBMS):
     @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
-        self._msg.clear()
-        await self._await_msg(BMS._cmd_modbus(dev_id=0x2, addr=0x0, count=BMS._REG_COUNT))
-        if BMS._REG_COUNT * 2 not in self._msg:
-            self._log.debug("incomplete data set %s", self._msg.keys())
-            raise BMSDataError
+        await self._query_modbus(self._msg, dev_id=0x2, regset=((0x0, BMS._REG_COUNT),))
 
-        result: BMSSample = BMS._decode_data(BMS._FIELDS, self._msg[BMS._REG_COUNT * 2])
+        result: BMSSample = BMS._decode_data(BMS._FIELDS, self._msg[BMS._REG_COUNT])
         result["cell_voltages"] = BMS._decode_cells(
-            self._msg[BMS._REG_COUNT * 2], CellDp(values=result.get("cell_count", 0), start=47)
+            self._msg[BMS._REG_COUNT], CellDp(values=result.get("cell_count", 0), start=47)
         )
         result["temperatures"] = BMS._decode_temp(
-            self._msg[BMS._REG_COUNT * 2],
+            self._msg[BMS._REG_COUNT],
             TempDp(start=35, values=BMS._TEMPS, types=(TSKind.MOSFET, TSKind.AMBIENT)),
         )
 

@@ -58,6 +58,7 @@ from aiobmsble.exceptions import (
     BMSUnsupportedError,
 )
 from aiobmsble.plugin import (
+    MB_READ,
     UINT8_MAX,
     UINT16_MAX,
     BMSDp,
@@ -899,7 +900,7 @@ class BaseBMS(ABC):
     @final
     @staticmethod
     @lru_cache(maxsize=512)
-    def _cmd_modbus(dev_id: int = 0, fct: int = 0x3, addr: int = 0, count: int = 1) -> bytes:
+    def _cmd_modbus(dev_id: int = 0, fct: int = MB_READ, addr: int = 0, count: int = 1) -> bytes:
         """Assemble a MODBUS command.
 
         Args:
@@ -928,6 +929,35 @@ class BaseBMS(ABC):
             + count.to_bytes(2, byteorder="big")
         )
         return frame + crc_modbus(frame).to_bytes(2, "little")
+
+    @final
+    async def _query_modbus(
+        self,
+        msgs: dict[int, bytes],
+        dev_id: int = 0,
+        fct: int = MB_READ,
+        regset: tuple[tuple[int, int], ...] = ((0, 1),),
+        header: bytes = b"",
+    ) -> None:
+        """Read a MODBUS register ranges.
+
+        Args:
+            msgs: dictionary of message received
+            dev_id: 8-bit slave device id (default: 0x0)
+            fct: 8-bit function code (default: 0x3, read registers)
+            regset: tuple of (16-bit start address and 16-bit number of elements)
+            header: bytes to add in front of Modbus message
+
+        """
+        resps: Final[frozenset[int]] = frozenset({reg[1] for reg in regset})
+        msgs.clear()
+        for addr, length in regset:
+            await self._await_msg(
+                header + BaseBMS._cmd_modbus(dev_id=dev_id, fct=fct, addr=addr, count=length)
+            )
+        if not resps.issubset(msgs.keys()) or not all(len(m) % 2 for m in msgs.values()):
+            self._log.debug("incomplete data set %s", msgs.keys())
+            raise BMSDataError
 
     @staticmethod
     def _decode_data(

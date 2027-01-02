@@ -11,7 +11,6 @@ from bleak.backends.characteristic import BleakGATTCharacteristic
 
 from aiobmsble import BMSInfo, BMSSample, TSKind
 from aiobmsble.basebms import BaseBMS
-from aiobmsble.exceptions import BMSDataError
 from aiobmsble.plugin import BMSDp, BMSValue, CellDp, GattDef, MatcherPattern, TempDp, crc_modbus
 
 
@@ -29,22 +28,22 @@ class BMS(BaseBMS):
     _MAX_CELLS: Final[int] = 0x1F
     _MAX_TEMP: Final[int] = 6
     _FIELDS: ClassVar[tuple[BMSDp[BMSValue], ...]] = (
-        BMSDp("voltage", 3, 2, False, lambda x: x / 100, 0x28),
-        BMSDp("current", 5, 4, True, lambda x: x / 100, 0x28),
-        BMSDp("battery_level", 9, 2, False, idx=0x28),
-        BMSDp("battery_health", 17, 2, False, idx=0x28),
-        BMSDp("cycle_charge", 11, 2, False, lambda x: x / 100, 0x28),
-        BMSDp("cell_count", 3, 2, False, lambda x: min(x, BMS._MAX_CELLS), 0x3E),
-        BMSDp("temp_count", 3, 2, False, lambda x: min(x, BMS._MAX_TEMP), 0x24),
-        BMSDp("cycles", 15, 2, False, idx=0x28),
-        BMSDp("delta_cell_voltage", 29, 2, False, lambda x: x / 1000, 0x28),
-        BMSDp("problem", 17, 15, False, lambda x: x != 0, 0x24),
-        BMSDp("charge_mosfet", 32, 1, False, lambda x: bool(x & 0x10), 0x24),
-        BMSDp("discharge_mosfet", 32, 1, False, lambda x: bool(x & 0x20), 0x24),
-        BMSDp("balancing_cells", 35, 4, False, idx=0x24),
+        BMSDp("voltage", 3, 2, False, lambda x: x / 100, 0x14),
+        BMSDp("current", 5, 4, True, lambda x: x / 100, 0x14),
+        BMSDp("battery_level", 9, 2, False, idx=0x14),
+        BMSDp("battery_health", 17, 2, False, idx=0x14),
+        BMSDp("cycle_charge", 11, 2, False, lambda x: x / 100, 0x14),
+        BMSDp("cell_count", 3, 2, False, lambda x: min(x, BMS._MAX_CELLS), 0x1F),
+        BMSDp("temp_count", 3, 2, False, lambda x: min(x, BMS._MAX_TEMP), 0x12),
+        BMSDp("cycles", 15, 2, False, idx=0x14),
+        BMSDp("delta_cell_voltage", 29, 2, False, lambda x: x / 1000, 0x14),
+        BMSDp("problem", 17, 15, False, lambda x: x != 0, 0x12),
+        BMSDp("charge_mosfet", 32, 1, False, lambda x: bool(x & 0x10), 0x12),
+        BMSDp("discharge_mosfet", 32, 1, False, lambda x: bool(x & 0x20), 0x12),
+        BMSDp("balancing_cells", 35, 4, False, idx=0x12),
     )
     _RESPS: Final[frozenset[int]] = frozenset(field.idx for field in _FIELDS)
-    _CMDS: Final[frozenset[tuple[int, int]]] = frozenset({(0x0, 0x14), (0x34, 0x12), (0x15, 0x1F)})
+    _CMDS: Final[tuple[tuple[int, int], ...]] = ((0x0, 0x14), (0x34, 0x12), (0x15, 0x1F))
 
     @override
     def _init_state(self) -> None:
@@ -85,25 +84,20 @@ class BMS(BaseBMS):
         ):
             return
 
-        self._msg[data[2]] = bytes(data)
+        self._msg[data[2] // 2] = bytes(data)
         self._msg_event.set()
 
     @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
-        self._msg.clear()
-        for addr, length in BMS._CMDS:
-            await self._await_msg(BMS._cmd_modbus(dev_id=0x2, addr=addr, count=length))
-        if not BMS._RESPS.issubset(set(self._msg.keys())):
-            self._log.debug("incomplete data set %s", self._msg.keys())
-            raise BMSDataError
+        await self._query_modbus(self._msg, dev_id=0x2, regset=BMS._CMDS)
 
         result: BMSSample = BMS._decode_data(BMS._FIELDS, self._msg)
         result["cell_voltages"] = BMS._decode_cells(
-            self._msg[0x3E], CellDp(values=result.get("cell_count", 0), start=5)
+            self._msg[0x1F], CellDp(values=result.get("cell_count", 0), start=5)
         )
         result["temperatures"] = BMS._decode_temp(
-            self._msg[0x24],
+            self._msg[0x12],
             TempDp(
                 start=5,
                 values=result.get("temp_count", 0) + 2,

@@ -22,19 +22,24 @@ class BMS(RENOGYBMS):
 
     INFO: ClassVar[BMSInfo] = {"manufacturer": "Renogy", "model": "BT battery pro"}
     _FIELDS: ClassVar[tuple[BMSDp[BMSValue], ...]] = (
-        BMSDp("voltage", 5, 2, False, lambda x: x / 10),
-        BMSDp("current", 3, 2, True, lambda x: x / 10),
-        BMSDp("design_capacity", 11, 4, False, lambda x: x // 1000),
-        BMSDp("cycle_charge", 7, 4, False, lambda x: x / 1000),
-        BMSDp("cycles", 15, 2, False),
+        BMSDp("voltage", 5, 2, False, lambda x: x / 10, 0x7),
+        BMSDp("current", 3, 2, True, lambda x: x / 10, 0x7),
+        BMSDp("design_capacity", 11, 4, False, lambda x: x // 1000, 0x7),
+        BMSDp("cycle_charge", 7, 4, False, lambda x: x / 1000, 0x7),
+        BMSDp("cycles", 15, 2, False, idx=0x7),
         # RNGC type seems to have cycles in wrong byte order
         # https://github.com/patman15/BMS_BLE-HA/issues/596
+        BMSDp("problem_code", 3, 16, False, lambda x: x & BMS._PRB_MASK, 0x8),
+        BMSDp("charge_mosfet", 16, 1, False, lambda x: bool(x & 0x2), 0x8),
+        BMSDp("discharge_mosfet", 16, 1, False, lambda x: bool(x & 0x4), 0x8),
+        BMSDp("heater", 17, 1, False, lambda x: bool(x & 0x20), 0x8),
     )
 
     @override
     def _init_state(self) -> None:
         """Initialize private BMS members."""
         self._char_write_handle: int = -1
+        self._msg: dict[int, bytes] = {}
 
     @staticmethod
     @override

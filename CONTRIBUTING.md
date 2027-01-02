@@ -127,7 +127,6 @@ Constants use `_UPPER_SNAKE_CASE`, instance variables `self._lower_snake_case`. 
 | `_CMD_<NAME>`, `_RSP_<NAME>` | command / response code or string, e.g. `_CMD_STAT` |
 | `_CMD_VER`, `_RSP_VER` | protocol version in request / response |
 | `_CMDS` | commands or replies required for an update |
-| `_FCT_READ` | Modbus read function code |
 | `_DEV_ID` | device (slave) address |
 | `_REG_COUNT` | number of registers per request |
 
