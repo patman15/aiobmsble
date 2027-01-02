@@ -74,7 +74,7 @@ class BMS(BaseBMS):
     @override
     def _init_state(self) -> None:
         """Initialize private BMS members."""
-        self._valid_reply: bytes = b""  # expected reply type
+        self._exp_reply: set[int] = set()
         self._msg: bytes = b""
 
     @staticmethod
@@ -118,7 +118,7 @@ class BMS(BaseBMS):
         if not self._check_integrity(data, crc_modbus, slice(None, -3), slice(-3, -1)):
             return
 
-        if memoryview(data[BMS._FRM_TYPE]) != memoryview(self._valid_reply):
+        if int.from_bytes(data[BMS._FRM_TYPE]) not in self._exp_reply:
             self._log.debug("unexpected response")
             return
 
@@ -144,7 +144,7 @@ class BMS(BaseBMS):
     ) -> None:
         """Send data to the BMS and wait for valid reply notification."""
 
-        self._valid_reply = data[BMS._FRM_TYPE]  # expected reply type
+        self._exp_reply = {int.from_bytes(data[BMS._FRM_TYPE])}
         await super()._await_msg(data, char, await_notify=await_notify, max_size=max_size)
 
     @override

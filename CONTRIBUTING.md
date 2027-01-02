@@ -109,6 +109,37 @@ Guidelines closely follow [Home Assistant core integration](https://developers.h
 - Do not use `# pragma: no cover`.
 - Put documentation of the device / protocol into `docs/my_bms.md`.
 
+### Naming of Constants and Variables in Plugins
+
+Constants use `_UPPER_SNAKE_CASE`, instance variables `self._lower_snake_case`. Use `CMD` for requests and `RSP` (not `RESP`) for responses. Child plugins reuse the names of their parent. Apply the following names to new or modified code:
+
+| Constant | Meaning |
+|---|---|
+| `_HEAD`, `_TAIL` | start / end of frame marker |
+| `_HEAD_CMD`, `_HEAD_RSP`, `_TAIL_CMD`, `_TAIL_RSP` | markers, if requests and responses differ |
+| `_FRAME_LEN` | length of a fixed-size frame |
+| `_MIN_LEN` | minimum length of a valid frame |
+| `_HEAD_LEN`, `_CRC_LEN` | length of header / checksum |
+| `_MAX_DATA_LEN` | maximum payload length |
+| `_<NAME>_POS` | offset in a frame, e.g. `_LEN_POS`, `_CMD_POS`, `_TYPE_POS`, `_CRC_POS` |
+| `_CELL_POS`, `_TEMP_POS` | offset of the first cell voltage / temperature value |
+| `_MAX_CELLS`, `_MAX_TEMP` | maximum number of cells / temperature sensors |
+| `_CMD_<NAME>`, `_RSP_<NAME>` | command / response code or string, e.g. `_CMD_STAT` |
+| `_CMD_VER`, `_RSP_VER` | protocol version in request / response |
+| `_CMDS` | commands or replies required for an update |
+| `_FCT_READ` | Modbus read function code |
+| `_DEV_ID` | device (slave) address |
+| `_REG_COUNT` | number of registers per request |
+
+| Instance variable / method | Meaning |
+|---|---|
+| `self._msg` | valid frame (`bytes`), or a `dict` of frames keyed by message / pack ID |
+| `self._exp_len` | expected length of the frame being assembled |
+| `self._exp_reply` | `set[int]` of reply types expected by the notification handler |
+| `_cmd()` | command frame builder |
+
+Names of decoder definitions (`_FIELDS`, `_LIMIT_FIELDS`, `_PROBLEMS`, `_PRB_MASK`) are described in the [Architecture Guidelines](#architecture-guidelines).
+
 ## Architecture Guidelines
 
 - Data shall be stored in the `BMSSample(TypedDict)` class. `TypedDict` (not `dataclass`) is used to allow automatic key-based assignment: `bmssample[key_variable] = value`, where `key_variable: BMSValue`.
