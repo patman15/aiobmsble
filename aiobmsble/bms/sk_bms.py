@@ -85,13 +85,15 @@ class BMS(BaseBMS):
     @override
     def _notification_handler(self, sender: BleakGATTCharacteristic, data: bytearray) -> None:
         """Assemble and validate a fragmented Modbus response."""
-        self._log.debug("RX BLE data: %s", data)
 
         if not self._frame and not data.startswith(BMS._HEAD):
             self._log.debug("incorrect response header")
+            self._frame.clear()
             return
 
         self._frame.extend(data)
+        self._log.debug("RX BLE data (%s): %s", "start" if data == self._frame else "cnt.", data)
+
         if len(self._frame) < BMS._FRAME_LEN:
             return
 
@@ -113,7 +115,7 @@ class BMS(BaseBMS):
     @override
     async def _update(self) -> BMSSample:
         """Update battery status information."""
-        self._msg = b""
+        self._frame.clear()
         await self._await_msg(BMS._cmd_modbus(dev_id=BMS._DEV_ID, addr=0x80, count=0x7A))
 
         result: BMSSample = BMS._decode_data(BMS._FIELDS, self._msg, start=3)

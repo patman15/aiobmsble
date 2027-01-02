@@ -955,7 +955,7 @@ class BaseBMS(ABC):
             await self._await_msg(
                 header + BaseBMS._cmd_modbus(dev_id=dev_id, fct=fct, addr=addr, count=length)
             )
-        if not resps.issubset(msgs.keys()):
+        if not resps.issubset(msgs.keys()) or not all(len(m) % 2 for m in msgs.values()):
             self._log.debug("incomplete data set %s", msgs.keys())
             raise BMSDataError
 
